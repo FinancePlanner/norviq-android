@@ -1,3 +1,8 @@
+plugins {
+    // Same version as the root settings.gradle.kts (settings cannot read the catalog).
+    id("org.gradle.toolchains.foojay-resolver-convention") version "1.0.0"
+}
+
 dependencyResolutionManagement {
     repositories {
         google {

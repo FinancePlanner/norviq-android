@@ -5,7 +5,8 @@
 #
 # Everything (JDK, SDK, Gradle caches, AVDs, Android prefs) lives on the SSD.
 # Nothing may be installed or cached under the home directory. Each path can be
-# overridden by exporting the variable before sourcing this file.
+# overridden by exporting the variable before sourcing this file, and the toolchain
+# root itself by exporting NORVIQ_TOOLCHAIN (default /Volumes/PortableSSD/Android).
 
 NORVIQ_TOOLCHAIN="${NORVIQ_TOOLCHAIN:-/Volumes/PortableSSD/Android}"
 

@@ -14,6 +14,8 @@ pluginManagement {
 }
 
 plugins {
+    // A settings plugins block cannot read the version catalog, so this is the one
+    // version kept outside gradle/libs.versions.toml. Keep it equal to build-logic's.
     id("org.gradle.toolchains.foojay-resolver-convention") version "1.0.0"
 }
 
