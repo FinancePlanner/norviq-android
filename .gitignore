@@ -1,1 +1,19 @@
 .superpowers/
+
+# Gradle
+.gradle/
+build/
+.kotlin/
+
+# Local machine configuration (local.properties.example is committed)
+local.properties
+
+# IDE
+.idea/
+*.iml
+
+# Android
+captures/
+
+# macOS
+.DS_Store
