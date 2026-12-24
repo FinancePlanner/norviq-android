@@ -1,0 +1,298 @@
+package org.norviq.core.network
+
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.cancelAndJoin
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.RuleChain
+import org.norviq.core.model.ApiError
+import org.norviq.core.model.ApiException
+import org.norviq.core.network.ClientFixture.Companion.NOW
+import org.norviq.core.network.ClientFixture.Companion.tokens
+
+/** Two things happening at once, held in place by a [Gate]. */
+class SessionRaceTest {
+    internal val fixture = ClientFixture()
+
+    @get:Rule
+    val rules: RuleChain = RuleChain.outerRule(RepeatRule()).around(fixture)
+
+    private val api get() = fixture.api
+    private val otherAccount = SessionTokens("B1", "S1", NOW.plusSeconds(900), "session-2", tokens().environment)
+
+    /** Starts a call that reports its [ApiError] instead of throwing. */
+    private fun CoroutineScope.call(block: suspend TestApi.() -> Any = { item() }): Deferred<Any> =
+        async(fixture.dispatchers.io) {
+            try {
+                fixture.service.block()
+            } catch (e: ApiException) {
+                e.error
+            }
+        }
+
+    /** A refresh that waits at the returned gate before the server handles it. */
+    private fun holdRefresh(): Gate = Gate().also { gate ->
+        api.onRefresh = { request ->
+            gate.pass()
+            api.rotate(request)
+        }
+    }
+
+    @Test
+    fun signOutDuringARefreshStaysSignedOut() = fixture.run {
+        api.expireAccessToken()
+        val refresh = holdRefresh()
+        val call = call()
+        refresh.awaitArrival()
+
+        fixture.store.clear()
+        refresh.open()
+
+        assertTrue("${call.await()}", call.await() is ApiError.Unauthorized)
+        assertNull(fixture.store.current)
+        assertEquals(1, api.calls.size)
+        assertEquals(0, fixture.invalidations)
+    }
+
+    @Test
+    fun anotherAccountSigningInDuringARefreshKeepsItsSession() = fixture.run {
+        api.expireAccessToken()
+        val refresh = holdRefresh()
+        val call = call()
+        refresh.awaitArrival()
+
+        fixture.store.write(otherAccount)
+        refresh.open()
+
+        assertTrue("${call.await()}", call.await() is ApiError.Unauthorized)
+        assertEquals(otherAccount, fixture.store.current)
+        assertEquals(listOf("Bearer A1"), api.authorizations)
+        assertEquals(0, fixture.invalidations)
+    }
+
+    @Test
+    fun anotherAccountSigningInDuringARefusedRefreshKeepsItsSession() = fixture.run {
+        api.expireAccessToken()
+        val refresh = Gate()
+        api.onRefresh = {
+            refresh.pass()
+            status(401)
+        }
+        val call = call()
+        refresh.awaitArrival()
+
+        fixture.store.write(otherAccount)
+        refresh.open()
+
+        assertTrue("${call.await()}", call.await() is ApiError.Unauthorized)
+        assertEquals(otherAccount, fixture.store.current)
+        assertEquals(0, fixture.invalidations)
+    }
+
+    @Test
+    fun signOutDuringAnEarlyRefreshStopsTheCall() = fixture.run {
+        fixture.store.write(tokens(expiresAt = NOW.plusSeconds(5)))
+        val refresh = holdRefresh()
+        val call = call()
+        refresh.awaitArrival()
+
+        fixture.store.clear()
+        refresh.open()
+
+        assertTrue("${call.await()}", call.await() is ApiError.Unauthorized)
+        assertNull(fixture.store.current)
+        assertEquals(0, api.calls.size)
+    }
+
+    @Test
+    fun tenParallelCallsShareOneRefresh() = fixture.run {
+        // OkHttp lets five calls per host out at a time, so five meet the 401 and the rest wait.
+        // A refresh that needed one of those five places would never get it.
+        tenCallsShareOneRefresh(rejected = 5)
+    }
+
+    @Test
+    fun tenCallsRejectedTogetherShareOneRefresh() = fixture.run {
+        fixture.client.dispatcher.maxRequestsPerHost = 10
+        tenCallsShareOneRefresh(rejected = 10)
+    }
+
+    private suspend fun CoroutineScope.tenCallsShareOneRefresh(rejected: Int) {
+        val gate = Gate(rejected)
+        api.onCall = { request ->
+            if (request.headers["Authorization"] == "Bearer A1") gate.pass()
+            api.answerByToken(request).takeUnless { request.headers["Authorization"] == "Bearer A1" } ?: unauthorized()
+        }
+        val calls = List(10) { call() }
+        gate.awaitArrival()
+        gate.open()
+
+        assertEquals(List(10) { Item(1) }, calls.awaitAll())
+        assertEquals(1, api.refreshes.size)
+        assertEquals(rejected, api.authorizations.count { it == "Bearer A1" })
+        assertEquals(10, api.authorizations.count { it == "Bearer A2" })
+        assertEquals(tokens(generation = 2), fixture.store.current)
+        assertEquals(0, fixture.invalidations)
+    }
+
+    @Test
+    fun parallelCallsWithARefusedRefreshEndTheSessionOnce() = fixture.run {
+        val gate = Gate(expected = 5)
+        api.onCall = {
+            if (it.headers["Authorization"] != null) gate.pass()
+            unauthorized()
+        }
+        api.onRefresh = { status(401) }
+        val calls = List(10) { call() }
+        gate.awaitArrival()
+        gate.open()
+
+        calls.awaitAll().forEach { assertTrue("$it", it is ApiError.Unauthorized) }
+        assertNull(fixture.store.current)
+        assertEquals(1, fixture.invalidations)
+    }
+
+    @Test
+    fun cancelledCallerLeavesTheSharedRefreshToTheOthers() = fixture.run {
+        val rejected = Gate(expected = 3)
+        api.onCall = { request ->
+            if (request.headers["Authorization"] == "Bearer A1") {
+                rejected.pass()
+                unauthorized()
+            } else {
+                api.answerByToken(request)
+            }
+        }
+        val refresh = holdRefresh()
+        val calls = List(3) { call() }
+        rejected.awaitArrival()
+        rejected.open()
+        refresh.awaitArrival()
+
+        calls.first().cancelAndJoin()
+        refresh.open()
+
+        assertEquals(listOf(Item(1), Item(1)), calls.drop(1).awaitAll())
+        assertEquals(1, api.refreshes.size)
+        assertEquals(tokens(generation = 2), fixture.store.current)
+        assertEquals(0, fixture.invalidations)
+    }
+
+    @Test
+    fun refreshIsStoredEvenWhenItsOnlyCallerIsCancelled() = fixture.run {
+        val refresh = holdRefresh()
+        val caller = async { fixture.refresher.refresh(tokens()) }
+        refresh.awaitArrival()
+
+        caller.cancelAndJoin()
+        refresh.open()
+
+        // Joins the refresh that is still running, or finds its tokens in the store.
+        fixture.refresher.refresh(tokens())
+        assertEquals(tokens(generation = 2), fixture.store.current)
+        assertEquals(1, api.refreshes.size)
+    }
+
+    @Test
+    fun staleTokenIsReplacedByTheStoredOneWithoutARefresh() = fixture.run {
+        val call = heldCall()
+
+        fixture.store.replace("R1", tokens(generation = 2))
+        api.onCall = { item() }
+        call.open()
+
+        assertEquals(Item(1), call.result.await())
+        assertEquals(listOf("Bearer A1", "Bearer A2"), api.authorizations)
+        assertEquals(0, api.refreshes.size)
+    }
+
+    @Test
+    fun callOfOneAccountIsNeverSentAgainAsAnother() = fixture.run {
+        val call = heldCall()
+
+        fixture.store.write(otherAccount)
+        call.open()
+
+        assertTrue(call.result.await() is ApiError.Unauthorized)
+        assertEquals(listOf("Bearer A1"), api.authorizations)
+        assertEquals(0, api.refreshes.size)
+        assertEquals(otherAccount, fixture.store.current)
+        assertEquals(0, fixture.invalidations)
+    }
+
+    @Test
+    fun signOutWhileACallIsOutIsNotAForcedOne() = fixture.run {
+        val call = heldCall()
+
+        fixture.store.clear()
+        call.open()
+
+        assertTrue(call.result.await() is ApiError.Unauthorized)
+        assertEquals(1, api.calls.size)
+        assertEquals(0, api.refreshes.size)
+        assertEquals(0, fixture.invalidations)
+    }
+
+    @Test
+    fun signOutBetweenTwoAttemptsStopsTheSecond() = fixture.run {
+        api.onCall = { status(503) }
+        fixture.onPause = { fixture.run { fixture.store.clear() } }
+
+        assertTrue(call().await() is ApiError.Unauthorized)
+        assertEquals(1, api.calls.size)
+        assertEquals(0, fixture.invalidations)
+    }
+
+    @Test
+    fun otherAccountBetweenTwoAttemptsStopsTheSecond() = fixture.run {
+        api.onCall = { status(503) }
+        fixture.onPause = { fixture.run { fixture.store.write(otherAccount) } }
+
+        assertTrue(call().await() is ApiError.Unauthorized)
+        assertEquals(listOf("Bearer A1"), api.authorizations)
+        assertEquals(otherAccount, fixture.store.current)
+    }
+
+    @Test
+    fun earlyAndForcedCallersShareARefusedRefresh() = fixture.run {
+        // The first call is rejected while its token looks fine; the second finds it about to expire.
+        val first = heldCall()
+        val refresh = Gate()
+        api.onRefresh = {
+            refresh.pass()
+            status(401)
+        }
+        first.open()
+        refresh.awaitArrival()
+        fixture.time = NOW.plusSeconds(895)
+        val second = call()
+        refresh.open()
+
+        assertTrue(first.result.await() is ApiError.Unauthorized)
+        second.await()
+        assertNull(fixture.store.current)
+        assertEquals(1, fixture.invalidations)
+    }
+
+    private class HeldCall(val result: Deferred<Any>, private val gate: Gate) {
+        fun open() = gate.open()
+    }
+
+    /** A call the server has received with A1 and will answer with a 401 once opened. */
+    private fun CoroutineScope.heldCall(): HeldCall {
+        val gate = Gate()
+        api.onCall = {
+            gate.pass()
+            unauthorized()
+        }
+        val result = call()
+        gate.awaitArrival()
+        return HeldCall(result, gate)
+    }
+}

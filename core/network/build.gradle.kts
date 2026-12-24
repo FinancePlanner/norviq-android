@@ -1,0 +1,22 @@
+plugins {
+    alias(libs.plugins.norviq.android.library)
+    alias(libs.plugins.norviq.hilt)
+    alias(libs.plugins.kotlin.serialization)
+}
+
+dependencies {
+    // SessionTokens and the providers expose AppEnvironment and AppLanguage.
+    api(projects.core.common)
+    // SessionEvents exposes SharedFlow.
+    api(libs.kotlinx.coroutines.core)
+
+    // NetworkModule provides Json, OkHttpClient and Retrofit to whoever injects them.
+    api(libs.kotlinx.serialization.json)
+    api(libs.okhttp)
+    api(libs.retrofit)
+
+    implementation(projects.core.model)
+    implementation(libs.retrofit.kotlinx.serialization)
+
+    testImplementation(libs.okhttp.mockwebserver)
+}

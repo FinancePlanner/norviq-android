@@ -40,4 +40,5 @@ rootProject.name = "norviq-android"
 include(":app")
 include(":core:common")
 include(":core:model")
+include(":core:network")
 include(":tools:detekt-rules")
