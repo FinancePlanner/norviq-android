@@ -40,7 +40,7 @@ internal class TokenAuthenticator(private val guard: SessionGuard, private val r
 
     private suspend fun refreshed(request: Request, tokens: SessionTokens, session: CallSession): Request? =
         when (val outcome = refresher.refresh(tokens)) {
-            is RefreshOutcome.Failed -> throw ApiException(outcome.error)
+            is RefreshOutcome.Failed -> throw outcome.error
 
             is RefreshOutcome.Rejected -> {
                 guard.end(outcome.refreshToken)

@@ -1,5 +1,6 @@
 package org.norviq.core.network
 
+import java.io.IOException
 import okhttp3.Request
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -175,6 +176,21 @@ class AuthInterceptorTest {
         assertEquals(0, api.calls.size)
         assertEquals(before, fixture.store.current)
         assertEquals(0, fixture.invalidations)
+    }
+
+    @Test
+    fun failedRefreshKeepsItsCause() {
+        // Before the call goes out, and after its 401.
+        listOf(0L, 900L).forEach { secondsLeft ->
+            signedInUntil(secondsLeft)
+            api.onCall = { unauthorized() }
+            api.onRefresh = { disconnect() }
+
+            val failure = assertThrows(ApiException::class.java) { fixture.service.itemCall().execute() }
+
+            assertTrue("${failure.error}", failure.error is ApiError.Network)
+            assertTrue("$secondsLeft: ${failure.cause}", failure.cause is IOException)
+        }
     }
 
     @Test

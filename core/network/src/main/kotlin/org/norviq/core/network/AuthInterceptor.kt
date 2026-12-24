@@ -54,7 +54,7 @@ internal class AuthInterceptor(
 
     /** The error for a call that has no token left to go out with. Ends the session if the server refused it. */
     private suspend fun failureOf(outcome: RefreshOutcome): ApiException = when (outcome) {
-        is RefreshOutcome.Failed -> ApiException(outcome.error)
+        is RefreshOutcome.Failed -> outcome.error
 
         is RefreshOutcome.Rejected -> {
             guard.end(outcome.refreshToken)

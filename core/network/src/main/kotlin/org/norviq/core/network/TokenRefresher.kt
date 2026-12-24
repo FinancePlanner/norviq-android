@@ -25,6 +25,7 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 import org.norviq.core.common.NowProvider
 import org.norviq.core.model.ApiError
+import org.norviq.core.model.ApiException
 import org.norviq.core.model.NorviqJson
 import org.norviq.core.model.decodeBareOrEnvelope
 import org.norviq.core.model.parseApiError
@@ -42,8 +43,8 @@ internal sealed interface RefreshOutcome {
     /** The server refused [refreshToken]. */
     class Rejected(val refreshToken: String) : RefreshOutcome
 
-    /** No usable answer. The session may well be fine. */
-    class Failed(val error: ApiError) : RefreshOutcome
+    /** No usable answer. The session may well be fine. [error] is for the caller to throw, cause included. */
+    class Failed(val error: ApiException) : RefreshOutcome
 }
 
 /** Exchanges refresh tokens for new ones, one request at a time however many calls ask. */
@@ -87,7 +88,7 @@ internal class TokenRefresher(
     } catch (e: Exception) {
         // Unless it is this caller that was cancelled.
         currentCoroutineContext().ensureActive()
-        RefreshOutcome.Failed(sessionFailure(e).error)
+        RefreshOutcome.Failed(sessionFailure(e))
     }
 
     private suspend fun outcomeFor(seen: SessionTokens): Deferred<RefreshOutcome> {
@@ -112,16 +113,16 @@ internal class TokenRefresher(
             try {
                 calls.newCall(requestFor(tokens)).reply()
             } catch (e: IOException) {
-                return RefreshOutcome.Failed(networkFailure(e).error)
+                return RefreshOutcome.Failed(networkFailure(e))
             }
         return when (reply.status) {
             in SUCCESS -> newTokens(tokens, reply)?.let { save(tokens.refreshToken, it) }
-                ?: RefreshOutcome.Failed(ApiError.Decoding("Unreadable refresh reply"))
+                ?: RefreshOutcome.Failed(ApiException(ApiError.Decoding("Unreadable refresh reply")))
 
             HTTP_BAD_REQUEST, HTTP_UNAUTHORIZED -> RefreshOutcome.Rejected(tokens.refreshToken)
 
             // Without the body: nothing from an auth reply goes into an error message.
-            else -> RefreshOutcome.Failed(parseApiError(reply.status, null))
+            else -> RefreshOutcome.Failed(ApiException(parseApiError(reply.status, null)))
         }
     }
 
