@@ -113,6 +113,52 @@ class NoStringLiteralInComposableTest {
     }
 
     @Test
+    fun `accepts the debugging label of an animation`() {
+        val code =
+            """
+            @Composable
+            fun Screen(open: Boolean) {
+                val alpha by animateFloatAsState(if (open) 1f else 0f, label = "alpha")
+                val pulse = rememberInfiniteTransition(label = "pulse")
+                val scale by pulse.animateFloat(1f, 2f, spec, label = "scale")
+                val state = updateTransition(open, label = "panel")
+                AnimatedContent(open, label = "content") { }
+                AnimatedVisibility(open, label = "visibility") { }
+                Crossfade(open, label = "fade") { }
+            }
+            """
+        assertEquals(0, findings(code))
+    }
+
+    @Test
+    fun `flags a label that is not an animation's`() {
+        val code =
+            """
+            @Composable
+            fun Screen() {
+                NavigationBarItem(label = "Home")
+                AnimatedBadge(label = "New")
+                ReanimateButton(label = "Again")
+            }
+            """
+        assertEquals(3, findings(code))
+    }
+
+    @Test
+    fun `flags text shown by an animation`() {
+        val code =
+            """
+            @Composable
+            fun Screen(open: Boolean) {
+                AnimatedContent(open, label = "content") { Text("Hello") }
+                Crossfade(open, label = "fade") { Icon(icon, contentDescription = "Close") }
+                AnimatedContent(open, title = "Shown")
+            }
+            """
+        assertEquals(3, findings(code))
+    }
+
+    @Test
     fun `ignores Preview functions`() {
         assertEquals(0, findings("""@Preview @Composable fun ScreenPreview() { Text("Hello") }"""))
         assertEquals(0, findings("""@Preview(showBackground = true) @Composable fun P() { Column { Text("Hi") } }"""))
@@ -121,7 +167,6 @@ class NoStringLiteralInComposableTest {
 
     @Test
     fun `ignores test source sets`() {
-        val code = """@Composable fun Screen() { Text("Hello") }"""
         val expected =
             mapOf(
                 "src/main/kotlin" to 1,
@@ -132,13 +177,22 @@ class NoStringLiteralInComposableTest {
                 "src/testFixtures/kotlin" to 0,
                 "src/screenshotTest/kotlin" to 0
             )
-        val actual =
-            expected.mapValues { (sourceRoot, _) ->
-                val file = folder.root.resolve("$sourceRoot/Screen.kt")
-                file.parentFile.mkdirs()
-                file.writeText(code)
-                rule.lint(compileForTest(file.toPath())).size
-            }
-        assertEquals(expected, actual)
+        assertEquals(expected, expected.mapValues { (sourceRoot, _) -> findingsIn(sourceRoot) })
+    }
+
+    @Test
+    fun `takes the source set from the module, not from where the checkout is`() {
+        assertEquals(1, findingsIn("src/testing/norviq-android/app/src/main/kotlin"))
+        assertEquals(1, findingsIn("src/test/java/norviq-android/app/src/main/kotlin"))
+        assertEquals(1, findingsIn("src/test/java/src/main/kotlin"))
+        assertEquals(1, findingsIn("app/src/main/kotlin/org/norviq/src/testing"))
+        assertEquals(0, findingsIn("src/main/kotlin/norviq-android/app/src/test/kotlin"))
+    }
+
+    private fun findingsIn(directory: String): Int {
+        val file = folder.root.resolve("$directory/Screen.kt")
+        file.parentFile.mkdirs()
+        file.writeText("""@Composable fun Screen() { Text("Hello") }""")
+        return rule.lint(compileForTest(file.toPath())).size
     }
 }

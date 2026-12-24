@@ -66,6 +66,7 @@ Every library and Gradle plugin declared in `gradle/libs.versions.toml`, plus th
 | `io.github.takahirom.roborazzi:roborazzi-junit-rule` | 1.79.0 | Apache-2.0 | takahirom | JUnit rule for screenshot tests |
 | `com.pinterest.ktlint:ktlint-cli` | 1.8.0 | MIT | Pinterest, Inc. | Kotlin formatter, run by Spotless |
 | `dev.detekt:detekt-api` | 2.0.0-alpha.6 [3] | Apache-2.0 | detekt Developers | API for our own rules in `tools/detekt-rules` |
+| `dev.detekt:detekt-core` | 2.0.0-alpha.6 [3] | Apache-2.0 | detekt Developers | Reads `detekt.yml` in a test of our own rules |
 | `dev.detekt:detekt-test` | 2.0.0-alpha.6 [3] | Apache-2.0 | detekt Developers | Tests of our own rules |
 | `dev.detekt:detekt-test-utils` | 2.0.0-alpha.6 [3] | Apache-2.0 | detekt Developers | Tests of our own rules |
 | `io.nlopez.compose.rules:detekt` | 0.6.8 | Apache-2.0 | Nacho Lopez | Compose rules for detekt |
@@ -97,7 +98,9 @@ Every library and Gradle plugin declared in `gradle/libs.versions.toml`, plus th
 ## Checksums
 
 Gradle checks every downloaded file against `gradle/verification-metadata.xml` and fails on one it
-does not know. After adding or upgrading anything, run this and commit the result:
+does not know. After adding a module, or adding or upgrading a dependency, run this and commit the
+result. A new module can need it even with no new library, because it may resolve other versions of
+what those libraries pull in.
 
 ```sh
 source scripts/env.sh

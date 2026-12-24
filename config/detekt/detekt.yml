@@ -2,10 +2,9 @@
 # fails the build and there is no baseline: failOnSeverity in build-logic is what
 # `maxIssues: 0` was in detekt 1.
 config:
-  # A misspelt rule or property fails instead of being ignored.
+  # A misspelt rule or property fails instead of being ignored. detekt skips this check inside a
+  # plugin's section (Compose, norviq); a test in tools/detekt-rules checks the names in norviq.
   warningsAsErrors: true
-  # Our own rule set is not loaded when detekt checks build-logic and tools/detekt-rules.
-  excludes: ['norviq']
 
 complexity:
   LongParameterList:

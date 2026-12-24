@@ -47,15 +47,14 @@ private fun Project.applyKover() {
                 "*_HiltComponents*",
                 "*_GeneratedInjector",
                 "*_MembersInjector*",
-                "*_Factory",
-                "*_Factory$*",
-                "*_*Factory",
-                "*_*Factory$*",
+                "*Factory\$InstanceHolder",
                 "*.Dagger*",
                 "*_ComponentTreeDeps",
                 "*ComposableSingletons$*"
             )
             annotatedBy(
+                // Factories and members injectors, which no name pattern tells from hand-written ones.
+                "dagger.internal.DaggerGenerated",
                 "androidx.compose.runtime.Composable",
                 "androidx.compose.ui.tooling.preview.Preview"
             )

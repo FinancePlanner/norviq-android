@@ -30,11 +30,14 @@ import org.jetbrains.kotlin.psi.psiUtil.parents
  * `@Preview` functions and test source sets are exempt. The rule has no type resolution, so it
  * recognises composables by name: `Text` counts wherever it is called, and the named arguments
  * count under a `@Composable` declaration or in the lambda of a call in [COMPOSABLE_LAMBDA_CALLS].
+ * The `label` of a Compose animation call names it in Android Studio's inspector and is never shown.
  */
 class NoStringLiteralInComposable(config: Config) :
     Rule(config, "Text shown to the user must come from a string resource.") {
     override fun visitKtFile(file: KtFile) {
-        if (!TEST_SOURCE_SET.containsMatchIn(file.virtualFilePath)) super.visitKtFile(file)
+        // The last match is the module's own: directories above the checkout may look the same.
+        val sourceSet = SOURCE_SET.findAll(file.virtualFilePath).lastOrNull()?.groupValues?.get(1)
+        if (sourceSet == null || !TEST_SOURCE_SET.matches(sourceSet)) super.visitKtFile(file)
     }
 
     override fun visitCallExpression(expression: KtCallExpression) {
@@ -55,6 +58,7 @@ class NoStringLiteralInComposable(config: Config) :
     private fun KtValueArgument.isShownText(callee: String, index: Int): Boolean =
         when (val name = getArgumentName()?.asName?.asString()) {
             null -> callee == TEXT && index == 0
+            "label" -> !ANIMATION_CALL.matches(callee)
             else -> name in TEXT_ARGUMENTS
         }
 
@@ -116,7 +120,13 @@ class NoStringLiteralInComposable(config: Config) :
         val COMPOSABLE_LAMBDA_CALLS =
             setOf("setContent", "entry", "item", "items", "itemsIndexed", "stickyHeader")
 
-        /** `src/test`, `src/testDebug`, `src/androidTest`, `src/testFixtures`, `src/screenshotTest`. */
-        val TEST_SOURCE_SET = Regex("""[/\\]src[/\\](test|[a-z]+Test)[^/\\]*[/\\]""")
+        /** `animateFloatAsState`, `animateColor`, `updateTransition`, `rememberInfiniteTransition` and so on. */
+        val ANIMATION_CALL = Regex("animate.*|.*Transition|AnimatedContent|AnimatedVisibility|Crossfade")
+
+        /** The source set in a path such as `app/src/main/kotlin/`. */
+        val SOURCE_SET = Regex("""[/\\]src[/\\]([^/\\]+)[/\\](?:kotlin|java)(?=[/\\])""")
+
+        /** `test`, `testDebug`, `androidTest`, `testFixtures`, `screenshotTest`. */
+        val TEST_SOURCE_SET = Regex("(test|[a-z]+Test).*")
     }
 }

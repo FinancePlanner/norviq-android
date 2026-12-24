@@ -22,11 +22,6 @@ internal fun Project.configureDetekt() {
         // The variants share their sources; one with type resolution is enough.
         ignoredBuildTypes.set(listOf(BETA_BUILD_TYPE, "release"))
     }
-    dependencies {
-        add("detektPlugins", libs.findLibrary("compose-rules-detekt").get())
-        // The rules cannot be their own plugin.
-        if (path != RULES_PROJECT) add("detektPlugins", project(RULES_PROJECT))
-    }
     tasks.named("detekt") {
         dependsOn("detektMain", "detektTest")
     }
@@ -37,10 +32,6 @@ internal fun Project.configureRootDetekt() {
     applyDetekt()
     extensions.configure<DetektExtension> {
         source.setFrom(fileTree("build-logic") { include("*/src/**/*.kt") })
-    }
-    dependencies {
-        // detekt.yml configures the Compose rules, so they must be loaded for it to validate.
-        add("detektPlugins", libs.findLibrary("compose-rules-detekt").get())
     }
 }
 
@@ -54,5 +45,11 @@ private fun Project.applyDetekt() {
         basePath.set(rootProject.layout.projectDirectory)
         // Any finding fails, whatever severity its rule has (`maxIssues: 0` in detekt 1).
         failOnSeverity.set(FailOnSeverity.Info)
+    }
+    // Every project loads both rule sets, tools/detekt-rules and build-logic included: detekt then
+    // knows every section of detekt.yml, and a rule set that fails to load fails the build.
+    dependencies {
+        add("detektPlugins", libs.findLibrary("compose-rules-detekt").get())
+        add("detektPlugins", project(RULES_PROJECT))
     }
 }
