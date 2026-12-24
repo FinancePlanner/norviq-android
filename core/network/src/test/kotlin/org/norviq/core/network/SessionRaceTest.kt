@@ -330,6 +330,7 @@ class SessionRaceTest {
 
         assertTrue(first.result.await() is ApiError.Unauthorized)
         second.await()
+        assertEquals(1, api.refreshes.size)
         assertNull(fixture.store.current)
         assertEquals(1, fixture.invalidations)
     }
