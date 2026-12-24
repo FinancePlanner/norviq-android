@@ -214,11 +214,28 @@ class AuthInterceptorTest {
     }
 
     @Test
-    fun requestThatSkipsTheCallFactoryGetsNoToken() {
+    fun requestThatSkipsTheCallFactoryFailsAndNamesIt() {
         val request = Request.Builder().url(api.url("/v1/item")).build()
+        api.onCall = { item() }
 
-        assertThrows(ApiException::class.java) { fixture.client.newCall(request).execute() }
-        assertEquals(listOf(null), api.authorizations)
+        listOf(tokens(), null).forEach { session ->
+            fixture.run { if (session == null) fixture.store.clear() else fixture.store.write(session) }
+
+            val failure = assertThrows(ApiException::class.java) { fixture.client.newCall(request).execute() }
+
+            assertTrue(failure.message, "EnvironmentCallFactory" in failure.error.message)
+        }
+        assertEquals(0, api.calls.size)
+    }
+
+    @Test
+    fun requestToAnotherHostNeedsNoCallFactory() {
+        val request = Request.Builder().url(fixture.other.url("/logo.png")).build()
+        fixture.other.onCall = { item() }
+
+        fixture.client.newCall(request).execute().close()
+
+        assertEquals(listOf(null), fixture.other.authorizations)
     }
 
     private fun inSeconds(seconds: Long) = NOW.plusSeconds(seconds)
