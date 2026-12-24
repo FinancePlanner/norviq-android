@@ -124,6 +124,11 @@ class TokenRefresherTest {
         assertEquals(RefreshOutcome.Refreshed(new), fixture.refresher.refresh(other))
         assertEquals(new, fixture.store.current)
         assertEquals("""{"refreshToken":"S1"}""", api.refreshes.last().body?.utf8())
+
+        // Nor do they stay in memory: with the first session back, its stored token is sent.
+        fixture.store.write(tokens())
+        fixture.refresher.refresh(tokens())
+        assertEquals("""{"refreshToken":"R1"}""", api.refreshes.last().body?.utf8())
     }
 
     private suspend fun failToSaveOnce() {

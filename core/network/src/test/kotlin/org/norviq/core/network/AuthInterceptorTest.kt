@@ -29,6 +29,13 @@ class AuthInterceptorTest {
     }
 
     @Test
+    fun callWithAFullUrlOfTheApiCarriesItToo() {
+        fixture.run { fixture.service.at("${api.url("/v1/item")}") }
+
+        assertEquals(listOf("Bearer A1"), api.authorizations)
+    }
+
+    @Test
     fun noAuthCallCarriesNoTokenAndNeverRefreshes() {
         signedInUntil(5)
         api.onCall = { unauthorized() }
