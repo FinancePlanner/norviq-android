@@ -146,7 +146,7 @@ class TokenAuthenticatorTest {
     fun refreshIsNotRedirected() {
         api.expireAccessToken()
         api.onRefresh = {
-            status(307).newBuilder().setHeader("Location", fixture.other.server.url(REFRESH_PATH)).build()
+            status(307).newBuilder().setHeader("Location", fixture.other.url(REFRESH_PATH)).build()
         }
 
         assertEquals(307, (fixture.errorOf { item() } as ApiError.Http).status)

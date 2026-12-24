@@ -59,7 +59,7 @@ class AuthInterceptorTest {
     fun anotherHostGetsNoToken() {
         fixture.other.onCall = { unauthorized() }
 
-        assertTrue(fixture.errorOf { at("${fixture.other.server.url("/v1/item")}") } is ApiError.Unauthorized)
+        assertTrue(fixture.errorOf { at("${fixture.other.url("/v1/item")}") } is ApiError.Unauthorized)
         assertEquals(listOf(null), fixture.other.authorizations)
         assertSessionUntouched()
     }
@@ -89,7 +89,7 @@ class AuthInterceptorTest {
         redirectToOther()
         fixture.other.onCall = {
             api.onCall = { unauthorized() }
-            status(302).newBuilder().setHeader("Location", api.server.url("/v1/item")).build()
+            status(302).newBuilder().setHeader("Location", api.url("/v1/item")).build()
         }
 
         assertTrue(fixture.errorOf { item() } is ApiError.Unauthorized)
@@ -194,7 +194,7 @@ class AuthInterceptorTest {
 
     private fun redirectToOther() {
         api.onCall = {
-            status(302).newBuilder().setHeader("Location", fixture.other.server.url("/v1/item")).build()
+            status(302).newBuilder().setHeader("Location", fixture.other.url("/v1/item")).build()
         }
     }
 

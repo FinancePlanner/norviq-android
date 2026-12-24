@@ -7,6 +7,7 @@ import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import java.util.concurrent.TimeUnit
+import javax.inject.Qualifier
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
@@ -23,6 +24,10 @@ import retrofit2.Retrofit
 private const val CONNECT_TIMEOUT_SECONDS = 15L
 private const val READ_TIMEOUT_SECONDS = 30L
 private const val REFRESH_TIMEOUT_SECONDS = 45L
+
+/** The [OkHttpClient] that sends the refresh call and nothing else. */
+@Qualifier
+internal annotation class RefreshClient
 
 /**
  * The HTTP stack. Interceptors run in the order they are added:
@@ -59,13 +64,13 @@ internal object NetworkModule {
         store: TokenStore,
         origins: ApiOrigins,
         now: NowProvider,
-        headers: HeadersInterceptor,
+        @RefreshClient client: OkHttpClient,
         dispatchers: DispatcherProvider
     ): TokenRefresher = TokenRefresher(
         store = store,
         origins = origins,
         now = now,
-        calls = refreshClient(headers),
+        calls = client,
         scope = CoroutineScope(SupervisorJob() + dispatchers.default)
     )
 
@@ -105,7 +110,10 @@ internal object NetworkModule {
      * The client for the refresh call alone. The calls that wait for a refresh fill the main client's five
      * places per host, so a refresh sent through its dispatcher would wait for them in turn.
      */
-    private fun refreshClient(headers: HeadersInterceptor): OkHttpClient = OkHttpClient
+    @Provides
+    @Singleton
+    @RefreshClient
+    fun refreshClient(headers: HeadersInterceptor): OkHttpClient = OkHttpClient
         .Builder()
         .dispatcher(Dispatcher())
         // Keeps no connection: minutes pass between refreshes, and one gone stale would fail the next.

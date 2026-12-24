@@ -47,7 +47,7 @@ internal class TokenRefresher(
     private val store: TokenStore,
     private val origins: ApiOrigins,
     private val now: NowProvider,
-    /** Its own client: see [NetworkModule]. */
+    /** The [RefreshClient]. */
     private val calls: Call.Factory,
     /** Outlives every caller: once a refresh is sent, the old token may be spent and the reply must be stored. */
     private val scope: CoroutineScope

@@ -37,7 +37,7 @@ class ApiErrorInterceptorTest {
 
     @Test
     fun refusedConnectionIsANetworkError() {
-        fixture.api.server.close()
+        fixture.api.stop()
 
         assertTrue(fixture.errorOf { create(Item(1)) } is ApiError.Network)
     }

@@ -98,9 +98,12 @@ class RetryInterceptorTest {
     @Test
     fun unreachableAddressStillFallsBackToTheNextOne() {
         // OkHttp's own retries are off; trying the host's other addresses, as with broken IPv6, must not be.
-        val addresses = listOf("::1", "127.0.0.1").map(InetAddress::getByName)
+        // 127.0.0.2 is refused on Linux and unanswered on macOS.
+        answer(item())
+        val addresses = listOf("127.0.0.2", "127.0.0.1").map(InetAddress::getByName)
+        val url = fixture.api.url("/v1/item").newBuilder().host("api.test").build()
         val client = fixture.client.newBuilder().dns { addresses }.build()
-        val post = Request.Builder().url(fixture.api.server.url("/v1/item")).post("{}".toRequestBody()).build()
+        val post = Request.Builder().url(url).post("{}".toRequestBody()).build()
 
         client.newCall(post).execute().use { assertEquals(200, it.code) }
 

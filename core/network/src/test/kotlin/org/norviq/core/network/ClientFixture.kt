@@ -66,6 +66,7 @@ internal class ClientFixture : ExternalResource() {
     lateinit var other: FakeApi
     lateinit var store: InMemoryTokenStore
     lateinit var client: OkHttpClient
+    private lateinit var refreshClient: OkHttpClient
     lateinit var service: TestApi
     lateinit var guard: SessionGuard
     lateinit var refresher: TokenRefresher
@@ -85,8 +86,8 @@ internal class ClientFixture : ExternalResource() {
     val invalidations: Int get() = invalidated.get()
 
     override fun before() {
-        api = FakeApi().also { it.server.start() }
-        other = FakeApi().also { it.server.start() }
+        api = FakeApi().also { it.start() }
+        other = FakeApi().also { it.start() }
         store = InMemoryTokenStore(tokens())
         // A repeated test runs on the same fixture.
         environment = AppEnvironment.STAGING
@@ -109,14 +110,15 @@ internal class ClientFixture : ExternalResource() {
             object : LanguageProvider {
                 override fun current() = AppLanguage.PORTUGUESE_PT
             }
-        val origins = ApiOrigins { (if (it == AppEnvironment.STAGING) api else other).server.url("/") }
+        val origins = ApiOrigins { (if (it == AppEnvironment.STAGING) api else other).url("/") }
         val headers = HeadersInterceptor("Norviq-Android/1.0", languages)
+        refreshClient = NetworkModule.refreshClient(headers)
         guard = SessionGuard(store, environments, origins, events)
         refresher = NetworkModule.tokenRefresher(
             store,
             origins,
             { time },
-            headers,
+            refreshClient,
             dispatchers
         )
         val retry = RetryInterceptor(guard) {
@@ -129,9 +131,14 @@ internal class ClientFixture : ExternalResource() {
 
     override fun after() {
         collector.cancel()
-        client.dispatcher.cancelAll()
-        api.server.close()
-        other.server.close()
+        // Idle threads live for a minute, and a repeated test would run out of them.
+        listOf(client, refreshClient).forEach {
+            it.dispatcher.cancelAll()
+            it.dispatcher.executorService.shutdown()
+            it.connectionPool.evictAll()
+        }
+        api.stop()
+        other.stop()
     }
 
     /** Runs [call] on real threads and fails instead of hanging if something deadlocks. */

@@ -1,5 +1,6 @@
 package org.norviq.core.network
 
+import java.net.InetAddress
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -9,17 +10,19 @@ import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
 import mockwebserver3.RecordedRequest
 import mockwebserver3.SocketEffect
+import okhttp3.HttpUrl
 import org.junit.Assert.assertTrue
 
 internal const val REFRESH_PATH = "/v1/auth/refresh"
 internal const val WAIT_SECONDS = 10L
+private val LOOPBACK = InetAddress.getByName("127.0.0.1")
 
 /**
  * The API as the client sees it. Access tokens are A1, A2, ... and refresh tokens R1, R2, ...; as on
  * the real server a refresh token works once, so a second refresh with a spent one gets a 401.
  */
 internal class FakeApi : Dispatcher() {
-    val server = MockWebServer().also { it.dispatcher = this }
+    private val server = MockWebServer().also { it.dispatcher = this }
     private val recorded = CopyOnWriteArrayList<RecordedRequest>()
     private var generation = 1
 
@@ -39,6 +42,16 @@ internal class FakeApi : Dispatcher() {
         recorded += request
         return if (request.url.encodedPath == REFRESH_PATH) onRefresh(request) else onCall(request)
     }
+
+    fun start() = server.start(LOOPBACK, 0)
+
+    fun stop() = server.close()
+
+    /**
+     * By IPv4 address. "localhost" is tried over IPv6 first, where the server does not listen but another
+     * program on this machine may have the same port.
+     */
+    fun url(path: String): HttpUrl = server.url(path).newBuilder().host("127.0.0.1").build()
 
     fun rotate(request: RecordedRequest): MockResponse = synchronized(this) {
         if (request.body?.utf8() == """{"refreshToken":"R$generation"}""") {
