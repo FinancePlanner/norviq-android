@@ -10,9 +10,11 @@ Every library and Gradle plugin declared in `gradle/libs.versions.toml`, plus th
 
 1. **JUnit 4** is under the Eclipse Public License 1.0, the only license here that is not
    permissive. It is weak copyleft and test-only: nothing of it ships in the app.
-2. **OkHttp** still names Square in its POM, but its GitHub repository `square/okhttp` now redirects
-   to `lysine-dev/okhttp` and its homepage is `lysine.dev`. Confirm the new home is expected before
-   approving the next upgrade.
+2. **OkHttp** names Square in its POM, but its GitHub repository `square/okhttp` now redirects to
+   `lysine-dev/okhttp`. The move is legitimate: it is the same repository, created in 2012, and the
+   [changelog for 5.5.0](https://github.com/lysine-dev/okhttp/blob/master/CHANGELOG.md) says
+   OkHttp, Retrofit, Okio and SQLDelight joined the Commonhaus Foundation and that OkHttp's
+   artifacts are signed with a new key. Nothing to decide.
 3. **detekt** is an alpha, a build tool only. Its latest stable, 1.23.8, silently skips the Compose
    rules.
 
