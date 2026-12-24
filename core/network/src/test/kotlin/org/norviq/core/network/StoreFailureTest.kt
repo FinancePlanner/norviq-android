@@ -1,9 +1,11 @@
 package org.norviq.core.network
 
 import java.io.IOException
+import okhttp3.Request
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -126,6 +128,15 @@ class StoreFailureTest {
 
         assertSafe(fixture.failureOf { item() })
         assertEquals(0, fixture.invalidations)
+    }
+
+    @Test
+    fun errorsAreNotHidden() {
+        val call = fixture.client.newCall(Request.Builder().url(api.url("/v1/item")).build())
+        assertThrows(StackOverflowError::class.java) { blocking(call) { throw StackOverflowError() } }
+
+        fixture.store.beforeReplace = { throw StackOverflowError() }
+        assertThrows(StackOverflowError::class.java) { fixture.run { fixture.refresher.refresh(tokens()) } }
     }
 
     /** An [ApiError] with a fixed text, and nothing of the original message in it or its causes. */
