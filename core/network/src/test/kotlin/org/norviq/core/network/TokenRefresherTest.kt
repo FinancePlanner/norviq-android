@@ -7,6 +7,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.RuleChain
+import org.norviq.core.common.AppEnvironment
 import org.norviq.core.model.ApiError
 import org.norviq.core.network.ClientFixture.Companion.tokens
 
@@ -35,6 +36,16 @@ class TokenRefresherTest {
         fixture.store.clear()
         assertEquals(RefreshOutcome.SessionChanged, fixture.refresher.refresh(tokens()))
         assertEquals(0, api.refreshes.size)
+    }
+
+    @Test
+    fun refreshGoesToTheIssuerWhateverEnvironmentIsCurrent() = fixture.run {
+        fixture.environment = AppEnvironment.PRODUCTION
+
+        assertEquals(RefreshOutcome.Refreshed, fixture.refresher.refresh(tokens()))
+        assertEquals(1, api.refreshes.size)
+        assertEquals(0, fixture.other.refreshes.size)
+        assertEquals(tokens(generation = 2), fixture.store.current)
     }
 
     @Test
