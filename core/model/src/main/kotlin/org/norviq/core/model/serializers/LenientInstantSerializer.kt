@@ -32,6 +32,10 @@ private val DATE = Regex("""\d{4}-\d{2}-\d{2}""")
  * Reads every date the API and the iOS client accept: ISO 8601 with `Z` or an offset, a bare
  * `yyyy-MM-dd` (UTC midnight), or seconds since 2001 as a number or a numeric string. Writes ISO
  * 8601 in UTC at second precision, as the server does.
+ *
+ * A number is always seconds since 2001-01-01, never since 1970. Some fields send Unix seconds,
+ * such as the quote `timestamp`; this serializer would read those 31 years late without an error,
+ * so they need their own serializer.
  */
 object LenientInstantSerializer : KSerializer<Instant> {
     override val descriptor: SerialDescriptor =

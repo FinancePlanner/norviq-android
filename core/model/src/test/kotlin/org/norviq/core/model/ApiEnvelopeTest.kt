@@ -57,15 +57,25 @@ class ApiEnvelopeTest {
     }
 
     @Test
-    fun missingDataFailsInsteadOfGivingDefaults() {
-        listOf("""{"message":"ok"}""", """{"success":true}""", "{}").forEach { body ->
-            assertThrows(body, SerializationException::class.java) { decode(Defaults.serializer(), body) }
-        }
+    fun emptyBodyDecodesBare() {
+        // The server leaves empty optionals out, so this is a whole response.
+        assertEquals(Defaults(), decode(Defaults.serializer(), "{}"))
+    }
+
+    @Test
+    fun bodyWithOnlyUnknownFieldsDecodesBare() {
+        assertEquals(Defaults(), decode(Defaults.serializer(), """{"newField":1}"""))
+        assertEquals(Defaults(), decode(Defaults.serializer(), """{"message":"ok"}"""))
+    }
+
+    @Test
+    fun emptyBodyStillNeedsTheRequiredFields() {
+        assertThrows(SerializationException::class.java) { decode(Item.serializer(), "{}") }
     }
 
     @Test
     fun nullDataFails() {
-        val body = """{"data":null,"message":"ok"}"""
+        val body = """{"data":null,"message":"x"}"""
         assertThrows(SerializationException::class.java) { decode(Defaults.serializer(), body) }
         assertThrows(SerializationException::class.java) { decode(ListSerializer(Item.serializer()), body) }
     }
