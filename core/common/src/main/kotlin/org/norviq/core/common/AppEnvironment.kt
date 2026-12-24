@@ -10,15 +10,16 @@ enum class AppEnvironment(val apiBaseUrl: String) {
     companion object {
         /**
          * The environment for a build of [buildType], given the name ([saved]) the user last chose, if any.
-         * Only `debug` and `beta` builds can leave production.
+         * Only `debug` and `beta` builds can leave production, and only `debug` can use [LOCAL], the one
+         * environment without TLS.
          */
         fun resolve(buildType: String, saved: String?): AppEnvironment {
-            val default = when (buildType) {
-                "debug" -> LOCAL
-                "beta" -> PRODUCTION
-                else -> return PRODUCTION
+            val chosen = entries.firstOrNull { it.name == saved }
+            return when (buildType) {
+                "debug" -> chosen ?: LOCAL
+                "beta" -> chosen?.takeUnless { it == LOCAL } ?: PRODUCTION
+                else -> PRODUCTION
             }
-            return entries.firstOrNull { it.name == saved } ?: default
         }
     }
 }

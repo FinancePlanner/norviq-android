@@ -22,12 +22,22 @@ class AppEnvironmentTest {
     }
 
     @Test
-    fun debugAndBetaHonourTheSavedEnvironment() {
-        listOf("debug", "beta").forEach { buildType ->
-            AppEnvironment.entries.forEach { saved ->
-                assertEquals(buildType, saved, AppEnvironment.resolve(buildType, saved.name))
-            }
+    fun debugHonoursEverySavedEnvironment() {
+        AppEnvironment.entries.forEach { saved ->
+            assertEquals(saved, AppEnvironment.resolve("debug", saved.name))
         }
+    }
+
+    @Test
+    fun betaHonoursStagingAndProduction() {
+        listOf(AppEnvironment.STAGING, AppEnvironment.PRODUCTION).forEach { saved ->
+            assertEquals(saved, AppEnvironment.resolve("beta", saved.name))
+        }
+    }
+
+    @Test
+    fun betaNeverUsesLocal() {
+        assertEquals(AppEnvironment.PRODUCTION, AppEnvironment.resolve("beta", "LOCAL"))
     }
 
     @Test
