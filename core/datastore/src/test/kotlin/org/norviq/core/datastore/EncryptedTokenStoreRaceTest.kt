@@ -2,14 +2,15 @@ package org.norviq.core.datastore
 
 import androidx.datastore.core.DataStore
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -41,6 +42,18 @@ class EncryptedTokenStoreRaceTest {
     private fun once(gate: Gate): () -> Unit {
         val used = AtomicBoolean()
         return { if (used.compareAndSet(false, true)) gate.pass() }
+    }
+
+    /** Runs [call] over and over on three threads while [block] runs, and stops when that ends, also by failing. */
+    private fun whileCalling(call: suspend () -> Unit, block: suspend CoroutineScope.() -> Unit) = fixture.run {
+        val done = AtomicBoolean()
+        val callers = List(3) { launch { while (!done.get()) call() } }
+        try {
+            block()
+        } finally {
+            done.set(true)
+        }
+        callers.joinAll()
     }
 
     private fun assertSavedToo(expected: SessionTokens?) {
@@ -110,22 +123,18 @@ class EncryptedTokenStoreRaceTest {
     @Test
     fun callNeverGetsTheTokensOfAnotherSession() {
         val sessions = ConcurrentHashMap<Long, String>()
-        val calls = ConcurrentLinkedQueue<Pair<Long, String>>()
-        val done = AtomicBoolean()
+        // A set, or a slow machine would fill the memory with calls that say the same.
+        val calls = ConcurrentHashMap.newKeySet<Pair<Long, String>>()
         val made = AtomicInteger()
+        val call = suspend {
+            val stamp = store.generation
+            val session = store.read()?.sessionId ?: "nobody"
+            if (stamp % 2 == 0L && stamp == store.generation) calls += stamp to session
+            made.incrementAndGet()
+            Unit
+        }
 
-        fixture.run {
-            val callers =
-                List(3) {
-                    launch {
-                        while (!done.get()) {
-                            val stamp = store.generation
-                            val session = store.read()?.sessionId ?: "nobody"
-                            if (stamp % 2 == 0L && stamp == store.generation) calls += stamp to session
-                            made.incrementAndGet()
-                        }
-                    }
-                }
+        whileCalling(call) {
             repeat(ROUNDS) { round ->
                 holds.forEachIndexed { step, hold ->
                     val account = "$round-$step"
@@ -140,16 +149,15 @@ class EncryptedTokenStoreRaceTest {
                             sessions[store.generation] = "nobody"
                         }
                     gate.awaitArrival()
-                    assertEquals(1, store.generation % 2)
+                    val during = store.generation
                     // Six more calls from three callers: at least one was made from start to end in here.
                     val seen = made.get()
                     while (made.get() < seen + 6) Thread.onSpinWait()
                     gate.open()
                     switch.join()
+                    assertEquals("Odd while an account signs in", 1, during % 2)
                 }
             }
-            done.set(true)
-            callers.forEach { it.join() }
         }
 
         sessions[0] = "nobody"
@@ -173,30 +181,24 @@ class EncryptedTokenStoreRaceTest {
         val store = EncryptedTokenStore(memory, FakeCipher(), Dispatchers.Unconfined)
         // The session at generation 0, 2, 4 and 6, and so on.
         val sessions = listOf(null, alice, null, bob)
-        val done = AtomicBoolean()
+        val wrong = AtomicInteger()
+        fixture.run { store.read() }
+        val call = suspend {
+            val stamp = store.generation
+            val tokens = store.read()
+            val current = stamp % 2 == 0L && stamp == store.generation
+            if (current && tokens != sessions[(stamp / 2 % 4).toInt()]) wrong.incrementAndGet()
+            Unit
+        }
 
-        fixture.run {
-            store.read()
-            val callers =
-                List(3) {
-                    async {
-                        var wrong = 0
-                        while (!done.get()) {
-                            val stamp = store.generation
-                            val tokens = store.read()
-                            val current = stamp % 2 == 0L && stamp == store.generation
-                            if (current && tokens != sessions[(stamp / 2 % 4).toInt()]) wrong++
-                        }
-                        wrong
-                    }
-                }
+        whileCalling(call) {
             repeat(FAST_CHANGES) {
                 val next = sessions[(it + 1) % 4]
                 if (next == null) store.clear() else store.write(next)
             }
-            done.set(true)
-            assertEquals(listOf(0, 0, 0), callers.map { it.await() })
         }
+
+        assertEquals(0, wrong.get())
         assertEquals(2L * FAST_CHANGES, store.generation)
     }
 }
