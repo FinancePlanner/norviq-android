@@ -237,10 +237,12 @@ class SessionRaceTest {
     @Test
     fun refreshIsStoredEvenWhenItsOnlyCallerIsCancelled() = fixture.run {
         val refresh = holdRefresh()
-        val caller = async { fixture.refresher.refresh(tokens()) }
+        val outcomes = mutableListOf<RefreshOutcome>()
+        val caller = async { outcomes += fixture.refresher.refresh(tokens()) }
         refresh.awaitArrival()
 
         caller.cancelAndJoin()
+        assertEquals("A cancelled caller stops there", emptyList<RefreshOutcome>(), outcomes)
         refresh.open()
 
         // Joins the refresh that is still running, or finds its tokens in the store.
@@ -412,10 +414,13 @@ class SessionRaceTest {
     @Test
     fun accountSigningInWhileTheTokensAreReadDoesNotGetTheCall() = fixture.run {
         api.onCall = { item() }
-        fixture.store.beforeRead = { fixture.store.write(otherAccount) }
+        // Its token is due for a refresh, which must not go out for somebody else's call either.
+        val signingIn = otherAccount.copy(accessExpiresAt = NOW.plusSeconds(5))
+        fixture.store.beforeRead = { fixture.store.write(signingIn) }
 
         assertTrue("${call().await()}", call().await() is ApiError.Unauthorized)
         assertEquals(0, api.calls.size)
+        assertEquals(0, api.refreshes.size)
     }
 
     @Test
