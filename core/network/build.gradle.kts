@@ -4,6 +4,12 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
 }
 
+android {
+    defaultConfig {
+        consumerProguardFiles("consumer-rules.pro")
+    }
+}
+
 dependencies {
     // SessionTokens and the providers expose AppEnvironment and AppLanguage.
     api(projects.core.common)
