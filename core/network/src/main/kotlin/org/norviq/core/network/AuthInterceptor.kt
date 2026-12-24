@@ -34,7 +34,7 @@ internal class AuthInterceptor(
 
     private suspend fun authorize(request: Request): Request {
         val tokens = guard.tokensForNew(request) ?: return request
-        val best = if (tokens.expiresWithin(REFRESH_LEEWAY)) refreshed(tokens) else tokens
+        val best = if (tokens.expiresWithin(REFRESH_LEEWAY, now.now())) refreshed(tokens) else tokens
         return guard.authorize(request, best, CallSession(tokens.sessionId))
     }
 
@@ -45,7 +45,7 @@ internal class AuthInterceptor(
             outcome is RefreshOutcome.Refreshed -> outcome.tokens
 
             // A token that still works outlives a failed refresh: the call goes out, and its own 401 decides.
-            outcome !is RefreshOutcome.SessionChanged && !tokens.expiresWithin(Duration.ZERO) -> tokens
+            outcome !is RefreshOutcome.SessionChanged && !tokens.expiresWithin(Duration.ZERO, now.now()) -> tokens
 
             else -> throw failureOf(outcome)
         }
@@ -62,7 +62,4 @@ internal class AuthInterceptor(
 
         is RefreshOutcome.Refreshed, RefreshOutcome.SessionChanged -> signedOut()
     }
-
-    private fun SessionTokens.expiresWithin(leeway: Duration): Boolean =
-        accessExpiresAt != null && !accessExpiresAt.isAfter(now.now().plus(leeway))
 }

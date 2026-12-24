@@ -3,12 +3,13 @@ package org.norviq.core.network
 import java.io.IOException
 import kotlinx.coroutines.async
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.RuleChain
 import org.norviq.core.common.AppEnvironment
-import org.norviq.core.model.ApiError
+import org.norviq.core.network.ClientFixture.Companion.NOW
 import org.norviq.core.network.ClientFixture.Companion.tokens
 
 /** What the interceptors cannot reach on purpose: the store changing just before a refresh starts. */
@@ -68,22 +69,66 @@ class TokenRefresherTest {
     }
 
     @Test
-    fun storeThatFailsToReadFailsTheCallAsAnApiError() {
-        fixture.store.afterRead = { throw IOException("disk") }
+    fun tokensTheStoreCouldNotSaveAreSavedLater() = fixture.run {
+        listOf(IOException("disk"), IllegalStateException("keystore")).forEachIndexed { index, failure ->
+            val spent = tokens(generation = index + 1)
+            fixture.store.beforeReplace = { throw failure }
+            // The second time there is no refresh to send: the server would refuse the spent token.
+            repeat(2) {
+                assertTrue(fixture.refresher.refresh(spent) is RefreshOutcome.Failed)
+                assertEquals(spent, fixture.store.current)
+                assertEquals(index + 1, api.refreshes.size)
+            }
+            fixture.store.beforeReplace = {}
 
-        assertEquals(ApiError.Network("disk"), fixture.errorOf { item() })
-        assertEquals(0, api.calls.size)
+            val new = tokens(generation = index + 2)
+            assertEquals(RefreshOutcome.Refreshed(new), fixture.refresher.refresh(spent))
+            assertEquals(new, fixture.store.current)
+            assertEquals(index + 1, api.refreshes.size)
+        }
     }
 
     @Test
-    fun storeThatFailsAfterA401FailsTheCallAsAnApiErrorOnce() {
-        api.onCall = {
-            fixture.store.afterRead = { throw IOException("disk") }
-            unauthorized()
-        }
+    fun tokensSavedLateAreRefreshedIfTheyHaveExpired() = fixture.run {
+        failToSaveOnce()
+        fixture.time = NOW.plusSeconds(1_000)
 
-        assertTrue(fixture.errorOf { item() } is ApiError.Network)
-        assertEquals(1, api.calls.size)
-        assertEquals(0, fixture.invalidations)
+        val new = tokens(generation = 3, expiresAt = NOW.plusSeconds(1_900))
+        assertEquals(RefreshOutcome.Refreshed(new), fixture.refresher.refresh(tokens()))
+        assertEquals(new, fixture.store.current)
+        assertEquals(2, api.refreshes.size)
+    }
+
+    @Test
+    fun unsavedTokensAreDroppedWhenTheirSessionIsOver() = fixture.run {
+        failToSaveOnce()
+        fixture.store.beforeReplace = { fixture.store.clear() }
+        assertEquals(RefreshOutcome.SessionChanged, fixture.refresher.refresh(tokens()))
+        assertNull(fixture.store.current)
+        fixture.store.beforeReplace = {}
+
+        // With nothing kept from the old session, the token in the store is sent, whatever comes of it.
+        fixture.store.write(tokens())
+        assertTrue(fixture.refresher.refresh(tokens()) is RefreshOutcome.Rejected)
+        assertEquals(2, api.refreshes.size)
+    }
+
+    @Test
+    fun unsavedTokensNeverReachAnotherAccount() = fixture.run {
+        failToSaveOnce()
+        val other = SessionTokens("B1", "S1", NOW, "session-2", tokens().environment)
+        fixture.store.write(other)
+        api.onRefresh = { tokensResponse("B2", "S2") }
+
+        val new = other.copy(accessToken = "B2", refreshToken = "S2", accessExpiresAt = NOW.plusSeconds(900))
+        assertEquals(RefreshOutcome.Refreshed(new), fixture.refresher.refresh(other))
+        assertEquals(new, fixture.store.current)
+        assertEquals("""{"refreshToken":"S1"}""", api.refreshes.last().body?.utf8())
+    }
+
+    private suspend fun failToSaveOnce() {
+        fixture.store.beforeReplace = { throw IOException("disk") }
+        assertTrue(fixture.refresher.refresh(tokens()) is RefreshOutcome.Failed)
+        fixture.store.beforeReplace = {}
     }
 }

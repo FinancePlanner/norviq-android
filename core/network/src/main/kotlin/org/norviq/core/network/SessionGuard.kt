@@ -114,19 +114,29 @@ private val SessionTokens.authorization: String get() = "Bearer $accessToken"
 internal class SessionException(val error: ApiException) : IOException(error.message, error)
 
 /**
+ * The error for session code that failed, whatever threw: the store, the clock, or a token that does not fit a
+ * header. It says what was thrown and where, but leaves the message out, because that can quote a token.
+ */
+internal fun sessionFailure(failure: Exception): ApiException {
+    val cause = IOException(failure.javaClass.name).apply { stackTrace = failure.stackTrace }
+    return ApiException(ApiError.Network("Could not read or update the session")).apply { initCause(cause) }
+}
+
+/**
  * Runs session code from OkHttp's interceptors and authenticator, which must answer on their own thread.
  *
  * This cannot deadlock. The app's calls suspend, so the blocked thread is one of the main client's own,
  * and nothing it waits for needs one of those: the store brings its own threads, and a refresh runs on
  * the refresher's scope and the refresh client's dispatcher.
  *
- * @throws ApiException for every failure, one of the token store included.
+ * @throws ApiException for every [Exception]. OkHttp passes on an [IOException]; any other ends the app.
  */
+@Suppress("TooGenericExceptionCaught")
 internal fun <T> blocking(block: suspend () -> T): T = try {
     runBlocking { block() }
 } catch (e: InterruptedException) {
     Thread.currentThread().interrupt()
     throw networkFailure(InterruptedIOException("Interrupted").apply { initCause(e) })
-} catch (e: IOException) {
-    throw e as? ApiException ?: networkFailure(e)
+} catch (e: Exception) {
+    throw e as? ApiException ?: sessionFailure(e)
 }

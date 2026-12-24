@@ -1,5 +1,6 @@
 package org.norviq.core.network
 
+import java.time.Duration
 import java.time.Instant
 import org.norviq.core.common.AppEnvironment
 
@@ -18,3 +19,7 @@ data class SessionTokens(
     override fun toString(): String = "SessionTokens(accessToken=***, refreshToken=***, " +
         "accessExpiresAt=$accessExpiresAt, sessionId=$sessionId, environment=$environment)"
 }
+
+/** Whether the access token stops working by [now] plus [leeway]; false if nobody knows when it does. */
+internal fun SessionTokens.expiresWithin(leeway: Duration, now: Instant): Boolean =
+    accessExpiresAt != null && !accessExpiresAt.isAfter(now.plus(leeway))

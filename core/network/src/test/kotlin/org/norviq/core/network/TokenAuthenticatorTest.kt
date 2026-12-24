@@ -116,7 +116,11 @@ class TokenAuthenticatorTest {
                 """{"token":"secret-token","refreshToken":"secret-token","expiresIn":"soon"}""",
                 """{"token":"","refreshToken":"secret-token","expiresIn":900}""",
                 """{"token":"secret-token","refreshToken":" ","expiresIn":900}""",
-                "secret-token"
+                "secret-token",
+                // Not fit for a header.
+                """{"token":"secret-token x","refreshToken":"secret-token","expiresIn":900}""",
+                """{"token":"secret-token","refreshToken":"secret-token\n","expiresIn":900}""",
+                """{"token":"secret-token\u00e9","refreshToken":"secret-token","expiresIn":900}"""
             )
         bodies.forEach { body ->
             api.onRefresh = { status(200, body) }

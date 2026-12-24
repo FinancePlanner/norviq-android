@@ -16,6 +16,7 @@ import org.junit.rules.ExternalResource
 import org.norviq.core.common.AppEnvironment
 import org.norviq.core.common.AppLanguage
 import org.norviq.core.common.DefaultDispatcherProvider
+import org.norviq.core.common.NowProvider
 import org.norviq.core.model.ApiError
 import org.norviq.core.model.ApiException
 import org.norviq.core.model.NorviqJson
@@ -75,6 +76,9 @@ internal class ClientFixture : ExternalResource() {
     @Volatile var environment = AppEnvironment.STAGING
 
     @Volatile var time: Instant = NOW
+
+    /** Runs each time the client asks for the time. */
+    @Volatile var onClock: () -> Unit = {}
     val pauses = CopyOnWriteArrayList<Long>()
 
     /** Runs in place of each wait between two attempts. */
@@ -92,6 +96,7 @@ internal class ClientFixture : ExternalResource() {
         // A repeated test runs on the same fixture.
         environment = AppEnvironment.STAGING
         time = NOW
+        onClock = {}
         onPause = {}
         invalidated.set(0)
         pauses.clear()
@@ -111,13 +116,18 @@ internal class ClientFixture : ExternalResource() {
                 override fun current() = AppLanguage.PORTUGUESE_PT
             }
         val origins = ApiOrigins { (if (it == AppEnvironment.STAGING) api else other).url("/") }
+        val now =
+            NowProvider {
+                onClock()
+                time
+            }
         val headers = HeadersInterceptor("Norviq-Android/1.0", languages)
         refreshClient = NetworkModule.refreshClient(headers)
         guard = SessionGuard(store, environments, origins, events)
         refresher = NetworkModule.tokenRefresher(
             store,
             origins,
-            { time },
+            now,
             refreshClient,
             dispatchers
         )
@@ -125,7 +135,7 @@ internal class ClientFixture : ExternalResource() {
             pauses += it
             onPause()
         }
-        client = NetworkModule.okHttpClient(headers, retry, guard, refresher) { time }
+        client = NetworkModule.okHttpClient(headers, retry, guard, refresher, now)
         service = NetworkModule.retrofit(client, NorviqJson, environments, origins, store).create(TestApi::class.java)
     }
 
@@ -146,8 +156,10 @@ internal class ClientFixture : ExternalResource() {
         runBlocking(dispatchers.default) { withTimeout(2 * WAIT_SECONDS * 1_000, call) }
 
     /** The error of a [call] that must fail with an [ApiException]. */
-    fun errorOf(call: suspend TestApi.() -> Any): ApiError =
-        assertThrows(ApiException::class.java) { run { service.call() } }.error
+    fun errorOf(call: suspend TestApi.() -> Any): ApiError = failureOf(call).error
+
+    fun failureOf(call: suspend TestApi.() -> Any): ApiException =
+        assertThrows(ApiException::class.java) { run { service.call() } }
 
     companion object {
         val NOW: Instant = Instant.parse("2026-12-24T10:00:00Z")

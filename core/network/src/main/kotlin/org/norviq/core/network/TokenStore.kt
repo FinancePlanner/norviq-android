@@ -4,8 +4,8 @@ package org.norviq.core.network
  * Keeps the tokens of the signed-in session.
  *
  * [replace] and [clearIf] are one atomic step each, so a sign-out or another sign-in can never land
- * between their check and their write. Every method may be called from any thread and fails only with
- * an [java.io.IOException]: anything else thrown inside an OkHttp call takes the app down.
+ * between their check and their write. Every method may be called from any thread. One that throws leaves
+ * what [read] returns as it was; the API call that needed it fails, or goes on with the token it has.
  */
 interface TokenStore {
     /**
