@@ -4,6 +4,7 @@ import java.io.InterruptedIOException
 import java.net.HttpURLConnection.HTTP_BAD_GATEWAY
 import java.net.HttpURLConnection.HTTP_GATEWAY_TIMEOUT
 import java.net.HttpURLConnection.HTTP_UNAVAILABLE
+import java.net.ProtocolException
 import kotlin.random.Random
 import okhttp3.Interceptor
 import okhttp3.Response
@@ -30,7 +31,7 @@ internal class RetryInterceptor(private val guard: SessionGuard, private val sle
             try {
                 return chain.proceed(request)
             } catch (e: ApiException) {
-                if (!e.error.mayPass) throw e
+                if (!e.mayPass) throw e
             }
             // A call cancelled by now goes no further than OkHttp, which refuses to send it.
             sleep(pause + (pause * JITTER_FRACTION * Random.nextDouble()).toLong())
@@ -42,11 +43,15 @@ internal class RetryInterceptor(private val guard: SessionGuard, private val sle
     }
 
     /**
-     * Whether trying again can help. A refresh that failed for one of these reasons never gets here:
-     * it arrives as a [SessionException].
+     * Whether trying again can help. It cannot after a redirect loop or a reply that is not HTTP, which are
+     * [ProtocolException]s. A refresh that failed never gets here: it arrives as a [SessionException].
      */
-    private val ApiError.mayPass: Boolean
-        get() = this is ApiError.Network || (this is ApiError.Http && status in RETRIED_STATUSES)
+    private val ApiException.mayPass: Boolean
+        get() = when (val error = error) {
+            is ApiError.Network -> cause !is ProtocolException
+            is ApiError.Http -> error.status in RETRIED_STATUSES
+            else -> false
+        }
 }
 
 private fun pause(millis: Long) = try {

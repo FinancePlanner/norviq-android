@@ -60,6 +60,14 @@ class RetryInterceptorTest {
     }
 
     @Test
+    fun redirectLoopIsNotRetried() {
+        fixture.api.onCall = { status(302).newBuilder().setHeader("Location", "/v1/item").build() }
+
+        assertTrue(fixture.errorOf { item() } is ApiError.Network)
+        assertEquals(emptyList<Long>(), fixture.pauses)
+    }
+
+    @Test
     fun otherStatusesAreNotRetried() {
         listOf(400, 403, 404, 408, 429, 500, 501).forEach { code ->
             val before = attempts
