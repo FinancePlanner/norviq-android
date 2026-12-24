@@ -18,16 +18,22 @@ internal fun HttpUrl.hasOriginOf(other: HttpUrl): Boolean =
 /** The base URL Retrofit is built with. [EnvironmentCallFactory] replaces it, so nothing is ever sent there. */
 internal val PLACEHOLDER_BASE_URL: HttpUrl = "https://api.invalid/".toHttpUrl()
 
-/** Sends each call to the environment that is current when the call is made. */
+/**
+ * Fixes what a call belongs to when it is made: the environment it is sent to, and the session whose token it
+ * may carry. OkHttp can keep a call waiting for long enough to sign out and in again.
+ */
 internal class EnvironmentCallFactory(
     private val calls: Call.Factory,
     private val environments: EnvironmentProvider,
-    private val origins: ApiOrigins
+    private val origins: ApiOrigins,
+    private val store: TokenStore
 ) : Call.Factory {
     override fun newCall(request: Request): Call {
-        if (request.url.host != PLACEHOLDER_BASE_URL.host) return calls.newCall(request)
-        val origin = origins.of(environments.current())
-        val url = request.url.newBuilder().scheme(origin.scheme).host(origin.host).port(origin.port).build()
-        return calls.newCall(request.newBuilder().url(url).build())
+        val stamped = request.newBuilder().tag(CallStamp::class.java, CallStamp(store.generation))
+        if (request.url.host == PLACEHOLDER_BASE_URL.host) {
+            val origin = origins.of(environments.current())
+            stamped.url(request.url.newBuilder().scheme(origin.scheme).host(origin.host).port(origin.port).build())
+        }
+        return calls.newCall(stamped.build())
     }
 }

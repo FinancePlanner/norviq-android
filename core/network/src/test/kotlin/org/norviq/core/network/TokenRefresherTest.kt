@@ -24,7 +24,7 @@ class TokenRefresherTest {
     fun tokensAlreadyReplacedAreNotRefreshedAgain() = fixture.run {
         fixture.store.write(tokens(generation = 2))
 
-        assertEquals(RefreshOutcome.Refreshed, fixture.refresher.refresh(tokens()))
+        assertEquals(RefreshOutcome.Refreshed(tokens(generation = 2)), fixture.refresher.refresh(tokens()))
         assertEquals(0, api.refreshes.size)
     }
 
@@ -42,7 +42,7 @@ class TokenRefresherTest {
     fun refreshGoesToTheIssuerWhateverEnvironmentIsCurrent() = fixture.run {
         fixture.environment = AppEnvironment.PRODUCTION
 
-        assertEquals(RefreshOutcome.Refreshed, fixture.refresher.refresh(tokens()))
+        assertEquals(RefreshOutcome.Refreshed(tokens(generation = 2)), fixture.refresher.refresh(tokens()))
         assertEquals(1, api.refreshes.size)
         assertEquals(0, fixture.other.refreshes.size)
         assertEquals(tokens(generation = 2), fixture.store.current)
@@ -63,7 +63,7 @@ class TokenRefresherTest {
             first.await()
         }
 
-        assertEquals(RefreshOutcome.Refreshed, fixture.refresher.refresh(tokens()))
+        assertEquals(RefreshOutcome.Refreshed(tokens(generation = 2)), fixture.refresher.refresh(tokens()))
         assertEquals(1, api.refreshes.size)
     }
 

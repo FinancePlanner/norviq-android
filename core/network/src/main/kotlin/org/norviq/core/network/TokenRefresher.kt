@@ -29,8 +29,8 @@ import org.norviq.core.network.internal.AuthResponse
 
 /** How a refresh ended. The refresher itself never ends a session; that is up to the caller. */
 internal sealed interface RefreshOutcome {
-    /** The store holds newer tokens than the ones the caller had. */
-    data object Refreshed : RefreshOutcome
+    /** The store holds [tokens], which are newer than the ones the caller had. */
+    data class Refreshed(val tokens: SessionTokens) : RefreshOutcome
 
     /** The caller's session is over: signed out, or another account signed in. */
     data object SessionChanged : RefreshOutcome
@@ -69,7 +69,7 @@ internal class TokenRefresher(
         val stored = store.read()
         return when {
             stored?.sessionId != seen.sessionId -> CompletableDeferred(RefreshOutcome.SessionChanged)
-            stored.refreshToken != seen.refreshToken -> CompletableDeferred(RefreshOutcome.Refreshed)
+            stored.refreshToken != seen.refreshToken -> CompletableDeferred(RefreshOutcome.Refreshed(stored))
             running?.refreshToken == stored.refreshToken -> running.outcome
             else -> scope.async { send(stored) }.also { flight = Flight(stored.refreshToken, it) }
         }
@@ -97,7 +97,15 @@ internal class TokenRefresher(
                 refreshToken = response.refreshToken,
                 accessExpiresAt = reply.arrivedAt.plusSeconds(response.expiresIn.toLong())
             )
-        return if (store.replace(old.refreshToken, new)) RefreshOutcome.Refreshed else RefreshOutcome.SessionChanged
+        return if (store.replace(
+                old.refreshToken,
+                new
+            )
+        ) {
+            RefreshOutcome.Refreshed(new)
+        } else {
+            RefreshOutcome.SessionChanged
+        }
     }
 
     /** Null if unreadable. The exception is dropped on purpose: its message quotes the body, tokens included. */

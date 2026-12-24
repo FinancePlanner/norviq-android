@@ -1,6 +1,8 @@
 package org.norviq.core.network
 
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -28,14 +30,16 @@ class SessionRaceTest {
     private val otherAccount = SessionTokens("B1", "S1", NOW.plusSeconds(900), "session-2", tokens().environment)
 
     /** Starts a call that reports its [ApiError] instead of throwing. */
-    private fun CoroutineScope.call(block: suspend TestApi.() -> Any = { item() }): Deferred<Any> =
-        async(fixture.dispatchers.io) {
-            try {
-                fixture.service.block()
-            } catch (e: ApiException) {
-                e.error
-            }
+    private fun CoroutineScope.call(
+        start: CoroutineStart = CoroutineStart.DEFAULT,
+        block: suspend TestApi.() -> Any = { item() }
+    ): Deferred<Any> = async(fixture.dispatchers.io, start) {
+        try {
+            fixture.service.block()
+        } catch (e: ApiException) {
+            e.error
         }
+    }
 
     /** A refresh that waits at the returned gate before the server handles it. */
     private fun holdRefresh(): Gate = Gate().also { gate ->
@@ -295,6 +299,131 @@ class SessionRaceTest {
         assertNull(fixture.store.current)
         assertEquals(1, fixture.invalidations)
     }
+
+    @Test
+    fun queuedCallIsNotSentAsTheNextAccount() = fixture.run {
+        val call = queuedCall { create(Item(42)) }
+
+        fixture.store.clear()
+        fixture.store.write(otherAccount)
+        call.open()
+
+        assertTrue("${call.result.await()}", call.result.await() is ApiError.Unauthorized)
+        assertQueuedCallWasNotSent()
+        assertEquals(otherAccount, fixture.store.current)
+        assertEquals(0, fixture.invalidations)
+    }
+
+    @Test
+    fun queuedCallIsNotSentAfterASignOut() = fixture.run {
+        val call = queuedCall { create(Item(42)) }
+
+        fixture.store.clear()
+        call.open()
+
+        assertTrue("${call.result.await()}", call.result.await() is ApiError.Unauthorized)
+        assertQueuedCallWasNotSent()
+        assertEquals(0, fixture.invalidations)
+    }
+
+    @Test
+    fun callMadeSignedOutGetsNoTokenFromALaterSignIn() = fixture.run {
+        fixture.store.clear()
+        val call = queuedCall { create(Item(42)) }
+
+        fixture.store.write(otherAccount)
+        call.open()
+
+        assertTrue("${call.result.await()}", call.result.await() is ApiError.Unauthorized)
+        assertQueuedCallWasNotSent()
+        assertEquals(otherAccount, fixture.store.current)
+        assertEquals(0, fixture.invalidations)
+    }
+
+    @Test
+    fun queuedCallGoesOutWithTheTokenRefreshedMeanwhile() = fixture.run {
+        val call = queuedCall { create(Item(42)) }
+
+        fixture.store.replace("R1", tokens(generation = 2))
+        call.open()
+
+        assertEquals(Item(1), call.result.await())
+        assertEquals("Bearer A2", api.authorizations.last())
+    }
+
+    @Test
+    fun queuedNoAuthCallIsSentWhoeverSignsIn() = fixture.run {
+        val call = queuedCall { open() }
+
+        fixture.store.write(otherAccount)
+        call.open()
+
+        assertEquals(Item(1), call.result.await())
+        assertNull(api.authorizations.last())
+    }
+
+    @Test
+    fun callMadeWhileTheSessionChangesBelongsToNeitherSide() {
+        api.onCall = { item() }
+        val errors = mutableListOf<ApiError>()
+        fixture.store.duringChange = { errors += fixture.errorOf { item() } }
+
+        fixture.run { fixture.store.write(otherAccount) }
+        fixture.run { fixture.store.clear() }
+
+        // Once before and once after each change could be seen.
+        assertEquals(4, errors.size)
+        errors.forEach { assertTrue("$it", it is ApiError.Unauthorized) }
+        assertEquals(0, api.calls.size)
+    }
+
+    @Test
+    fun accountSigningInWhileTheTokensAreReadDoesNotGetTheCall() = fixture.run {
+        api.onCall = { item() }
+        fixture.store.beforeRead = { fixture.store.write(otherAccount) }
+
+        assertTrue("${call().await()}", call().await() is ApiError.Unauthorized)
+        assertEquals(0, api.calls.size)
+    }
+
+    @Test
+    fun signOutDuringAFailedEarlyRefreshStopsTheCall() = fixture.run {
+        fixture.store.write(tokens(expiresAt = NOW.plusSeconds(5)))
+        val refresh = Gate()
+        api.onRefresh = {
+            refresh.pass()
+            status(503)
+        }
+        val call = call()
+        refresh.awaitArrival()
+
+        fixture.store.clear()
+        refresh.open()
+
+        assertTrue("${call.await()}", call.await() is ApiError.Unauthorized)
+        assertEquals(0, api.calls.size)
+        assertEquals(0, fixture.invalidations)
+    }
+
+    /**
+     * A call that waits in OkHttp's queue, because five others hold the places for its host. Made by the time
+     * this returns, sent once opened.
+     */
+    private fun CoroutineScope.queuedCall(block: suspend TestApi.() -> Any): HeldCall {
+        val places = Gate(expected = 5)
+        val arrived = AtomicInteger()
+        api.onCall = {
+            if (arrived.incrementAndGet() <= 5) places.pass()
+            item()
+        }
+        repeat(5) { call() }
+        places.awaitArrival()
+        val result = call(CoroutineStart.UNDISPATCHED, block)
+        assertEquals(1, fixture.client.dispatcher.queuedCallsCount())
+        return HeldCall(result, places)
+    }
+
+    private fun assertQueuedCallWasNotSent() = assertEquals(5, api.calls.size)
 
     private class HeldCall(val result: Deferred<Any>, private val gate: Gate) {
         fun open() = gate.open()

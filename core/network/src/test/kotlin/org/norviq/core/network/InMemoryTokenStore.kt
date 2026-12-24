@@ -1,5 +1,6 @@
 package org.norviq.core.network
 
+import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 
@@ -8,6 +9,13 @@ internal class InMemoryTokenStore(initial: SessionTokens? = null) : TokenStore {
     /** What a test sees without going through the contract. */
     @Volatile var current = initial
         private set
+
+    private val changes = AtomicLong()
+
+    override val generation: Long get() = changes.get()
+
+    /** Runs twice in the middle of a session start or end: before it can be seen, and after. */
+    @Volatile var duringChange: () -> Unit = {}
 
     /** How many times the tokens were read, counted before [afterRead]. */
     val reads = MutableStateFlow(0)
@@ -30,18 +38,26 @@ internal class InMemoryTokenStore(initial: SessionTokens? = null) : TokenStore {
         return read
     }
 
-    override suspend fun write(tokens: SessionTokens) = synchronized(this) { current = tokens }
+    override suspend fun write(tokens: SessionTokens) = synchronized(this) { change(tokens) }
 
     override suspend fun replace(expectedRefreshToken: String, tokens: SessionTokens): Boolean {
         beforeReplace()
         return synchronized(this) { holds(expectedRefreshToken).also { if (it) current = tokens } }
     }
 
-    override suspend fun clear() = synchronized(this) { current = null }
+    override suspend fun clear() = synchronized(this) { change(null) }
 
     override suspend fun clearIf(expectedRefreshToken: String): Boolean {
         beforeClearIf()
-        return synchronized(this) { holds(expectedRefreshToken).also { if (it) current = null } }
+        return synchronized(this) { holds(expectedRefreshToken).also { if (it) change(null) } }
+    }
+
+    private fun change(tokens: SessionTokens?) {
+        changes.incrementAndGet()
+        duringChange()
+        current = tokens
+        duringChange()
+        changes.incrementAndGet()
     }
 
     private fun holds(refreshToken: String) = current?.refreshToken == refreshToken

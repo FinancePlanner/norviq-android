@@ -98,13 +98,18 @@ internal object NetworkModule {
 
     @Provides
     @Singleton
-    fun retrofit(client: OkHttpClient, json: Json, environments: EnvironmentProvider, origins: ApiOrigins): Retrofit =
-        Retrofit
-            .Builder()
-            .baseUrl(PLACEHOLDER_BASE_URL)
-            .callFactory(EnvironmentCallFactory(client, environments, origins))
-            .addConverterFactory(EnvelopeConverterFactory(json))
-            .build()
+    fun retrofit(
+        client: OkHttpClient,
+        json: Json,
+        environments: EnvironmentProvider,
+        origins: ApiOrigins,
+        store: TokenStore
+    ): Retrofit = Retrofit
+        .Builder()
+        .baseUrl(PLACEHOLDER_BASE_URL)
+        .callFactory(EnvironmentCallFactory(client, environments, origins, store))
+        .addConverterFactory(EnvelopeConverterFactory(json))
+        .build()
 
     /**
      * The client for the refresh call alone. The calls that wait for a refresh fill the main client's five

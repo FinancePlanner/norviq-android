@@ -15,6 +15,12 @@ import org.norviq.core.model.ApiException
 private const val AUTHORIZATION = "Authorization"
 
 /**
+ * [TokenStore.generation] when a call was made. A call may only carry a token while the store is still there,
+ * and one made in the middle of a change, at an odd [generation], never may.
+ */
+internal class CallStamp(val generation: Long)
+
+/**
  * The session a request started in, kept as its tag. [refreshed] is whether this request has already
  * been sent again with a token it refreshed.
  */
@@ -29,16 +35,34 @@ internal class SessionGuard @Inject constructor(
     private val events: SessionEventBus
 ) {
     /**
-     * The stored tokens if they may be sent to [url]: they belong to the current environment, and [url]
-     * is on that environment's own origin. Null also when signed out.
+     * The tokens for a call that is about to be sent for the first time. Null if it goes without one: the user
+     * is signed out, the tokens may not go to its URL, or it was not made through [EnvironmentCallFactory].
+     *
+     * @throws ApiException Unauthorized if a session started or ended since the call was made.
      */
-    suspend fun tokensFor(url: HttpUrl): SessionTokens? = store.read()?.takeIf {
-        it.environment == environments.current() && url.hasOriginOf(origins.of(it.environment))
+    suspend fun tokensForNew(request: Request): SessionTokens? {
+        val stamp = request.tag(CallStamp::class.java) ?: return null
+        val tokens = store.read()
+        // Only now: an account that signs in after this check cannot be the one whose tokens were read.
+        stamp.requireCurrent()
+        return tokens?.takeIf { it.mayGoTo(request.url) }
+    }
+
+    /**
+     * [request] with [tokens], which were stored for the session it was made in. Does not read the store, so a
+     * store that fails cannot stop a call that has a good token.
+     *
+     * @throws ApiException Unauthorized if that session is over, or the environment has changed.
+     */
+    fun authorize(request: Request, tokens: SessionTokens, session: CallSession): Request {
+        request.tag(CallStamp::class.java)?.requireCurrent()
+        if (!tokens.mayGoTo(request.url)) throw signedOut()
+        return request.authorizedWith(tokens, session)
     }
 
     /** The stored tokens if [request] may carry them and they are still those of the session it started in. */
     suspend fun tokensFor(request: Request): SessionTokens? =
-        tokensFor(request.url)?.takeIf { it.sessionId == request.callSession?.id }
+        store.read()?.takeIf { it.mayGoTo(request.url) && it.sessionId == request.callSession?.id }
 
     /**
      * [request] with the newest token of the session it started in; unchanged if it started in none.
@@ -47,7 +71,7 @@ internal class SessionGuard @Inject constructor(
      */
     suspend fun reauthorize(request: Request): Request {
         val session = request.callSession ?: return request
-        val tokens = tokensFor(request) ?: throw ApiException(ApiError.Unauthorized("Signed out"))
+        val tokens = tokensFor(request) ?: throw signedOut()
         return request.authorizedWith(tokens, session)
     }
 
@@ -61,7 +85,18 @@ internal class SessionGuard @Inject constructor(
             if (store.clearIf(refreshToken)) events.emitInvalidated()
         }
     }
+
+    private fun CallStamp.requireCurrent() {
+        if (generation % 2 != 0L || generation != store.generation) throw signedOut()
+    }
+
+    /** Whether these tokens belong to the current environment, and [url] is on that environment's own origin. */
+    private fun SessionTokens.mayGoTo(url: HttpUrl): Boolean =
+        environment == environments.current() && url.hasOriginOf(origins.of(environment))
 }
+
+/** The session this call was made in is over. Clears nothing and announces nothing. */
+internal fun signedOut(): ApiException = ApiException(ApiError.Unauthorized("Signed out"))
 
 internal val Request.callSession: CallSession? get() = tag(CallSession::class.java)
 

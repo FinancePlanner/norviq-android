@@ -1,12 +1,15 @@
 package org.norviq.core.network
 
+import okhttp3.Request
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.norviq.core.common.AppEnvironment
 import org.norviq.core.model.ApiError
+import org.norviq.core.model.ApiException
 import org.norviq.core.network.ClientFixture.Companion.NOW
 import org.norviq.core.network.ClientFixture.Companion.tokens
 
@@ -188,6 +191,27 @@ class AuthInterceptorTest {
 
         assertEquals(503, (fixture.errorOf { item() } as ApiError.Http).status)
         assertEquals(0, api.calls.size)
+    }
+
+    @Test
+    fun environmentSwitchedDuringAnEarlyRefreshStopsTheCall() {
+        signedInUntil(5)
+        api.onRefresh = { request ->
+            fixture.environment = AppEnvironment.PRODUCTION
+            api.rotate(request)
+        }
+
+        assertTrue(fixture.errorOf { item() } is ApiError.Unauthorized)
+        assertEquals(0, api.calls.size + fixture.other.calls.size)
+        assertEquals("R2", fixture.store.current?.refreshToken)
+    }
+
+    @Test
+    fun requestThatSkipsTheCallFactoryGetsNoToken() {
+        val request = Request.Builder().url(api.url("/v1/item")).build()
+
+        assertThrows(ApiException::class.java) { fixture.client.newCall(request).execute() }
+        assertEquals(listOf(null), api.authorizations)
     }
 
     private fun inSeconds(seconds: Long) = NOW.plusSeconds(seconds)

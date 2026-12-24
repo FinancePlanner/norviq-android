@@ -48,7 +48,7 @@ internal class TokenAuthenticator(private val guard: SessionGuard, private val r
             }
 
             // Read again: the session may have ended since the tokens were stored.
-            RefreshOutcome.Refreshed, RefreshOutcome.SessionChanged ->
+            is RefreshOutcome.Refreshed, RefreshOutcome.SessionChanged ->
                 guard.tokensFor(request)?.let {
                     request.authorizedWith(it, CallSession(it.sessionId, refreshed = true))
                 }

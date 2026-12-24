@@ -33,27 +33,34 @@ internal class AuthInterceptor(
     }
 
     private suspend fun authorize(request: Request): Request {
-        val tokens = guard.tokensFor(request.url) ?: return request
-        val authorized = request.authorizedWith(tokens, CallSession(tokens.sessionId))
-        return if (tokens.expiresWithin(REFRESH_LEEWAY)) refreshedFirst(authorized, tokens) else authorized
+        val tokens = guard.tokensForNew(request) ?: return request
+        val best = if (tokens.expiresWithin(REFRESH_LEEWAY)) refreshed(tokens) else tokens
+        return guard.authorize(request, best, CallSession(tokens.sessionId))
     }
 
-    private suspend fun refreshedFirst(request: Request, tokens: SessionTokens): Request {
+    /** Newer tokens, or [tokens] if there are none to be had and they still work. */
+    private suspend fun refreshed(tokens: SessionTokens): SessionTokens {
         val outcome = refresher.refresh(tokens)
-        // A token that still works outlives a failed refresh: the call goes out, and its own 401 decides.
-        if (tokens.expiresWithin(Duration.ZERO)) {
-            when (outcome) {
-                is RefreshOutcome.Failed -> throw ApiException(outcome.error)
+        return when {
+            outcome is RefreshOutcome.Refreshed -> outcome.tokens
 
-                is RefreshOutcome.Rejected -> {
-                    guard.end(outcome.refreshToken)
-                    throw ApiException(ApiError.Unauthorized("Session expired"))
-                }
+            // A token that still works outlives a failed refresh: the call goes out, and its own 401 decides.
+            outcome !is RefreshOutcome.SessionChanged && !tokens.expiresWithin(Duration.ZERO) -> tokens
 
-                RefreshOutcome.Refreshed, RefreshOutcome.SessionChanged -> Unit
-            }
+            else -> throw failureOf(outcome)
         }
-        return guard.reauthorize(request)
+    }
+
+    /** The error for a call that has no token left to go out with. Ends the session if the server refused it. */
+    private suspend fun failureOf(outcome: RefreshOutcome): ApiException = when (outcome) {
+        is RefreshOutcome.Failed -> ApiException(outcome.error)
+
+        is RefreshOutcome.Rejected -> {
+            guard.end(outcome.refreshToken)
+            ApiException(ApiError.Unauthorized("Session expired"))
+        }
+
+        is RefreshOutcome.Refreshed, RefreshOutcome.SessionChanged -> signedOut()
     }
 
     private fun SessionTokens.expiresWithin(leeway: Duration): Boolean =

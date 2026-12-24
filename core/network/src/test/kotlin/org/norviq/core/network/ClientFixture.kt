@@ -126,7 +126,7 @@ internal class ClientFixture : ExternalResource() {
             onPause()
         }
         client = NetworkModule.okHttpClient(headers, retry, guard, refresher) { time }
-        service = NetworkModule.retrofit(client, NorviqJson, environments, origins).create(TestApi::class.java)
+        service = NetworkModule.retrofit(client, NorviqJson, environments, origins, store).create(TestApi::class.java)
     }
 
     override fun after() {
