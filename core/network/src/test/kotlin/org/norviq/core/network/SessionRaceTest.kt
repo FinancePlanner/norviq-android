@@ -5,6 +5,7 @@ import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.flow.first
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -42,6 +43,17 @@ class SessionRaceTest {
             gate.pass()
             api.rotate(request)
         }
+    }
+
+    /**
+     * Returns once the store has been read [reads] times in all, the last time by a caller of the refresher,
+     * and that caller has the running refresh in hand. It reads and picks the refresh under one lock, so when
+     * the lock is free again it has both.
+     */
+    private suspend fun awaitJoined(reads: Int) {
+        fixture.store.reads.first { it >= reads }
+        val nobody = tokens(sessionId = "nobody")
+        assertEquals(RefreshOutcome.SessionChanged, fixture.refresher.refresh(nobody))
     }
 
     @Test
@@ -174,6 +186,8 @@ class SessionRaceTest {
         rejected.awaitArrival()
         rejected.open()
         refresh.awaitArrival()
+        // Each call reads the tokens for itself, again after its 401, and in the refresher.
+        awaitJoined(reads = 9)
 
         calls.first().cancelAndJoin()
         refresh.open()
@@ -272,6 +286,8 @@ class SessionRaceTest {
         refresh.awaitArrival()
         fixture.time = NOW.plusSeconds(895)
         val second = call()
+        // Three reads by the first call, two by the second.
+        awaitJoined(reads = 5)
         refresh.open()
 
         assertTrue(first.result.await() is ApiError.Unauthorized)
