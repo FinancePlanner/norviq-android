@@ -20,8 +20,12 @@ class AndroidTestConventionPlugin : Plugin<Project> {
             extensions.getByType<CommonExtension>().testOptions.unitTests.isIncludeAndroidResources = true
 
             val robolectricRepository = gradle.gradleUserHomeDir.resolve("robolectric").absolutePath
+            val testSources = fileTree("src") { include("test*/**/*.kt") }
             tasks.withType<Test>().configureEach {
                 systemProperty("maven.repo.local", robolectricRepository)
+                // Hilt packs a library's own classes as test classes, so Gradle takes a module with no
+                // tests for one whose tests were not found. Fail only when there are test sources.
+                failOnNoDiscoveredTests.set(testSources.elements.map { it.isNotEmpty() })
             }
 
             dependencies {

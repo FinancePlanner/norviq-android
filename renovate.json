@@ -1,0 +1,26 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["config:recommended"],
+  "packageRules": [
+    {
+      "description": "AndroidX libraries and plugins, except Compose.",
+      "groupName": "AndroidX",
+      "matchPackageNames": ["androidx.*", "!androidx.compose*"]
+    },
+    {
+      "description": "Compose moves with its BOM.",
+      "groupName": "Compose",
+      "matchPackageNames": ["androidx.compose*"]
+    },
+    {
+      "description": "The Kotlin compiler, its Gradle plugins and KSP must match.",
+      "groupName": "Kotlin",
+      "matchPackageNames": ["org.jetbrains.kotlin*", "!org.jetbrains.kotlinx*", "com.google.devtools.ksp*"]
+    },
+    {
+      "description": "compose-rules is built against one detekt alpha, so the two move together.",
+      "groupName": "detekt",
+      "matchPackageNames": ["dev.detekt*", "io.nlopez.compose.rules*"]
+    }
+  ]
+}

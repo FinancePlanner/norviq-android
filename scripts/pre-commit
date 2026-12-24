@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# Git pre-commit hook: formats the tree, runs detekt and re-stages what formatting changed.
+# Install it with scripts/install-hooks.sh. Skip it once with `git commit --no-verify`.
+set -euo pipefail
+
+cd "$(git rev-parse --show-toplevel)"
+
+formatted=('*.kt' '*.kts' '*.md' '*.toml' '*.xml')
+
+staged=()
+while IFS= read -r -d '' file; do
+    staged+=("$file")
+done < <(git diff --cached --name-only --diff-filter=ACMR -z -- "${formatted[@]}")
+[ "${#staged[@]}" -eq 0 ] && exit 0
+
+# Re-staging a file that is only partly staged would commit the part left out on purpose.
+partly_staged="$(git diff --name-only -- "${staged[@]}")"
+if [ -n "$partly_staged" ]; then
+    echo "pre-commit: these files have unstaged changes; stage or stash them first:" >&2
+    echo "$partly_staged" >&2
+    exit 1
+fi
+
+# Keeps the JDK, the SDK and every cache on the SSD when the commit comes from a plain shell.
+# shellcheck source=scripts/env.sh
+source scripts/env.sh
+
+status=0
+./gradlew spotlessApply detekt -q || status=$?
+git add -- "${staged[@]}"
+exit "$status"

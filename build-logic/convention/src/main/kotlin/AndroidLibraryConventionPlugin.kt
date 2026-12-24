@@ -18,6 +18,7 @@ class AndroidLibraryConventionPlugin : Plugin<Project> {
         with(target) {
             apply(plugin = "com.android.library")
             apply(plugin = "norviq.android.test")
+            apply(plugin = "norviq.quality")
 
             extensions.configure<LibraryExtension> {
                 configureKotlinAndroid(this)

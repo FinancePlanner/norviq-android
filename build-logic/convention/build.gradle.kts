@@ -14,6 +14,12 @@ dependencies {
     compileOnly(libs.compose.compiler.gradle.plugin)
     compileOnly(libs.ksp.gradle.plugin)
     compileOnly(libs.hilt.gradle.plugin)
+    compileOnly(libs.spotless.gradle.plugin)
+    compileOnly(libs.detekt.gradle.plugin)
+    compileOnly(libs.kover.gradle.plugin)
+    compileOnly(libs.dependency.analysis.gradle.plugin)
+
+    testImplementation(libs.junit4)
 }
 
 tasks {
@@ -52,6 +58,14 @@ gradlePlugin {
         register("jvmLibrary") {
             id = libs.plugins.norviq.jvm.library.get().pluginId
             implementationClass = "JvmLibraryConventionPlugin"
+        }
+        register("quality") {
+            id = libs.plugins.norviq.quality.get().pluginId
+            implementationClass = "QualityConventionPlugin"
+        }
+        register("rootQuality") {
+            id = libs.plugins.norviq.root.quality.get().pluginId
+            implementationClass = "RootQualityConventionPlugin"
         }
     }
 }

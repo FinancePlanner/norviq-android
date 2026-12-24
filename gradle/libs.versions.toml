@@ -1,6 +1,6 @@
 # Every version in the build lives here. Each was resolved on 2026-11-24 from
 # Google Maven / Maven Central / Gradle Plugin Portal metadata as the latest
-# stable release (see the Task 1 report for the source URL of each).
+# stable release. docs/dependencies.md lists license, publisher and purpose.
 [versions]
 # Build
 androidGradlePlugin = "9.5.2"
@@ -19,7 +19,7 @@ composeBom = "2026.11.01"
 datastore = "1.3.0"
 lifecycle = "2.11.1"
 navigation3 = "1.2.2"
-room = "2.8.5"
+room3 = "3.0.3"
 
 # DI
 hilt = "2.60.1"
@@ -52,12 +52,13 @@ robolectric = "4.18.1"
 # Quality
 spotless = "8.12.0"
 ktlint = "1.8.0"
-# detekt 2.x is alpha-only; 1.23.8 is the latest stable. compose-rules 0.4.28
-# is the last release built against detekt 1.23.8 (0.5+ targets detekt 2 alphas).
-detekt = "1.23.8"
-composeRulesDetekt = "0.4.28"
+# Move these two together. detekt 1.23.8, the latest stable, loads compose-rules 0.6.8
+# without an error and then reports none of its findings: compose-rules 0.5+ is built
+# against the detekt 2 alphas.
+detekt = "2.0.0-alpha.6"
+composeRulesDetekt = "0.6.8"
 kover = "0.9.11"
-dependencyAnalysis = "3.20.4"
+dependencyAnalysis = "3.21.0"
 
 [libraries]
 # AndroidX
@@ -74,9 +75,8 @@ androidx-lifecycle-runtime-compose = { module = "androidx.lifecycle:lifecycle-ru
 androidx-lifecycle-viewmodel-navigation3 = { module = "androidx.lifecycle:lifecycle-viewmodel-navigation3", version.ref = "lifecycle" }
 androidx-navigation3-runtime = { module = "androidx.navigation3:navigation3-runtime", version.ref = "navigation3" }
 androidx-navigation3-ui = { module = "androidx.navigation3:navigation3-ui", version.ref = "navigation3" }
-androidx-room-runtime = { module = "androidx.room:room-runtime", version.ref = "room" }
-androidx-room-ktx = { module = "androidx.room:room-ktx", version.ref = "room" }
-androidx-room-compiler = { module = "androidx.room:room-compiler", version.ref = "room" }
+androidx-room3-runtime = { module = "androidx.room3:room3-runtime", version.ref = "room3" }
+androidx-room3-compiler = { module = "androidx.room3:room3-compiler", version.ref = "room3" }
 
 # DI
 hilt-android = { module = "com.google.dagger:hilt-android", version.ref = "hilt" }
@@ -117,6 +117,9 @@ roborazzi-junit-rule = { module = "io.github.takahirom.roborazzi:roborazzi-junit
 
 # Quality (tool artifacts resolved by plugins, not compiled into the app)
 ktlint-cli = { module = "com.pinterest.ktlint:ktlint-cli", version.ref = "ktlint" }
+detekt-api = { module = "dev.detekt:detekt-api", version.ref = "detekt" }
+detekt-test = { module = "dev.detekt:detekt-test", version.ref = "detekt" }
+detekt-test-utils = { module = "dev.detekt:detekt-test-utils", version.ref = "detekt" }
 compose-rules-detekt = { module = "io.nlopez.compose.rules:detekt", version.ref = "composeRulesDetekt" }
 
 # Gradle plugins compiled against by build-logic
@@ -125,20 +128,25 @@ kotlin-gradle-plugin = { module = "org.jetbrains.kotlin:kotlin-gradle-plugin", v
 compose-compiler-gradle-plugin = { module = "org.jetbrains.kotlin:compose-compiler-gradle-plugin", version.ref = "kotlin" }
 ksp-gradle-plugin = { module = "com.google.devtools.ksp:symbol-processing-gradle-plugin", version.ref = "ksp" }
 hilt-gradle-plugin = { module = "com.google.dagger:hilt-android-gradle-plugin", version.ref = "hilt" }
+spotless-gradle-plugin = { module = "com.diffplug.spotless:spotless-plugin-gradle", version.ref = "spotless" }
+detekt-gradle-plugin = { module = "dev.detekt:detekt-gradle-plugin", version.ref = "detekt" }
+kover-gradle-plugin = { module = "org.jetbrains.kotlinx:kover-gradle-plugin", version.ref = "kover" }
+dependency-analysis-gradle-plugin = { module = "com.autonomousapps:dependency-analysis-gradle-plugin", version.ref = "dependencyAnalysis" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "androidGradlePlugin" }
 android-library = { id = "com.android.library", version.ref = "androidGradlePlugin" }
+android-lint = { id = "com.android.lint", version.ref = "androidGradlePlugin" }
 kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
 kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
 kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }
 ksp = { id = "com.google.devtools.ksp", version.ref = "ksp" }
 hilt = { id = "com.google.dagger.hilt.android", version.ref = "hilt" }
-room = { id = "androidx.room", version.ref = "room" }
+room3 = { id = "androidx.room3", version.ref = "room3" }
 roborazzi = { id = "io.github.takahirom.roborazzi", version.ref = "roborazzi" }
 sentry = { id = "io.sentry.android.gradle", version.ref = "sentryGradlePlugin" }
 spotless = { id = "com.diffplug.spotless", version.ref = "spotless" }
-detekt = { id = "io.gitlab.arturbosch.detekt", version.ref = "detekt" }
+detekt = { id = "dev.detekt", version.ref = "detekt" }
 kover = { id = "org.jetbrains.kotlinx.kover", version.ref = "kover" }
 dependency-analysis = { id = "com.autonomousapps.dependency-analysis", version.ref = "dependencyAnalysis" }
 
@@ -150,3 +158,5 @@ norviq-compose = { id = "norviq.compose" }
 norviq-feature = { id = "norviq.feature" }
 norviq-hilt = { id = "norviq.hilt" }
 norviq-jvm-library = { id = "norviq.jvm.library" }
+norviq-quality = { id = "norviq.quality" }
+norviq-root-quality = { id = "norviq.root.quality" }

@@ -14,6 +14,7 @@ class AndroidApplicationConventionPlugin : Plugin<Project> {
         with(target) {
             apply(plugin = "com.android.application")
             apply(plugin = "norviq.android.test")
+            apply(plugin = "norviq.quality")
 
             extensions.configure<ApplicationExtension> {
                 configureKotlinAndroid(this)

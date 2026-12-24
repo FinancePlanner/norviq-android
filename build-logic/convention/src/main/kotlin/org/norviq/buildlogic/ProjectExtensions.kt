@@ -9,5 +9,8 @@ import org.gradle.kotlin.dsl.getByType
 val Project.libs: VersionCatalog
     get() = extensions.getByType<VersionCatalogsExtension>().named("libs")
 
-/** A version from the catalog's `[versions]` table, as an Int (SDK levels). */
-internal fun VersionCatalog.intVersion(alias: String): Int = findVersion(alias).get().requiredVersion.toInt()
+/** A version from the catalog's `[versions]` table. */
+internal fun VersionCatalog.version(alias: String): String = findVersion(alias).get().requiredVersion
+
+/** The same as an Int (SDK levels). */
+internal fun VersionCatalog.intVersion(alias: String): Int = version(alias).toInt()

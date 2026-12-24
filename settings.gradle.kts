@@ -38,3 +38,4 @@ enableFeaturePreview("TYPESAFE_PROJECT_ACCESSORS")
 rootProject.name = "norviq-android"
 
 include(":app")
+include(":tools:detekt-rules")
