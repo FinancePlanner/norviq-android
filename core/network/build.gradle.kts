@@ -25,4 +25,6 @@ dependencies {
     implementation(libs.retrofit.kotlinx.serialization)
 
     testImplementation(libs.okhttp.mockwebserver)
+    // The session tests run on the app's own store too. It depends on this module, but not on its tests.
+    testImplementation(projects.core.datastore)
 }

@@ -25,6 +25,7 @@ dependencies {
 
     testImplementation(libs.robolectric)
 
-    androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(libs.androidx.test.monitor)
     androidTestImplementation(libs.junit4)
+    androidTestRuntimeOnly(libs.androidx.test.runner)
 }

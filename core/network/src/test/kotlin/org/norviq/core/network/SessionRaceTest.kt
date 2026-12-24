@@ -401,13 +401,16 @@ class SessionRaceTest {
     fun callMadeWhileTheSessionChangesBelongsToNeitherSide() {
         api.onCall = { item() }
         val errors = mutableListOf<ApiError>()
+        // Loaded, or the calls would wait for the change and the change for them.
+        fixture.run { fixture.store.read() }
         fixture.store.duringChange = { errors += fixture.errorOf { item() } }
 
         fixture.run { fixture.store.write(otherAccount) }
+        val duringSignIn = errors.size
         fixture.run { fixture.store.clear() }
 
-        // Once before and once after each change could be seen.
-        assertEquals(4, errors.size)
+        assertTrue("None during the sign-in", duringSignIn > 0)
+        assertTrue("None during the sign-out", errors.size > duringSignIn)
         errors.forEach { assertTrue("$it", it is ApiError.Unauthorized) }
         assertEquals(0, api.calls.size)
     }

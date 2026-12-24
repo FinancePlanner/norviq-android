@@ -57,6 +57,7 @@ Every library and Gradle plugin declared in `gradle/libs.versions.toml`, plus th
 | `com.posthog:posthog-android` | 4.0.3 | MIT | PostHog | Product analytics |
 | `com.amplitude:analytics-android` | 1.37.1 | MIT | Amplitude SDK Developers | Product analytics |
 | `com.telemetrydeck:kotlin-sdk` | 7.3.1 | MIT | Daniel Jilg | Privacy-friendly analytics |
+| `androidx.test:monitor` | 1.8.0 | Apache-2.0 | The Android Open Source Project | Gives a test on an emulator its `Context` |
 | `androidx.test:runner` | 1.7.0 | Apache-2.0 | The Android Open Source Project | Runs tests on an emulator |
 | `junit:junit` | 4.13.2 | EPL-1.0 [1] | JUnit | Unit tests |
 | `io.mockk:mockk` | 1.14.12 | Apache-2.0 | Oleksii Pylypenko, Mattia Tommasone | Mocks, tests |

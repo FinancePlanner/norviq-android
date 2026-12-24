@@ -43,6 +43,7 @@ amplitude = "1.37.1"
 telemetryDeck = "7.3.1"
 
 # Testing
+androidxTestMonitor = "1.8.0"
 androidxTestRunner = "1.7.0"
 junit4 = "4.13.2"
 mockk = "1.14.12"
@@ -108,6 +109,7 @@ amplitude-analytics-android = { module = "com.amplitude:analytics-android", vers
 telemetrydeck = { module = "com.telemetrydeck:kotlin-sdk", version.ref = "telemetryDeck" }
 
 # Testing
+androidx-test-monitor = { module = "androidx.test:monitor", version.ref = "androidxTestMonitor" }
 androidx-test-runner = { module = "androidx.test:runner", version.ref = "androidxTestRunner" }
 junit4 = { module = "junit:junit", version.ref = "junit4" }
 mockk = { module = "io.mockk:mockk", version.ref = "mockk" }
