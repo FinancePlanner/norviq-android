@@ -1,0 +1,450 @@
+package org.norviq.core.datastore
+
+import java.io.File
+import java.io.IOException
+import java.security.GeneralSecurityException
+import java.security.ProviderException
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.yield
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.norviq.core.common.AppEnvironment
+import org.norviq.core.datastore.StoreFixture.Companion.alice
+import org.norviq.core.datastore.StoreFixture.Companion.bob
+import org.norviq.core.datastore.StoreFixture.Companion.tokens
+import org.norviq.core.network.SessionTokens
+
+class EncryptedTokenStoreTest {
+    @get:Rule
+    internal val fixture = StoreFixture()
+    private val store get() = fixture.store
+    private val newerAlice = tokens("alice", 2)
+    private val aliceIsIn = SessionState.SignedIn("session-alice")
+
+    /** Every change to a store that holds [alice], and what it should leave behind. */
+    private class Change(
+        val name: String,
+        val result: SessionTokens?,
+        val movesGeneration: Boolean,
+        val block: suspend EncryptedTokenStore.() -> Unit
+    )
+
+    private val changes =
+        listOf(
+            Change("write", bob, true) { write(bob) },
+            Change("clear", null, true) { clear() },
+            Change("clearIf", null, true) { assertTrue(clearIf(alice.refreshToken)) },
+            Change("replace", newerAlice, false) { assertTrue(replace(alice.refreshToken, newerAlice)) }
+        )
+
+    /** Runs [test] for each change, on a store in a new process that finds [alice] saved. */
+    private fun forEachChange(loaded: Boolean = true, test: (Change) -> Unit) = changes.forEach {
+        fixture.run { store.write(alice) }
+        fixture.restart()
+        if (loaded) fixture.run { store.read() }
+        test(it)
+    }
+
+    private fun read(): SessionTokens? = fixture.run { store.read() }
+
+    private fun assertHolds(name: String, expected: SessionTokens?) {
+        assertEquals(name, expected, read())
+        assertEquals("$name: generation", 0, store.generation % 2)
+        assertEquals("$name: state", stateOf(expected), store.state.value)
+        fixture.restart()
+        assertEquals("$name, saved", expected, read())
+    }
+
+    private fun stateOf(tokens: SessionTokens?) =
+        tokens?.let { SessionState.SignedIn(it.sessionId) } ?: SessionState.SignedOut
+
+    @Test
+    fun savedSessionSurvivesTheProcess() {
+        listOf(alice, alice.copy(accessExpiresAt = null, environment = AppEnvironment.LOCAL)).forEach { session ->
+            fixture.run { store.write(session) }
+            assertEquals(session, read())
+
+            fixture.restart()
+
+            assertEquals(session, read())
+            assertEquals("Loading starts no session", 0, store.generation)
+        }
+    }
+
+    @Test
+    fun nobodyIsSignedInAtFirst() {
+        assertNull(read())
+        assertEquals(SessionState.SignedOut, store.state.value)
+        assertFalse(fixture.run { store.replace("", alice) || store.clearIf("") })
+        assertEquals(0, store.generation)
+    }
+
+    @Test
+    fun fileShowsNothingOfTheSession() {
+        fixture.run { store.write(alice) }
+
+        val bytes = fixture.file.readBytes().toString(Charsets.ISO_8859_1)
+        listOf(alice.accessToken, alice.refreshToken, alice.sessionId, "oken").forEach { assertFalse(it, it in bytes) }
+        assertEquals(
+            "Nothing else is left behind",
+            listOf(fixture.file),
+            fixture.file.parentFile?.listFiles()?.toList()
+        )
+    }
+
+    @Test
+    fun savedFormPrintsNoTokens() {
+        val type = Class.forName("org.norviq.core.datastore.SavedSession")
+        val constructor = type.declaredConstructors.first { it.parameterCount == 5 }.apply { isAccessible = true }
+
+        val text = constructor.newInstance("secret-a", "secret-r", null, "session", "STAGING").toString()
+
+        assertFalse(text, "secret" in text)
+    }
+
+    @Test
+    fun signOutEmptiesTheFile() {
+        fixture.run { store.write(alice) }
+        fixture.run { store.clear() }
+
+        assertEquals(0, fixture.file.length())
+        assertHolds("clear", null)
+    }
+
+    @Test
+    fun sessionIsDecryptedOnce() {
+        fixture.run { store.write(alice) }
+        fixture.restart()
+        fixture.run { List(10) { async { store.read() } }.awaitAll() }.forEach { assertEquals(alice, it) }
+
+        fixture.run { store.replace(alice.refreshToken, newerAlice) }
+        fixture.run { store.replace(newerAlice.refreshToken, alice) }
+
+        assertEquals(alice, read())
+        assertEquals(1, fixture.cipher.decryptions.get())
+    }
+
+    @Test
+    fun replaceAndClearIfLeaveAnotherSessionAlone() {
+        listOf(bob, null).forEach { other ->
+            fixture.run { if (other == null) store.clear() else store.write(other) }
+            val before = store.generation
+
+            assertFalse(fixture.run { store.replace(alice.refreshToken, newerAlice) })
+            assertFalse(fixture.run { store.clearIf(alice.refreshToken) })
+
+            assertEquals(before, store.generation)
+            assertHolds("other", other)
+        }
+    }
+
+    // Permanent and passing failures
+
+    @Test
+    fun lostSessionMeansSignedOut() {
+        val losses =
+            mapOf<String, (FakeCipher) -> Unit>(
+                "sealed for good" to { it.onDecrypt = { throw UnreadableValueException() } },
+                "not JSON" to { fixture.file.writeBytes(it.encrypt("access-alice-1".encodeToByteArray())) },
+                "field missing" to
+                    { fixture.file.writeBytes(it.encrypt("""{"accessToken":"a"}""".encodeToByteArray())) },
+                "bad date" to { change(it, alice.accessExpiresAt.toString(), "soon") },
+                "unknown environment" to { change(it, "STAGING", "MOON") }
+            )
+        losses.forEach { (name, lose) ->
+            fixture.run { store.write(alice) }
+            fixture.restart()
+            lose(fixture.cipher)
+
+            assertNull(name, read())
+            assertEquals("$name: loading starts no session", 0, store.generation)
+            assertEquals(name, SessionState.SignedOut, store.state.value)
+            assertEquals("$name: the file", 0, fixture.file.length())
+
+            fixture.run { store.write(bob) }
+            assertHolds(name, bob)
+        }
+    }
+
+    private fun change(cipher: FakeCipher, old: String, new: String) {
+        val plain = cipher.decrypt(fixture.file.readBytes()).decodeToString()
+        assertTrue(plain, old in plain)
+        fixture.file.writeBytes(cipher.encrypt(plain.replace(old, new).encodeToByteArray()))
+    }
+
+    @Test
+    fun lostSessionThatCannotBeDeletedIsSignedOutToo() {
+        fixture.run { store.write(alice) }
+        fixture.restart()
+        fixture.cipher.onDecrypt = { throw UnreadableValueException() }
+        fixture.onDisk = { throw IOException("disk full") }
+
+        assertNull(read())
+        assertEquals(SessionState.SignedOut, store.state.value)
+    }
+
+    @Test
+    fun passingFaultKeepsTheSessionForTheNextRead() {
+        listOf(GeneralSecurityException("busy"), ProviderException("busy"), IllegalStateException("busy")).forEach {
+            fixture.run { store.write(alice) }
+            fixture.restart()
+            val saved = fixture.file.readBytes()
+            fixture.cipher.onDecrypt = { throw it }
+
+            repeat(2) { _ -> assertThrows(it.javaClass) { read() } }
+            assertThrows(it.javaClass) { fixture.run { store.replace(alice.refreshToken, newerAlice) } }
+            assertThrows(it.javaClass) { fixture.run { store.clearIf(alice.refreshToken) } }
+
+            assertArrayEquals(saved, fixture.file.readBytes())
+            assertEquals(0, store.generation)
+            assertEquals(SessionState.Unknown, store.state.value)
+
+            fixture.cipher.onDecrypt = {}
+            assertEquals(alice, read())
+            assertEquals(aliceIsIn, store.state.value)
+        }
+    }
+
+    @Test
+    fun fileThatCannotBeReadKeepsTheSessionForTheNextRead() {
+        fixture.run { store.write(alice) }
+        fixture.restart()
+        val block = blockFile()
+
+        assertThrows(IOException::class.java) { read() }
+        assertEquals(SessionState.Unknown, store.state.value)
+
+        block.undo()
+        assertEquals(alice, read())
+    }
+
+    @Test
+    fun signInAndSignOutWorkWhileTheOldSessionCannotBeRead() {
+        listOf(bob, null).forEach { next ->
+            fixture.run { store.write(alice) }
+            fixture.restart()
+            fixture.cipher.onDecrypt = { throw GeneralSecurityException("busy") }
+
+            fixture.run { if (next == null) store.clear() else store.write(next) }
+
+            assertHolds("next", next)
+        }
+    }
+
+    // A change that fails or is cancelled
+
+    @Test
+    fun failedChangeChangesNothing() {
+        val steps =
+            mapOf<String, () -> () -> Unit>(
+                "encrypting" to {
+                    fixture.cipher.onEncrypt = { throw GeneralSecurityException("busy") }
+                    ({ fixture.cipher.onEncrypt = {} })
+                },
+                "writing" to {
+                    fixture.onDisk = { throw IOException("disk full") }
+                    ({ fixture.onDisk = {} })
+                },
+                "renaming" to {
+                    var block: Block? = null
+                    fixture.onDisk = { block = blockFile() }
+                    (
+                        {
+                            fixture.onDisk = {}
+                            block?.undo()
+                        }
+                        )
+                }
+            )
+        steps.forEach { (step, fail) ->
+            listOf(true, false).forEach { loaded ->
+                forEachChange(loaded) { change ->
+                    // Nothing is encrypted to sign out.
+                    if (step == "encrypting" && change.result == null) return@forEachChange
+                    val name = "${change.name}, $step, loaded = $loaded"
+                    val repair = fail()
+
+                    assertThrows(name, Exception::class.java) { fixture.run { store.(change.block)() } }
+
+                    assertEquals(name, if (change.movesGeneration) 2 else 0, store.generation)
+                    repair()
+                    assertHolds(name, alice)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun changeCancelledBeforeItIsWrittenChangesNothing() = forEachChange { change ->
+        if (change.result == null) return@forEachChange
+        val gate = Gate()
+        fixture.cipher.onEncrypt = gate::pass
+
+        fixture.run {
+            val caller = launch { store.(change.block)() }
+            gate.awaitArrival()
+            caller.cancel()
+            gate.open()
+            caller.join()
+        }
+
+        assertEquals(change.name, if (change.movesGeneration) 2 else 0, store.generation)
+        assertHolds(change.name, alice)
+    }
+
+    @Test
+    fun changeCancelledWhileItWaitsChangesNothing() = forEachChange { change ->
+        val gate = Gate()
+        fixture.onWritten = gate::pass
+
+        fixture.run {
+            val first = launch { store.replace(alice.refreshToken, newerAlice) }
+            gate.awaitArrival()
+            val waiting = launch(start = CoroutineStart.UNDISPATCHED) { store.(change.block)() }
+            waiting.cancelAndJoin()
+            gate.open()
+            first.join()
+        }
+
+        assertEquals(change.name, 0, store.generation)
+        assertHolds(change.name, newerAlice)
+    }
+
+    @Test
+    fun changeCancelledWhileItIsWrittenIsFinished() = forEachChange { change ->
+        // DataStore cannot stop here: it writes on, whether or not its caller is still there.
+        listOf<(Gate) -> Unit>({ fixture.onDisk = it::pass }, { fixture.onWritten = it::pass }).forEach { hold ->
+            fixture.run { store.write(alice) }
+            val before = store.generation
+            val gate = Gate()
+            hold(gate)
+
+            var thrown: Throwable? = null
+            fixture.run {
+                val caller =
+                    launch {
+                        try {
+                            store.(change.block)()
+                        } catch (e: CancellationException) {
+                            thrown = e
+                            throw e
+                        }
+                    }
+                gate.awaitArrival()
+                caller.cancel()
+                gate.open()
+                caller.join()
+            }
+            fixture.onDisk = {}
+            fixture.onWritten = {}
+
+            assertNull("${change.name}: a change that throws must not have happened", thrown)
+            assertEquals(change.name, before + if (change.movesGeneration) 2 else 0, store.generation)
+            assertEquals(change.name, change.result, read())
+        }
+        assertHolds(change.name, change.result)
+    }
+
+    // The steps of a change
+
+    @Test
+    fun generationIsOddWhileASessionStartsOrEnds() = forEachChange { change ->
+        val seen = mutableListOf<Pair<Long, SessionTokens?>>()
+        // Read from here, in the middle of the change: this must not wait for its end.
+        val look = { seen += store.generation to fixture.run { store.read() } }
+        fixture.cipher.onEncrypt = look
+        fixture.onDisk = look
+        fixture.onWritten = look
+
+        fixture.run { store.(change.block)() }
+
+        assertTrue(change.name, seen.size >= 2)
+        val during = if (change.movesGeneration) 1L else 0L
+        assertEquals(change.name, seen.map { during to alice }, seen)
+        assertEquals(change.name, 2 * during, store.generation)
+        assertEquals(change.name, change.result, read())
+    }
+
+    @Test
+    fun stateIsPublishedOnceCallsCanBeMadeInIt() {
+        val seen = mutableListOf<Triple<SessionState, Long, SessionTokens?>>()
+
+        @Suppress("InjectDispatcher")
+        val scope = CoroutineScope(Dispatchers.Unconfined)
+        // Unconfined, so it looks at the store before the store goes on.
+        scope.launch {
+            store.state.collect {
+                if (it != SessionState.Unknown) seen += Triple(it, store.generation, fixture.run { store.read() })
+            }
+        }
+
+        fixture.run { store.write(alice) }
+        fixture.run { store.replace(alice.refreshToken, newerAlice) }
+        fixture.run { store.write(bob) }
+        fixture.run { store.clearIf(bob.refreshToken) }
+
+        val expected =
+            listOf(
+                Triple(aliceIsIn, 2L, alice),
+                Triple(SessionState.SignedIn("session-bob"), 4L, bob),
+                Triple(SessionState.SignedOut, 6L, null)
+            )
+        assertEquals(expected, seen)
+    }
+
+    @Test
+    fun loadingPublishesTheStateToo() {
+        fixture.run { store.write(alice) }
+        fixture.restart()
+        assertEquals(SessionState.Unknown, store.state.value)
+
+        read()
+
+        assertEquals(aliceIsIn, store.state.value)
+    }
+
+    @Test
+    fun callersThatReadDuringTheFirstLoadAllGetTheSession() {
+        fixture.run { store.write(alice) }
+        fixture.restart()
+        val gate = Gate()
+        fixture.cipher.onDecrypt = gate::pass
+
+        fixture.run {
+            val reads: List<Deferred<SessionTokens?>> = List(5) { async { store.read() } }
+            gate.awaitArrival()
+            yield()
+            assertEquals("Known at once, even now", 0, store.generation)
+            gate.open()
+            assertEquals(List(5) { alice }, reads.awaitAll())
+        }
+        assertEquals(1, fixture.cipher.decryptions.get())
+    }
+
+    /** Puts a directory where the session file is, so that it can be neither read nor replaced. */
+    private fun blockFile(): Block {
+        val aside = File(fixture.root, "aside")
+        val existed = fixture.file.renameTo(aside)
+        check(File(fixture.file, "in-the-way").mkdirs())
+        return Block {
+            check(fixture.file.deleteRecursively())
+            if (existed) check(aside.renameTo(fixture.file))
+        }
+    }
+
+    private class Block(val undo: () -> Unit)
+}

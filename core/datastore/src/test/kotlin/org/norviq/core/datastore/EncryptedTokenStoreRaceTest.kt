@@ -1,0 +1,202 @@
+package org.norviq.core.datastore
+
+import androidx.datastore.core.DataStore
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.launch
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.norviq.core.datastore.StoreFixture.Companion.alice
+import org.norviq.core.datastore.StoreFixture.Companion.bob
+import org.norviq.core.datastore.StoreFixture.Companion.tokens
+import org.norviq.core.network.SessionTokens
+
+private const val ROUNDS = 50
+private const val FAST_CHANGES = 40_000
+
+class EncryptedTokenStoreRaceTest {
+    @get:Rule
+    internal val fixture = StoreFixture()
+    private val store get() = fixture.store
+    private val newerAlice = tokens("alice", 2)
+
+    /** The steps of a change at which another one can come along. Each holds only the first to get there. */
+    private val holds =
+        listOf<(Gate) -> Unit>(
+            { gate -> fixture.cipher.onEncrypt = once(gate) },
+            { gate -> fixture.onDisk = once(gate) },
+            { gate -> fixture.onWritten = once(gate) }
+        )
+
+    private fun once(gate: Gate): () -> Unit {
+        val used = AtomicBoolean()
+        return { if (used.compareAndSet(false, true)) gate.pass() }
+    }
+
+    private fun assertSavedToo(expected: SessionTokens?) {
+        fixture.restart()
+        assertEquals(expected, fixture.run { store.read() })
+    }
+
+    @Test
+    fun signOutAndSignInDuringAReplaceWin() = repeat(ROUNDS) {
+        holds.forEach { hold ->
+            fixture.run { store.write(alice) }
+            val before = store.generation
+            val gate = Gate()
+            hold(gate)
+
+            fixture.run {
+                val refresh = async { store.replace(alice.refreshToken, newerAlice) }
+                gate.awaitArrival()
+                // Undispatched: in line behind the refresh by the time this returns.
+                val switch =
+                    launch(start = CoroutineStart.UNDISPATCHED) {
+                        store.clear()
+                        store.write(bob)
+                    }
+                gate.open()
+
+                assertTrue(refresh.await())
+                switch.join()
+                assertEquals(bob, store.read())
+                assertEquals(before + 4, store.generation)
+            }
+            assertSavedToo(bob)
+        }
+    }
+
+    @Test
+    fun replaceDuringASignOutOrASignInWritesNothing() = repeat(ROUNDS) {
+        listOf(null, bob).forEach { next ->
+            // Nothing is encrypted to sign out.
+            holds.drop(if (next == null) 1 else 0).forEach { hold ->
+                fixture.run { store.write(alice) }
+                val gate = Gate()
+                hold(gate)
+
+                fixture.run {
+                    val switch = launch { if (next == null) store.clear() else store.write(next) }
+                    gate.awaitArrival()
+                    val refresh =
+                        async(start = CoroutineStart.UNDISPATCHED) { store.replace(alice.refreshToken, newerAlice) }
+                    val end = async(start = CoroutineStart.UNDISPATCHED) { store.clearIf(alice.refreshToken) }
+                    gate.open()
+
+                    assertFalse(refresh.await())
+                    assertFalse(end.await())
+                    switch.join()
+                    assertEquals(next, store.read())
+                }
+                assertSavedToo(next)
+            }
+        }
+    }
+
+    /**
+     * Calls are stamped all the while an account signs out and another signs in, with a refresh in between. As in
+     * `core/network`, a call may use the tokens it read if its stamp is even and still the current one.
+     */
+    @Test
+    fun callNeverGetsTheTokensOfAnotherSession() {
+        val sessions = ConcurrentHashMap<Long, String>()
+        val calls = ConcurrentLinkedQueue<Pair<Long, String>>()
+        val done = AtomicBoolean()
+        val made = AtomicInteger()
+
+        fixture.run {
+            val callers =
+                List(3) {
+                    launch {
+                        while (!done.get()) {
+                            val stamp = store.generation
+                            val session = store.read()?.sessionId ?: "nobody"
+                            if (stamp % 2 == 0L && stamp == store.generation) calls += stamp to session
+                            made.incrementAndGet()
+                        }
+                    }
+                }
+            repeat(ROUNDS) { round ->
+                holds.forEachIndexed { step, hold ->
+                    val account = "$round-$step"
+                    val gate = Gate()
+                    hold(gate)
+                    val switch =
+                        launch {
+                            store.write(tokens(account, 1))
+                            sessions[store.generation] = "session-$account"
+                            store.replace(tokens(account, 1).refreshToken, tokens(account, 2))
+                            store.clear()
+                            sessions[store.generation] = "nobody"
+                        }
+                    gate.awaitArrival()
+                    assertEquals(1, store.generation % 2)
+                    // Six more calls from three callers: at least one was made from start to end in here.
+                    val seen = made.get()
+                    while (made.get() < seen + 6) Thread.onSpinWait()
+                    gate.open()
+                    switch.join()
+                }
+            }
+            done.set(true)
+            callers.forEach { it.join() }
+        }
+
+        sessions[0] = "nobody"
+        calls.forEach { (stamp, session) -> assertEquals("Stamp $stamp", sessions[stamp], session) }
+        assertEquals(2L * 2 * ROUNDS * holds.size, store.generation)
+    }
+
+    /** The same with nothing held and no disk, so that the callers meet the few instructions between two steps. */
+    @Test
+    fun evenGenerationNamesOneSession() {
+        val memory =
+            object : DataStore<ByteArray> {
+                private var bytes = ByteArray(0)
+                override val data: Flow<ByteArray> = flow { error("The store does not use this") }
+
+                override suspend fun updateData(transform: suspend (t: ByteArray) -> ByteArray) =
+                    transform(bytes).also { bytes = it }
+            }
+
+        @Suppress("InjectDispatcher")
+        val store = EncryptedTokenStore(memory, FakeCipher(), Dispatchers.Unconfined)
+        // The session at generation 0, 2, 4 and 6, and so on.
+        val sessions = listOf(null, alice, null, bob)
+        val done = AtomicBoolean()
+
+        fixture.run {
+            store.read()
+            val callers =
+                List(3) {
+                    async {
+                        var wrong = 0
+                        while (!done.get()) {
+                            val stamp = store.generation
+                            val tokens = store.read()
+                            val current = stamp % 2 == 0L && stamp == store.generation
+                            if (current && tokens != sessions[(stamp / 2 % 4).toInt()]) wrong++
+                        }
+                        wrong
+                    }
+                }
+            repeat(FAST_CHANGES) {
+                val next = sessions[(it + 1) % 4]
+                if (next == null) store.clear() else store.write(next)
+            }
+            done.set(true)
+            assertEquals(listOf(0, 0, 0), callers.map { it.await() })
+        }
+        assertEquals(2L * FAST_CHANGES, store.generation)
+    }
+}
