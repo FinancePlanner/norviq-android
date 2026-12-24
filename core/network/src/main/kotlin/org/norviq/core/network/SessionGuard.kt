@@ -57,7 +57,8 @@ internal class SessionGuard @Inject constructor(
     /** An image from another host needs no session. A call to the API would quietly go out signed out. */
     private fun withoutStamp(request: Request): SessionTokens? {
         if (request.url.hasOriginOf(origins.of(environments.current()))) {
-            throw ApiException(ApiError.Network("A call to the API must be made by EnvironmentCallFactory"))
+            val rule = "A call to the API must be made by EnvironmentCallFactory: use Retrofit or DerivedCallFactories"
+            throw ApiException(ApiError.Network(rule))
         }
         return null
     }

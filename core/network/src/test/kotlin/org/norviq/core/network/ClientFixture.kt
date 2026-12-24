@@ -20,6 +20,7 @@ import org.norviq.core.common.NowProvider
 import org.norviq.core.model.ApiError
 import org.norviq.core.model.ApiException
 import org.norviq.core.model.NorviqJson
+import retrofit2.Retrofit
 import retrofit2.http.Body
 import retrofit2.http.DELETE
 import retrofit2.http.GET
@@ -68,6 +69,8 @@ internal class ClientFixture : ExternalResource() {
     lateinit var store: InMemoryTokenStore
     lateinit var client: OkHttpClient
     private lateinit var refreshClient: OkHttpClient
+    lateinit var retrofit: Retrofit
+    lateinit var derivedCalls: DerivedCallFactories
     lateinit var service: TestApi
     lateinit var guard: SessionGuard
     lateinit var refresher: TokenRefresher
@@ -136,7 +139,9 @@ internal class ClientFixture : ExternalResource() {
             onPause()
         }
         client = NetworkModule.okHttpClient(headers, retry, guard, refresher, now)
-        service = NetworkModule.retrofit(client, NorviqJson, environments, origins, store).create(TestApi::class.java)
+        retrofit = NetworkModule.retrofit(client, NorviqJson, environments, origins, store)
+        derivedCalls = DerivedCallFactories(client, environments, origins, store)
+        service = retrofit.create(TestApi::class.java)
     }
 
     override fun after() {
