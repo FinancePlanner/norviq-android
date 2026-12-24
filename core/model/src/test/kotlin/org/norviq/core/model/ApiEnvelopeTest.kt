@@ -5,6 +5,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.MapSerializer
+import kotlinx.serialization.builtins.nullable
 import kotlinx.serialization.builtins.serializer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
@@ -78,6 +79,8 @@ class ApiEnvelopeTest {
         val body = """{"data":null,"message":"x"}"""
         assertThrows(SerializationException::class.java) { decode(Defaults.serializer(), body) }
         assertThrows(SerializationException::class.java) { decode(ListSerializer(Item.serializer()), body) }
+        // The targets above would refuse a null anyway; this one would take it.
+        assertThrows(SerializationException::class.java) { decode(Defaults.serializer().nullable, body) }
     }
 
     @Test

@@ -95,6 +95,14 @@ class ApiErrorParserTest {
     }
 
     @Test
+    fun a401IsUnauthorizedEvenWhenTheCodeAsksForAnUpgrade() {
+        assertEquals(
+            ApiError.Unauthorized("Upgrade required. feature=advanced_research plan=free required=pro"),
+            parseApiError(401, fixture("upgrade-required"))
+        )
+    }
+
+    @Test
     fun refusalBodiesGiveTheirReason() {
         assertEquals(
             ApiError.Http(422, null, "Some trades could not be recorded", null),
