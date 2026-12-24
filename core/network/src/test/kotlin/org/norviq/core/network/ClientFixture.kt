@@ -82,7 +82,7 @@ internal class ClientFixture : ExternalResource() {
     val pauses = CopyOnWriteArrayList<Long>()
 
     /** Runs in place of each wait between two attempts. */
-    @Volatile var onPause: () -> Unit = {}
+    @Volatile var onPause: suspend () -> Unit = {}
     private val invalidated = AtomicInteger()
     private lateinit var collector: CoroutineScope
 

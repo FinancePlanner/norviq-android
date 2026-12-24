@@ -1,11 +1,11 @@
 package org.norviq.core.network
 
-import java.io.InterruptedIOException
 import java.net.HttpURLConnection.HTTP_BAD_GATEWAY
 import java.net.HttpURLConnection.HTTP_GATEWAY_TIMEOUT
 import java.net.HttpURLConnection.HTTP_UNAVAILABLE
 import java.net.ProtocolException
 import kotlin.random.Random
+import kotlinx.coroutines.delay
 import okhttp3.Interceptor
 import okhttp3.Response
 import org.norviq.core.model.ApiError
@@ -22,22 +22,24 @@ private val RETRIED_STATUSES = setOf(HTTP_BAD_GATEWAY, HTTP_UNAVAILABLE, HTTP_GA
  * Tries a GET or HEAD up to three times when the network or a gateway fails it. Nothing else is ever
  * sent twice: the first attempt may have worked.
  */
-internal class RetryInterceptor(private val guard: SessionGuard, private val sleep: (Long) -> Unit = ::pause) :
+internal class RetryInterceptor(private val guard: SessionGuard, private val pause: suspend (Long) -> Unit = ::delay) :
     Interceptor {
     override fun intercept(chain: Interceptor.Chain): Response {
         var request = chain.request()
-        var pause = FIRST_PAUSE_MILLIS
+        var millis = FIRST_PAUSE_MILLIS
         repeat(if (request.method in RETRIED_METHODS) MAX_ATTEMPTS - 1 else 0) {
             try {
                 return chain.proceed(request)
             } catch (e: ApiException) {
                 if (!e.mayPass) throw e
             }
-            // A call cancelled by now goes no further than OkHttp, which refuses to send it.
-            sleep(pause + (pause * JITTER_FRACTION * Random.nextDouble()).toLong())
-            pause *= 2
-            // The user may have signed out during the pause, or another call refreshed the token.
-            request = blocking { guard.reauthorize(request) }
+            request =
+                blocking(chain.call()) {
+                    pause(millis + (millis * JITTER_FRACTION * Random.nextDouble()).toLong())
+                    // The user may have signed out during the pause, or another call refreshed the token.
+                    guard.reauthorize(request)
+                }
+            millis *= 2
         }
         return chain.proceed(request)
     }
@@ -52,13 +54,6 @@ internal class RetryInterceptor(private val guard: SessionGuard, private val sle
             is ApiError.Http -> error.status in RETRIED_STATUSES
             else -> false
         }
-}
-
-private fun pause(millis: Long) = try {
-    Thread.sleep(millis)
-} catch (e: InterruptedException) {
-    Thread.currentThread().interrupt()
-    throw InterruptedIOException("Interrupted").apply { initCause(e) }
 }
 
 /**

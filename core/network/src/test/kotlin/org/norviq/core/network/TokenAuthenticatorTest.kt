@@ -1,5 +1,6 @@
 package org.norviq.core.network
 
+import java.util.concurrent.atomic.AtomicInteger
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -63,6 +64,38 @@ class TokenAuthenticatorTest {
         assertEquals(listOf("Bearer A1", "Bearer A2"), api.authorizations)
         assertEquals("R2", fixture.store.current?.refreshToken)
         assertEquals(0, fixture.invalidations)
+    }
+
+    @Test
+    fun a401AfterAnEarlyRefreshEndsTheSession() {
+        fixture.run { fixture.store.write(tokens(expiresAt = NOW.plusSeconds(5))) }
+        api.onCall = { unauthorized() }
+
+        assertTrue(fixture.errorOf { item() } is ApiError.Unauthorized)
+        assertEquals(1, api.refreshes.size)
+        assertEquals(listOf("Bearer A2"), api.authorizations)
+        assertNull(fixture.store.current)
+        assertEquals(1, fixture.invalidations)
+    }
+
+    @Test
+    fun oneRefreshIsAllACallGetsHoweverOftenItIsRetried() {
+        // Refreshed early or after a 401; then a gateway error, and a 401 to the next attempt.
+        listOf(NOW.plusSeconds(5), NOW.plusSeconds(900)).forEachIndexed { index, expiresAt ->
+            fixture.run { fixture.store.write(tokens(expiresAt = expiresAt)) }
+            api.onRefresh = { tokensResponse("A2", "R2") }
+            val withA2 = AtomicInteger()
+            api.onCall = { request ->
+                val fresh = request.headers["Authorization"] == "Bearer A2"
+                if (fresh && withA2.incrementAndGet() == 1) status(503) else unauthorized()
+            }
+
+            assertTrue(fixture.errorOf { item() } is ApiError.Unauthorized)
+            assertEquals(2, withA2.get())
+            assertEquals(index + 1, api.refreshes.size)
+            assertNull(fixture.store.current)
+            assertEquals(index + 1, fixture.invalidations)
+        }
     }
 
     @Test

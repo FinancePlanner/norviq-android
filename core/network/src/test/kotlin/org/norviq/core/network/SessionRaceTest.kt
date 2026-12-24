@@ -8,6 +8,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -199,6 +200,37 @@ class SessionRaceTest {
         assertEquals(listOf(Item(1), Item(1)), calls.drop(1).awaitAll())
         assertEquals(1, api.refreshes.size)
         assertEquals(tokens(generation = 2), fixture.store.current)
+        assertEquals(0, fixture.invalidations)
+    }
+
+    @Test
+    fun cancelledCallsWaitingAfterA401FreeTheirPlaces() = fixture.run {
+        // Each call reads the tokens for itself, again after its 401, and in the refresher.
+        cancelledCallsFreeTheirPlaces(reads = 15)
+    }
+
+    @Test
+    fun cancelledCallsWaitingForAnEarlyRefreshFreeTheirPlaces() = fixture.run {
+        fixture.store.write(tokens(expiresAt = NOW.plusSeconds(5)))
+        cancelledCallsFreeTheirPlaces(reads = 10)
+    }
+
+    /** Five calls wait for one refresh, which are all the places OkHttp has for a host. */
+    private suspend fun CoroutineScope.cancelledCallsFreeTheirPlaces(reads: Int) {
+        api.onCall = { if (it.headers["Authorization"] == null) item() else unauthorized() }
+        val refresh = holdRefresh()
+        val calls = List(5) { call() }
+        awaitJoined(reads)
+
+        calls.forEach { it.cancelAndJoin() }
+        // Well before the refresh would give up.
+        assertEquals(Item(1), withTimeout(WAIT_SECONDS * 1_000 / 2) { fixture.service.open() })
+
+        // The refresh goes on without them.
+        refresh.open()
+        fixture.refresher.refresh(tokens())
+        assertEquals("R2", fixture.store.current?.refreshToken)
+        assertEquals(1, api.refreshes.size)
         assertEquals(0, fixture.invalidations)
     }
 

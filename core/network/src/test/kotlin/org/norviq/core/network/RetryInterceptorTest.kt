@@ -3,6 +3,8 @@ package org.norviq.core.network
 import java.io.IOException
 import java.net.InetAddress
 import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runInterruptible
 import mockwebserver3.MockResponse
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -125,6 +127,22 @@ class RetryInterceptorTest {
         fixture.onPause = { call.cancel() }
 
         val error = assertThrows(IOException::class.java) { call.execute() }
+
+        assertFalse("A cancelled call did not fail on the network", error is ApiException)
+        assertEquals(1, attempts)
+    }
+
+    @Test
+    fun cancelledCallStopsItsPause() {
+        answer(status(503))
+        val call = fixture.service.itemCall()
+        fixture.onPause = {
+            call.cancel()
+            // As long as it takes; the test fails if nobody cuts it short.
+            delay(5 * 60_000L)
+        }
+
+        val error = assertThrows(IOException::class.java) { fixture.run { runInterruptible { call.execute() } } }
 
         assertFalse("A cancelled call did not fail on the network", error is ApiException)
         assertEquals(1, attempts)

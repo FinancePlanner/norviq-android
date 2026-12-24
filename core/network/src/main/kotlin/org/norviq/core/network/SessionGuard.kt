@@ -5,14 +5,19 @@ import java.io.InterruptedIOException
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
+import okhttp3.Call
 import okhttp3.HttpUrl
 import okhttp3.Request
 import org.norviq.core.model.ApiError
 import org.norviq.core.model.ApiException
 
 private const val AUTHORIZATION = "Authorization"
+private const val CANCEL_CHECK_MILLIS = 50L
 
 /**
  * [TokenStore.generation] when a call was made. A call may only carry a token while the store is still there,
@@ -21,10 +26,10 @@ private const val AUTHORIZATION = "Authorization"
 internal class CallStamp(val generation: Long)
 
 /**
- * The session a request started in, kept as its tag. [refreshed] is whether this request has already
- * been sent again with a token it refreshed.
+ * The session a [call] started in, kept as the tag of its requests. All its attempts share one of these, so
+ * that [refreshed], whether the call has had its refresh, holds for the ones after a gateway error too.
  */
-internal data class CallSession(val id: String, val refreshed: Boolean = false)
+internal class CallSession(val id: String, val call: Call, @Volatile var refreshed: Boolean)
 
 /** Decides which tokens a request may carry, and ends a session the server no longer accepts. */
 @Singleton
@@ -129,14 +134,25 @@ internal fun sessionFailure(failure: Exception): ApiException {
  * and nothing it waits for needs one of those: the store brings its own threads, and a refresh runs on
  * the refresher's scope and the refresh client's dispatcher.
  *
+ * It stops waiting when [call] is cancelled, which frees one of the five places a host has. OkHttp only sets
+ * a flag then, so this has to look. A refresh it waited for goes on without it.
+ *
  * @throws ApiException for every [Exception]. OkHttp passes on an [IOException]; any other ends the app.
+ * @throws IOException if [call] was cancelled, as OkHttp does itself.
  */
 @Suppress("TooGenericExceptionCaught")
-internal fun <T> blocking(block: suspend () -> T): T = try {
-    runBlocking { block() }
+internal fun <T> blocking(call: Call, block: suspend () -> T): T = try {
+    runBlocking {
+        val watch =
+            launch {
+                while (!call.isCanceled()) delay(CANCEL_CHECK_MILLIS)
+                this@runBlocking.cancel()
+            }
+        block().also { watch.cancel() }
+    }
 } catch (e: InterruptedException) {
     Thread.currentThread().interrupt()
     throw networkFailure(InterruptedIOException("Interrupted").apply { initCause(e) })
 } catch (e: Exception) {
-    throw e as? ApiException ?: sessionFailure(e)
+    throw if (call.isCanceled()) IOException("Canceled") else e as? ApiException ?: sessionFailure(e)
 }

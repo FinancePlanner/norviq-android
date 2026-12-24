@@ -1,6 +1,7 @@
 package org.norviq.core.network
 
 import java.time.Duration
+import okhttp3.Call
 import okhttp3.Interceptor
 import okhttp3.Request
 import okhttp3.Response
@@ -23,7 +24,7 @@ internal class AuthInterceptor(
     override fun intercept(chain: Interceptor.Chain): Response {
         val request = chain.request()
         if (request.isMarked<NoAuth>()) return chain.proceed(request)
-        val authorized = blocking { authorize(request) }
+        val authorized = blocking(chain.call()) { authorize(request, chain.call()) }
         return try {
             chain.proceed(authorized)
         } catch (e: SessionException) {
@@ -32,10 +33,10 @@ internal class AuthInterceptor(
         }
     }
 
-    private suspend fun authorize(request: Request): Request {
+    private suspend fun authorize(request: Request, call: Call): Request {
         val tokens = guard.tokensForNew(request) ?: return request
         val best = if (tokens.expiresWithin(REFRESH_LEEWAY, now.now())) refreshed(tokens) else tokens
-        return guard.authorize(request, best, CallSession(tokens.sessionId))
+        return guard.authorize(request, best, CallSession(tokens.sessionId, call, refreshed = best !== tokens))
     }
 
     /** Newer tokens, or [tokens] if there are none to be had and they still work. */

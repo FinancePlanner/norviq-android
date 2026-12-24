@@ -18,7 +18,7 @@ internal class TokenAuthenticator(private val guard: SessionGuard, private val r
         // or without auth, or OkHttp followed a redirect to another host and dropped the header.
         val session = request.callSession?.takeIf { request.isAuthorized } ?: return null
         return try {
-            blocking { retryOf(request, session) }
+            blocking(session.call) { retryOf(request, session) }
         } catch (e: ApiException) {
             throw SessionException(e)
         }
@@ -34,11 +34,11 @@ internal class TokenAuthenticator(private val guard: SessionGuard, private val r
                 null
             }
 
-            else -> refreshed(request, tokens)
+            else -> refreshed(request, tokens, session)
         }
     }
 
-    private suspend fun refreshed(request: Request, tokens: SessionTokens): Request? =
+    private suspend fun refreshed(request: Request, tokens: SessionTokens, session: CallSession): Request? =
         when (val outcome = refresher.refresh(tokens)) {
             is RefreshOutcome.Failed -> throw ApiException(outcome.error)
 
@@ -50,7 +50,8 @@ internal class TokenAuthenticator(private val guard: SessionGuard, private val r
             // Read again: the session may have ended since the tokens were stored.
             is RefreshOutcome.Refreshed, RefreshOutcome.SessionChanged ->
                 guard.tokensFor(request)?.let {
-                    request.authorizedWith(it, CallSession(it.sessionId, refreshed = true))
+                    session.refreshed = true
+                    request.authorizedWith(it, session)
                 }
         }
 }
