@@ -19,9 +19,19 @@ data class ApiEnvelope<T>(val data: T? = null, val message: String? = null)
  * the bare shape first is not safe: a type whose fields all have defaults decodes an envelope into
  * an empty object, because unknown keys are ignored. Without a `data` key the body is always the
  * value: the server leaves empty optionals out, so `{}` can be a whole response.
+ *
+ * @throws SerializationException if [body] is not JSON or fits neither shape.
  */
-fun <T> Json.decodeBareOrEnvelope(serializer: KSerializer<T>, body: String): T =
-    decodeFromJsonElement(serializer, payloadFor(serializer, parseToJsonElement(body)))
+@Suppress("TooGenericExceptionCaught")
+fun <T> Json.decodeBareOrEnvelope(serializer: KSerializer<T>, body: String): T {
+    val payload = payloadFor(serializer, parseToJsonElement(body))
+    return try {
+        decodeFromJsonElement(serializer, payload)
+    } catch (e: IndexOutOfBoundsException) {
+        // kotlinx throws this one for an object or array where the target is a single primitive.
+        throw SerializationException("Not a single value for ${serializer.descriptor.serialName}", e)
+    }
+}
 
 private fun payloadFor(serializer: KSerializer<*>, root: JsonElement): JsonElement {
     val descriptor = serializer.descriptor

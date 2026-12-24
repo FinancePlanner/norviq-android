@@ -91,6 +91,15 @@ class ApiEnvelopeTest {
     }
 
     @Test
+    fun objectOrArrayWhereAPrimitiveBelongsFails() {
+        listOf("{}", "[]", "[1]", """{"data":{}}""", """{"data":[]}""").forEach { body ->
+            assertThrows(body, SerializationException::class.java) { decode(Int.serializer(), body) }
+            assertThrows(body, SerializationException::class.java) { decode(String.serializer(), body) }
+        }
+        assertEquals(1, decode(Int.serializer(), """{"data":1}"""))
+    }
+
+    @Test
     fun moneyKeepsItsScaleInsideAnEnvelope() {
         assertEquals(
             Money(BigDecimal("1234.5600")),
