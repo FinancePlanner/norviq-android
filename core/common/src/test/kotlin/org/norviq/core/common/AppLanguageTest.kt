@@ -18,6 +18,12 @@ class AppLanguageTest {
     }
 
     @Test
+    fun onlyTheExactPortugueseTagsMatch() {
+        assertEquals(AppLanguage.ENGLISH, AppLanguage.fromTag("pt-BR"))
+        assertEquals(AppLanguage.ENGLISH, AppLanguage.fromTag("pt-pt"))
+    }
+
+    @Test
     fun eachLanguageCarriesItsTag() {
         assertEquals(listOf("en", "pt-PT"), AppLanguage.entries.map { it.tag })
     }
