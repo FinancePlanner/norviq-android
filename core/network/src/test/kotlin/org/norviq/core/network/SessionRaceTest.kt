@@ -326,10 +326,18 @@ class SessionRaceTest {
         val second = call()
         // Three reads by the first call, two by the second.
         awaitJoined(reads = 5)
+        // The second goes out with the token that still works, or not at all if the session is over by then. Its
+        // own 401 waits for the first to end the session: before that, it would ask for a refresh once more.
+        val answer = Gate()
+        api.onCall = {
+            answer.pass()
+            unauthorized()
+        }
         refresh.open()
 
         assertTrue(first.result.await() is ApiError.Unauthorized)
-        second.await()
+        answer.open()
+        assertTrue(second.await() is ApiError.Unauthorized)
         assertEquals(1, api.refreshes.size)
         assertNull(fixture.store.current)
         assertEquals(1, fixture.invalidations)
