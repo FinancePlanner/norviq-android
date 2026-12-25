@@ -544,6 +544,27 @@ class MapTest(ImportTestCase):
         self.ok({"SHARES": entry()}, "--new-map")
         self.assertEqual({"SHARES": "shares"}, self.names())
 
+    def test_refuses_a_map_that_lacks_a_name_the_files_have(self):
+        """An emptied map, or entries lost in a merge, would let new keys take the names."""
+        strings = {"Shares": entry(), "Cash": entry(), "%lld pages": plural(
+            {"one": "%lld page", "other": "%lld pages"}, {"one": "%lld", "other": "%lld"}
+        )}
+        self.ok(strings)
+        whole = self.names()
+        before = self.file()
+        for kept, missing in (({}, ["arg_pages", "cash", "shares"]), (["Shares", "Cash"], ["arg_pages"])):
+            text = json.dumps({key: whole[key] for key in kept})
+            self.map.write_text(text, encoding="utf-8")
+            for extra in ((), ("--check",)):
+                self.assertEqual(1, self.run_import(strings, *extra), self.stdout.getvalue())
+                for name in missing:
+                    self.assertIn(name, self.stderr.getvalue())
+                self.assertIn("--new-map", self.stderr.getvalue())
+                self.assertEqual(text, self.map.read_text(encoding="utf-8"))
+                self.assertEqual(before, self.file())
+        self.ok(strings, "--new-map")
+        self.assertEqual(whole, self.names())
+
     def test_lists_the_names_no_longer_written(self):
         self.ok({"Kept": entry(), "Gone": entry()})
         self.assertIn("names no longer written: 0", self.stdout.getvalue())

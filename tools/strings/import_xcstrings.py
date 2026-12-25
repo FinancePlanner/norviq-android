@@ -4,7 +4,7 @@
     python3 tools/strings/import_xcstrings.py --xcstrings <path> --commit <sha>   writes the files
     python3 tools/strings/import_xcstrings.py --xcstrings <path> --check          exits 1 if they would change
     --out <res folder> and --map <key-map.json> say where; both default to the ones in this repository
-    --new-map starts a map although the files exist: without the flag a missing map is taken for a mistake
+    --new-map accepts a map without every name the files have: without the flag that is taken for a mistake
 
 Its tests run from the repository root with
 python3 -B -m unittest tools/strings/test_import_xcstrings.py
@@ -362,6 +362,12 @@ def render(resources, commit):
     return "\n".join(lines) + "\n"
 
 
+def written_names(paths):
+    """The resource names of the files as they are now."""
+    texts = (path.read_text(encoding="utf-8") for path in paths if path.exists())
+    return {name for text in texts for name in re.findall(r'<(?:string|plurals) name="([^"]*)"', text)}
+
+
 def build(catalog, names, overrides, keep_stale, commit):
     """(files by language, the key map, the summary). Raises CatalogError naming every key at fault."""
     strings = catalog["strings"]
@@ -451,10 +457,6 @@ def main(command_line, overrides=OVERRIDES, keep_stale=KEEP_STALE):
         print("say which iOS commit the catalog is read at, with --commit", file=sys.stderr)
         return 2
 
-    if not options.map.exists() and not options.new_map and any(path.exists() for path in paths.values()):
-        print(f"{options.map} is missing but the files exist: names could move. --new-map to start one", file=sys.stderr)
-        return 1
-
     def unique(pairs):
         keys = [key for key, _ in pairs]
         twice = sorted({key for key in keys if keys.count(key) > 1})
@@ -471,9 +473,14 @@ def main(command_line, overrides=OVERRIDES, keep_stale=KEEP_STALE):
             raise CatalogError(f"{path.name}: {error}") from error
 
     try:
-        files, names, summary = build(
-            load(options.xcstrings), load(options.map, {}), load(overrides), load(keep_stale), commit
-        )
+        known = load(options.map, {})
+        files, names, summary = build(load(options.xcstrings), known, load(overrides), load(keep_stale), commit)
+        lost = written_names(paths.values()) - set(known.values())
+        if lost and not options.new_map:
+            raise CatalogError(
+                f"{options.map} lacks names the files have, so they could move: {', '.join(sorted(lost))}\n"
+                "Restore the entries, or --new-map to give names afresh"
+            )
     except CatalogError as error:
         print(error, file=sys.stderr)
         return 1
