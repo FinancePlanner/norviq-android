@@ -8,6 +8,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.joinAll
@@ -152,7 +153,11 @@ class EncryptedTokenStoreRaceTest {
                     val during = store.generation
                     // Six more calls from three callers: at least one was made from start to end in here.
                     val seen = made.get()
-                    while (made.get() < seen + 6) Thread.onSpinWait()
+                    while (made.get() < seen + 6) {
+                        // Or a caller that failed would leave this waiting for ever.
+                        ensureActive()
+                        Thread.onSpinWait()
+                    }
                     gate.open()
                     switch.join()
                     assertEquals("Odd while an account signs in", 1, during % 2)
