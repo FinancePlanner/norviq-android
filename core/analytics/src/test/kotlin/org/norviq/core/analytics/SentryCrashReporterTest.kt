@@ -447,6 +447,7 @@ class SentryCrashReporterTest {
         checkNotNull(trace.contexts.trace).apply {
             description = secret
             setData("url", secret)
+            setData("object", listOf(secret))
             setTag("tag", secret)
         }
         assertTrue("abc123" in json(trace))
@@ -454,6 +455,9 @@ class SentryCrashReporterTest {
         val clean = checkNotNull(checkNotNull(options.beforeSendTransaction).execute(trace, Hint()))
 
         assertFalse(json(clean), "abc123" in json(clean))
+        val root = checkNotNull(clean.contexts.trace).data
+        assertEquals("https://a.org/s", root["url"])
+        assertFalse("nobody can tell what an object says", "object" in root)
         assertEquals(
             "the span whose text cannot be changed is gone",
             listOf("GET https://a.org/s", null),
