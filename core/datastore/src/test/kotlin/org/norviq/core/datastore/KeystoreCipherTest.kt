@@ -9,6 +9,7 @@ import java.security.ProviderException
 import java.security.UnrecoverableKeyException
 import javax.crypto.AEADBadTagException
 import javax.crypto.BadPaddingException
+import javax.crypto.IllegalBlockSizeException
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -22,6 +23,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 // The codes Android's own KeyStoreException is made with. The public ones come out of getNumericErrorCode().
+private const val KEY_NOT_FOUND = 7
 private const val VALUE_CORRUPTED = 8
 private const val SYSTEM_ERROR = 4
 private const val LOCKED = 2
@@ -115,6 +117,9 @@ class KeystoreCipherTest {
     /** How `Cipher.init` reports whatever has no exception of its own. */
     private fun unusable(code: Int) = InvalidKeyException("Keystore operation failed", keystoreFailure(code))
 
+    /** How `Cipher.doFinal` reports a key that was deleted after `Cipher.init`. */
+    private fun unfinished() = IllegalBlockSizeException().apply { initCause(keystoreFailure(KEY_NOT_FOUND)) }
+
     @Test
     fun permanentFailuresLoseTheValueButNotTheNextOne() {
         val failures =
@@ -126,7 +131,11 @@ class KeystoreCipherTest {
             } +
                 listOf(31, 32, 33, 34, 36).map { it to invalidated() } +
                 listOf(33, 34, 36).flatMap {
-                    listOf(it to unloadable(VALUE_CORRUPTED), it to unusable(VALUE_CORRUPTED))
+                    listOf(
+                        it to unloadable(VALUE_CORRUPTED),
+                        it to unusable(VALUE_CORRUPTED),
+                        it to unfinished()
+                    )
                 }
         failures.forEach { (api, failure) ->
             runOn(api)
@@ -160,7 +169,8 @@ class KeystoreCipherTest {
             listOf(26, 28, 30, 31, 32).flatMap {
                 listOf(
                     it to unloadable(VALUE_CORRUPTED),
-                    it to unusable(VALUE_CORRUPTED)
+                    it to unusable(VALUE_CORRUPTED),
+                    it to unfinished()
                 )
             } +
                 listOf(26, 28, 30).map { it to UnrecoverableKeyException("Key algorithm unknown") }
