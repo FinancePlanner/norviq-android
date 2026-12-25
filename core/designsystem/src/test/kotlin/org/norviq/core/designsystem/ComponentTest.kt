@@ -1,18 +1,25 @@
 package org.norviq.core.designsystem
 
+import android.view.View
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -26,16 +33,23 @@ import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.assertTouchHeightIsEqualTo
 import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.norviq.core.common.Appearance
 import org.norviq.core.designsystem.component.ChartRange
@@ -51,6 +65,9 @@ import org.norviq.core.designsystem.component.Section
 import org.norviq.core.designsystem.component.StatusChip
 import org.norviq.core.designsystem.component.Trend
 import org.robolectric.annotation.Config
+
+private const val LONGEST = "−1 240 000,00 €"
+private const val TOO_LONG = "−1 240 000,00 US$"
 
 class ComponentTest : ComposeTest() {
     private var clicks = 0
@@ -93,6 +110,62 @@ class ComponentTest : ComposeTest() {
         field.performTextReplacement("ana@example.com")
         error = null
         field.assertTextContains("ana@example.com").assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.Error))
+    }
+
+    @Test
+    @Suppress("DEPRECATION") // As in NorviqTextField.
+    fun maskedValueIsNeitherDrawnNorSpoken() {
+        var password by mutableStateOf("hunter2!")
+        show {
+            NorviqTextField(
+                password,
+                {},
+                label = "Password",
+                modifier = Modifier.testTag("field"),
+                visualTransformation = PasswordVisualTransformation()
+            )
+        }
+        val field = compose.onNodeWithTag("field").fetchSemanticsNode()
+        val forScreenReader = (field.root as View).accessibilityNodeProvider.createAccessibilityNodeInfo(field.id)
+        assertEquals("••••••••", forScreenReader?.text.toString())
+        assertTrue(forScreenReader!!.isPassword)
+        assertFalse("hunter2!" in forScreenReader.toString())
+
+        val drawn = pixelsOf("field")
+        password = "Secret:)"
+        assertArrayEquals(drawn, pixelsOf("field"))
+    }
+
+    @Test
+    fun disabledFieldTakesNoInput() {
+        show { NorviqTextField("ana@example.com", {}, label = "Email", enabled = false) }
+        compose.onNodeWithText("Email").assertIsNotEnabled()
+    }
+
+    @Test
+    fun fieldRunsItsKeyboardAction() {
+        show {
+            NorviqTextField(
+                "ana@example.com",
+                {},
+                label = "Email",
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
+                keyboardActions = KeyboardActions(onGo = { clicks++ })
+            )
+        }
+        compose.onNodeWithText("Email").performImeAction()
+        assertEquals(1, clicks)
+    }
+
+    @Test
+    fun iconButtonInAFieldIsItsOwn() {
+        show {
+            NorviqTextField("hunter2!", {}, label = "Password", trailingIcon = {
+                IconButton({ clicks++ }) { Text("Show") }
+            })
+        }
+        compose.onNodeWithText("Show").assertTouchHeightIsEqualTo(48.dp).performClick()
+        assertEquals(1, clicks)
     }
 
     @Test
@@ -189,11 +262,27 @@ class ComponentTest : ComposeTest() {
         assertFalse(layoutOf("3 categories").didOverflowHeight)
     }
 
-    private fun layoutOf(text: String): TextLayoutResult {
-        val results = mutableListOf<TextLayoutResult>()
-        compose.onNodeWithText(text, useUnmergedTree = true)
-            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(results) }
-        return results.single()
+    /** The KDoc of the tile names these: the longest that fits, and one that does not. */
+    @Test
+    fun tileThatCannotShowItsValueStillSpeaksIt() {
+        var fontScale by mutableFloatStateOf(1f)
+        show({ Appearance.LIGHT to fontScale }) {
+            // Anew, as on a phone, where another font scale restarts the activity.
+            key(fontScale) {
+                Column {
+                    listOf(LONGEST, TOO_LONG).forEach {
+                        MetricTile("Cash", it, Modifier.width(104.dp), valueStyle = MetricValueStyle.COMPACT)
+                    }
+                }
+            }
+        }
+        listOf(1f, 1.3f, 2f).forEach {
+            fontScale = it
+            compose.waitForIdle()
+            assertFalse("at $it", layoutOf(LONGEST).isLineEllipsized(0))
+            assertTrue("at $it", layoutOf(TOO_LONG).isLineEllipsized(0))
+        }
+        compose.onNodeWithText(TOO_LONG).assertTextEquals("Cash", TOO_LONG)
     }
 
     @Test
@@ -215,6 +304,15 @@ class ComponentTest : ComposeTest() {
         compose.onNodeWithText("1Y").assertIsNotSelected().performClick().assertIsSelected()
         assertEquals(ChartRange.ONE_YEAR, selected)
         compose.onNodeWithText("1M").assertIsNotSelected()
+    }
+
+    @Test
+    fun pickerIgnoresATapOnTheSelectedRange() {
+        show { RangePicker(ChartRange.PORTFOLIO, ChartRange.ONE_MONTH, { clicks++ }, label = "Chart range") }
+        compose.onNodeWithText("1M").performClick()
+        assertEquals(0, clicks)
+        compose.onNodeWithText("1Y").performClick()
+        assertEquals(1, clicks)
     }
 
     @Test

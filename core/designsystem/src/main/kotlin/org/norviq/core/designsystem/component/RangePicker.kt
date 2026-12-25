@@ -20,7 +20,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import org.norviq.core.designsystem.theme.NorviqTheme
 
-/** Picks the range of a chart. [label] names the picker to a screen reader. */
+/** Picks the range of a chart. [label] names the picker to a screen reader; [onSelect] gets only a new range. */
 @Composable
 fun RangePicker(
     ranges: List<ChartRange>,
@@ -36,7 +36,10 @@ fun RangePicker(
             .selectableGroup()
             .semantics { contentDescription = label }
     ) {
-        ranges.forEach { range -> Segment(range, range == selected, onClick = { onSelect(range) }) }
+        ranges.forEach { range ->
+            val isSelected = range == selected
+            Segment(range, isSelected, onClick = { if (!isSelected) onSelect(range) })
+        }
     }
 }
 

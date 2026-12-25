@@ -3,12 +3,14 @@ package org.norviq.core.designsystem
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -16,7 +18,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
 import java.time.LocalDate
@@ -43,7 +47,7 @@ import org.norviq.core.designsystem.component.Trend
 import org.norviq.core.designsystem.theme.NorviqTheme
 import org.robolectric.annotation.Config
 
-/** Every component on a 360dp phone, light and dark, at font scale 1.0 and 2.0. */
+/** Every component on a 360dp phone, light and dark, at font scale 1.0 and 2.0 at least. */
 class ComponentScreenshotTest : ComposeTest() {
     @Test
     fun typography() = capture("typography") {
@@ -86,13 +90,32 @@ class ComponentScreenshotTest : ComposeTest() {
     }
 
     @Test
+    @Suppress("DEPRECATION") // As in NorviqTextField.
+    fun textFieldWithIcons() = capture("text_field_icons") {
+        val masked = PasswordVisualTransformation()
+        NorviqTextField("correct horse", {}, "Password", visualTransformation = masked, trailingIcon = { Dot() })
+        NorviqTextField("AAPL", {}, "Search", leadingIcon = { Dot() })
+        NorviqTextField("ana@example.com", {}, "Email", enabled = false)
+    }
+
+    @Composable
+    private fun Dot() = Icon(painterResource(R.drawable.ds_ic_error), contentDescription = null)
+
+    @Test
     fun messages() = capture("messages") {
         FormErrorBanner("Wrong email or password. Try again, or reset your password.")
         ErrorRetry("The server did not answer. Check your connection.", onRetry = {})
     }
 
     @Test
-    fun changes() = capture("changes") {
+    fun changes() = capture("changes") { Changes() }
+
+    @Test
+    @Config(application = RightToLeftApp::class, qualifiers = "+ar-rEG-ldrtl")
+    fun changesOnARightToLeftPhone() = capture("changes_rtl") { Changes() }
+
+    @Composable
+    private fun ColumnScope.Changes() {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             StatusChip("3.2%", Trend.GAIN)
             StatusChip("1.1%", Trend.LOSS)
@@ -121,7 +144,14 @@ class ComponentScreenshotTest : ComposeTest() {
     }
 
     @Test
-    fun metricTile() = capture("metric_tile") {
+    fun metricTile() = capture("metric_tile") { MetricTiles() }
+
+    @Test
+    @Config(application = RightToLeftApp::class, qualifiers = "+ar-rEG-ldrtl")
+    fun metricTileOnARightToLeftPhone() = capture("metric_tile_rtl") { MetricTiles() }
+
+    @Composable
+    private fun ColumnScope.MetricTiles() {
         MetricTile("Net worth", value = "€1,240,000.00", caption = "As of 11 Nov 2026")
         Tiles {
             MetricTile("Gain", "+€13,480.10", it, tone = MetricTone.GAIN)
@@ -172,7 +202,23 @@ class ComponentScreenshotTest : ComposeTest() {
         ProGate(locked = true, onUpgrade = {}) { Text("€48,432.05") }
     }
 
-    private fun capture(name: String, content: @Composable () -> Unit) {
+    /** The largest figures, clear of the prompt. No digit may be readable. */
+    @Test
+    fun proGateFigures() = capture("pro_gate_figures", fontScales = listOf(1f, 1.3f, 2f)) {
+        ProGate(locked = true, onUpgrade = {}) {
+            Column(Modifier.fillMaxWidth().height(560.dp)) {
+                listOf("€17.05", "€1,240", "+42.7%").forEach {
+                    Text(it, style = NorviqTheme.typography.displayNumber)
+                }
+            }
+        }
+    }
+
+    private fun capture(
+        name: String,
+        fontScales: List<Float> = listOf(1f, 2f),
+        content: @Composable ColumnScope.() -> Unit
+    ) {
         var variant by mutableStateOf(Appearance.LIGHT to 1f)
         show({ variant }) {
             Column(
@@ -180,11 +226,11 @@ class ComponentScreenshotTest : ComposeTest() {
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) { content() }
         }
-        listOf(1f, 2f).forEach { fontScale ->
+        fontScales.forEach { fontScale ->
             listOf(Appearance.LIGHT, Appearance.DARK).forEach { appearance ->
                 variant = appearance to fontScale
                 compose.waitForIdle()
-                val file = "${name}_${appearance.name.lowercase()}_x${fontScale.toInt()}.png"
+                val file = "${name}_${appearance.name.lowercase()}_x${"$fontScale".removeSuffix(".0")}.png"
                 compose.onNodeWithTag(name).captureRoboImage("src/test/snapshots/$file")
             }
         }

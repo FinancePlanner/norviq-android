@@ -32,7 +32,13 @@ enum class MetricTone { NEUTRAL, GAIN, LOSS, WARNING }
 /** [COMPACT] is for three or more tiles in a row. */
 enum class MetricValueStyle { REGULAR, COMPACT }
 
-/** A figure with its label. [value] and [caption] come formatted. */
+/**
+ * A figure with its label. [value] and [caption] come formatted.
+ *
+ * A [value] that is too long shrinks, to 0.6 of its size as on iOS, and then ends in "…". Three [MetricValueStyle.COMPACT]
+ * tiles in a row on a 360dp phone have room for "−1 240 000,00 €" at any font scale, but not for "−1 240 000,00 US$";
+ * put such amounts in fewer tiles. A screen reader gets all of it either way.
+ */
 @Composable
 fun MetricTile(
     label: String,

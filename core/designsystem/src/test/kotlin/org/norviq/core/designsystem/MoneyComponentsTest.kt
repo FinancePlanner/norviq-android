@@ -1,6 +1,12 @@
 package org.norviq.core.designsystem
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -14,6 +20,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.dp
 import java.time.LocalDate
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -54,8 +61,8 @@ class MoneyComponentsTest : ComposeTest() {
                 DeltaText(-0.0005, "")
             }
         }
-        assertDelta("up 3.2%, +€120.00 1 year", "▲ +3.2% · +€120.00 1 year", LightColors.gain)
-        assertDelta("down 3.2%, −5.00\u00A0— vs budget", "▼ −3.2% · −5.00\u00A0— vs budget", LightColors.loss)
+        assertDelta("up 3.2%, +€120.00 1 year", "▲ +3.2% · +€120.00 1\u00A0year", LightColors.gain)
+        assertDelta("down 3.2%, −5.00\u00A0— vs budget", "▼ −3.2% · −5.00\u00A0— vs\u00A0budget", LightColors.loss)
         assertDelta("unchanged 0.0% today", "– 0.0% today", LightColors.flat)
         assertDelta("unchanged 0.0%", "– 0.0%", LightColors.flat)
     }
@@ -74,13 +81,43 @@ class MoneyComponentsTest : ComposeTest() {
         assertEquals(heights[1], heights[0])
     }
 
+    /** Else "+€13,480.10 1" is on one line and "year" on the next. */
+    @Test
+    fun shortBasisStaysOnOneLine() {
+        var width by mutableIntStateOf(100)
+        show {
+            Box(Modifier.width(width.dp)) {
+                DeltaText(0.0321, "1 year", amount = 13480.1, currencyCode = "EUR")
+            }
+        }
+        (100..328 step 4).forEach {
+            width = it
+            compose.waitForIdle()
+            val shown = "▲ +3.2% · +€13,480.10 1\u00A0year"
+            val layout = layoutOf(shown)
+            assertEquals(
+                "at ${it}dp",
+                layout.getLineForOffset(shown.indexOf("1\u00A0")),
+                layout.getLineForOffset(shown.lastIndex)
+            )
+        }
+    }
+
+    @Test
+    fun longBasisWraps() {
+        show { Box(Modifier.width(160.dp)) { DeltaText(0.0321, "compared with the previous month") } }
+        val shown = "▲ +3.2% compared with the previous month"
+        val lines = layoutOf(shown).let { layout -> (0 until layout.lineCount).map { layout.getLineEnd(it) } }
+        assertEquals(lines.dropLast(1).map { ' ' }, lines.dropLast(1).map { shown[it - 1] })
+    }
+
     @Test
     @Config(qualifiers = "+pt-rPT")
     fun deltaInPortuguese() {
         show { DeltaText(-0.0291, "1 ano", amount = -1234.5, currencyCode = "EUR") }
         assertDelta(
             "em baixa 2,9%, −1234,50\u00A0€ 1 ano",
-            "▼ −2,9% · −1234,50\u00A0€ 1 ano",
+            "▼ −2,9% · −1234,50\u00A0€ 1\u00A0ano",
             LightColors.loss
         )
     }
@@ -95,7 +132,7 @@ class MoneyComponentsTest : ComposeTest() {
             }
         }
         compose.onAllNodesWithText("1 year", substring = true).assertCountEquals(0)
-        compose.onNodeWithText("▲ +1.0% 1 week").assertExists()
+        compose.onNodeWithText("▲ +1.0% 1\u00A0week").assertExists()
     }
 
     @Test
