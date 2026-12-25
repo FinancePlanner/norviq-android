@@ -13,6 +13,7 @@ import kotlinx.coroutines.withContext
 import okhttp3.Call
 import okhttp3.HttpUrl
 import okhttp3.Request
+import org.norviq.core.common.AppEnvironment
 import org.norviq.core.model.ApiError
 import org.norviq.core.model.ApiException
 
@@ -43,24 +44,29 @@ internal class SessionGuard @Inject constructor(
      * The tokens for a call that is about to be sent for the first time. Null if it goes without one: the user
      * is signed out, or the tokens may not go to its URL.
      *
-     * @throws ApiException Unauthorized if a session started or ended since the call was made. Also if a call to
-     * the API was not made by [EnvironmentCallFactory]: nobody knows which session that one belongs to.
+     * @throws ApiException Unauthorized if a session started or ended since the call was made.
      */
     suspend fun tokensForNew(request: Request): SessionTokens? {
-        val stamp = request.tag(CallStamp::class.java) ?: return withoutStamp(request)
+        val stamp = request.tag(CallStamp::class.java) ?: return null
         val tokens = store.read()
         // Only now: an account that signs in after this check cannot be the one whose tokens were read.
         stamp.requireCurrent()
         return tokens?.takeIf { it.mayGoTo(request.url) }
     }
 
-    /** An image from another host needs no session. A call to the API would quietly go out signed out. */
-    private fun withoutStamp(request: Request): SessionTokens? {
-        if (request.url.hasOriginOf(origins.of(environments.current()))) {
+    /**
+     * Refuses a call to the API that was not made by [EnvironmentCallFactory]. Nobody knows which session that one
+     * belongs to, so it would quietly go out signed out, or to no host at all. An image from another host is fine.
+     *
+     * @throws ApiException Network, with a message that names the call factory.
+     */
+    fun requireCallFactory(request: Request) {
+        if (request.tag(CallStamp::class.java) != null) return
+        val url = request.url
+        if (url.isPlaceholder || AppEnvironment.entries.any { url.hasOriginOf(origins.of(it)) }) {
             val rule = "A call to the API must be made by EnvironmentCallFactory: use Retrofit or DerivedCallFactories"
             throw ApiException(ApiError.Network(rule))
         }
-        return null
     }
 
     /**

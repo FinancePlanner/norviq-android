@@ -1,7 +1,9 @@
 package org.norviq.core.network
 
 import java.util.concurrent.TimeUnit
+import okhttp3.Authenticator
 import okhttp3.Call
+import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
@@ -57,5 +59,34 @@ class DerivedCallFactoriesTest {
         assertEquals(Item(1), fixture.run { service.open() })
 
         assertEquals(listOf("Bearer A1", null), api.authorizations)
+    }
+
+    @Test
+    fun derivedClientHasToKeepTheSessionRules() {
+        val changes =
+            mapOf<String, OkHttpClient.Builder.() -> Unit>(
+                "no interceptors" to { interceptors().clear() },
+                "no AuthInterceptor" to { interceptors().removeAll { it is AuthInterceptor } },
+                "no authenticator" to { authenticator(Authenticator.NONE) }
+            )
+        changes.forEach { (name, change) ->
+            val failure =
+                assertThrows(name, IllegalArgumentException::class.java) { fixture.derivedCalls.create(change) }
+
+            assertTrue(failure.message, "AuthInterceptor and the authenticator" in failure.message.orEmpty())
+        }
+    }
+
+    @Test
+    fun derivedClientMayHaveInterceptorsOfItsOwn() {
+        var seen = 0
+        calls = fixture.derivedCalls.create {
+            addInterceptor { chain -> chain.proceed(chain.request()).also { seen++ } }
+        }
+
+        stream().execute().close()
+
+        assertEquals(1, seen)
+        assertEquals(listOf("Bearer A1"), api.authorizations)
     }
 }

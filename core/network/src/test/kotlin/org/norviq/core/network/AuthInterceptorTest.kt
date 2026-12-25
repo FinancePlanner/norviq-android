@@ -1,6 +1,8 @@
 package org.norviq.core.network
 
 import java.io.IOException
+import java.lang.reflect.Method
+import kotlin.coroutines.Continuation
 import okhttp3.Request
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -13,6 +15,7 @@ import org.norviq.core.model.ApiError
 import org.norviq.core.model.ApiException
 import org.norviq.core.network.ClientFixture.Companion.NOW
 import org.norviq.core.network.ClientFixture.Companion.tokens
+import retrofit2.Invocation
 
 class AuthInterceptorTest {
     @get:Rule
@@ -231,27 +234,39 @@ class AuthInterceptorTest {
 
     @Test
     fun requestThatSkipsTheCallFactoryFailsAndNamesIt() {
-        val request = Request.Builder().url(api.url("/v1/item")).build()
-        api.onCall = { item() }
+        val noAuth = checkNotNull(TestApi::class.java.getMethod("open", Continuation::class.java))
+        val requests =
+            listOf(
+                Request.Builder().url(api.url("/v1/item")),
+                Request.Builder().url(api.url("/v1/item")).tag(Invocation::class.java, invocationOf(noAuth)),
+                Request.Builder().url(fixture.other.url("/v1/item")),
+                Request.Builder().url(fixture.retrofit.baseUrl())
+            ).map { it.build() }
 
         listOf(tokens(), null).forEach { session ->
             fixture.run { if (session == null) fixture.store.clear() else fixture.store.write(session) }
+            requests.forEach { request ->
+                val failure = assertThrows(ApiException::class.java) { fixture.client.newCall(request).execute() }
 
-            val failure = assertThrows(ApiException::class.java) { fixture.client.newCall(request).execute() }
-
-            assertTrue(failure.message, "EnvironmentCallFactory" in failure.error.message)
+                assertTrue("${request.url}: ${failure.error}", failure.error is ApiError.Network)
+                assertTrue(failure.message, "EnvironmentCallFactory" in failure.error.message)
+            }
         }
-        assertEquals(0, api.calls.size)
+        assertEquals(0, api.calls.size + fixture.other.calls.size)
     }
+
+    private fun invocationOf(method: Method) =
+        Invocation.of(TestApi::class.java, fixture.service, method, listOf<Any>())
 
     @Test
     fun requestToAnotherHostNeedsNoCallFactory() {
-        val request = Request.Builder().url(fixture.other.url("/logo.png")).build()
-        fixture.other.onCall = { item() }
+        val images = FakeApi().also { it.start() }
+        images.onCall = { item() }
 
-        fixture.client.newCall(request).execute().close()
+        fixture.client.newCall(Request.Builder().url(images.url("/logo.png")).build()).execute().close()
+        images.stop()
 
-        assertEquals(listOf(null), fixture.other.authorizations)
+        assertEquals(listOf(null), images.authorizations)
     }
 
     private fun inSeconds(seconds: Long) = NOW.plusSeconds(seconds)

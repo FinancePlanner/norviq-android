@@ -18,7 +18,16 @@ class DerivedCallFactories @Inject internal constructor(
     private val origins: ApiOrigins,
     private val store: TokenStore
 ) {
-    /** [configure] sets what differs from the main client. It must keep [AuthInterceptor] and the authenticator. */
-    fun create(configure: OkHttpClient.Builder.() -> Unit): Call.Factory =
-        EnvironmentCallFactory(client.newBuilder().apply(configure).build(), environments, origins, store)
+    /**
+     * [configure] sets what differs from the main client.
+     *
+     * @throws IllegalArgumentException if it removes [AuthInterceptor] or replaces the authenticator.
+     */
+    fun create(configure: OkHttpClient.Builder.() -> Unit): Call.Factory {
+        val derived = client.newBuilder().apply(configure).build()
+        require(derived.interceptors.any { it is AuthInterceptor } && derived.authenticator === client.authenticator) {
+            "A derived client must keep AuthInterceptor and the authenticator: they apply the session rules"
+        }
+        return EnvironmentCallFactory(derived, environments, origins, store)
+    }
 }

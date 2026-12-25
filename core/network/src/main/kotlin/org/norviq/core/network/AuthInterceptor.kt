@@ -23,6 +23,7 @@ internal class AuthInterceptor(
 ) : Interceptor {
     override fun intercept(chain: Interceptor.Chain): Response {
         val request = chain.request()
+        guard.requireCallFactory(request)
         if (request.isMarked<NoAuth>()) return chain.proceed(request)
         val authorized = blocking(chain.call()) { authorize(request, chain.call()) }
         return try {
