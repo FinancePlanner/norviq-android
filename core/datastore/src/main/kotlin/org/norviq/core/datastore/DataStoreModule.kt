@@ -9,23 +9,16 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import java.io.File
 import java.util.Locale
-import javax.inject.Qualifier
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import org.norviq.core.common.AppEnvironment
 import org.norviq.core.common.AppLanguage
+import org.norviq.core.common.BuildType
 import org.norviq.core.common.DispatcherProvider
 import org.norviq.core.network.EnvironmentProvider
 import org.norviq.core.network.LanguageProvider
 import org.norviq.core.network.TokenStore
-
-/**
- * The build type of the app, `BuildConfig.BUILD_TYPE` in `:app`, which has to provide it. A library must not use its
- * own: that is the type it was built with, and the app may use another variant of it.
- */
-@Qualifier
-annotation class BuildType
 
 private const val SESSION_KEY_ALIAS = "norviq.session"
 

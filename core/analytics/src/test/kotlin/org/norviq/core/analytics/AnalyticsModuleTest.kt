@@ -19,11 +19,10 @@ private val ALL_KEYS =
     AnalyticsKeys(
         sentryDsn = "https://dummy@localhost/1",
         postHogKey = "dummy",
-        amplitudeKey = "dummy",
         telemetryDeckAppId = "00000000-0000-4000-8000-000000000000"
     )
-private val NO_KEYS = AnalyticsKeys(null, null, null, null)
-private val BLANK_KEYS = AnalyticsKeys("", " ", "\n", "\t")
+private val NO_KEYS = AnalyticsKeys(null, null, null)
+private val BLANK_KEYS = AnalyticsKeys("", " ", "\n\t")
 
 @RunWith(RobolectricTestRunner::class)
 class AnalyticsModuleTest {
@@ -62,11 +61,10 @@ class AnalyticsModuleTest {
     @Test
     fun betaAndReleaseReportWithTheKeysTheyHave() {
         listOf("beta", "release").forEach { buildType ->
-            assertEquals(listOf("PostHog", "Amplitude", "TelemetryDeck"), services(ALL_KEYS, buildType))
+            assertEquals(listOf("PostHog", "TelemetryDeck"), services(ALL_KEYS, buildType))
             assertTrue(crashReporter(ALL_KEYS, buildType) is SentryCrashReporter)
             assertTrue(analytics(ALL_KEYS, buildType) is CompositeAnalytics)
         }
-        assertEquals(listOf("Amplitude"), services(BLANK_KEYS.copy(amplitudeKey = "dummy"), "release"))
         assertEquals(listOf("PostHog"), services(BLANK_KEYS.copy(postHogKey = "dummy"), "release"))
         assertEquals(
             listOf("TelemetryDeck"),
@@ -98,7 +96,7 @@ class AnalyticsModuleTest {
     /** Signing out goes through [Analytics.reset] alone. */
     @Test
     fun withCrashReportsAloneSigningOutStillClearsTheUser() {
-        val keys = ALL_KEYS.copy(postHogKey = null, amplitudeKey = null, telemetryDeckAppId = null)
+        val keys = ALL_KEYS.copy(postHogKey = null, telemetryDeckAppId = null)
         val reporter = RecordingCrashReporter()
 
         analytics(keys, "release", reporter = reporter).reset()

@@ -164,14 +164,21 @@ class SentryCrashReporterTest {
         assertReportedWithout(checkNotNull(date), "1990-01-02")
     }
 
-    @Test(timeout = 20_000)
+    /** It gives up by itself: a timeout of JUnit only interrupts the thread, which a loop does not notice. */
+    @Test
     fun aCauseThatLoopsIsReportedOnce() {
-        val first = IllegalStateException("first")
-        first.initCause(IllegalStateException("second", first))
+        var asked = 0
+        val first =
+            object : IllegalStateException("first") {
+                val second = IllegalStateException("second", this)
+                override val cause: Throwable
+                    get() = if (++asked < 1_000) second else error("went round in circles")
+            }
 
         reporter.record(first)
 
         assertEquals(1, sent.size)
+        assertTrue("asked $asked times", asked < 1_000)
     }
 
     @Test

@@ -7,6 +7,8 @@ plugins {
 dependencies {
     // DispatcherProvider exposes CoroutineDispatcher.
     api(libs.kotlinx.coroutines.core)
+    // The @Qualifier on BuildType, which Hilt reads in the modules that use it.
+    api(libs.javax.inject)
 
     testFixturesImplementation(libs.kotlinx.serialization.json)
 }

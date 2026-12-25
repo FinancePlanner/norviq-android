@@ -3,7 +3,6 @@ package org.norviq.core.analytics
 import android.content.Context
 import io.sentry.android.core.SentryAndroid
 import kotlinx.coroutines.CoroutineDispatcher
-import org.norviq.core.analytics.sinks.AmplitudeSink
 import org.norviq.core.analytics.sinks.AnalyticsSink
 import org.norviq.core.analytics.sinks.PostHogSink
 import org.norviq.core.analytics.sinks.TelemetryDeckSink
@@ -28,9 +27,9 @@ internal class AnalyticsFactory(
         SentryCrashReporter(SentrySettings(dsn, buildType), log, init = { SentryAndroid.init(context, it) })
     } ?: NoOpCrashReporter
 
+    /** Amplitude is left out: its server can switch on crash reports that send raw messages, past our settings. */
     fun sinks(): List<AnalyticsSink> = listOfNotNull(
         keys.postHogKey.used()?.let { PostHogSink(context, it) },
-        keys.amplitudeKey.used()?.let { AmplitudeSink(context, it) },
         keys.telemetryDeckAppId.used()?.let { TelemetryDeckSink(context, it, log) }
     )
 

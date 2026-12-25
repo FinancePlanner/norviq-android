@@ -64,7 +64,9 @@ class PostHogSinkTest {
 
     @Test
     fun takesEveryEventWithItsPropertiesAndTheUser() {
-        assertTrue(sink.accepts.event("whatever comes next"))
+        listOf("App Launched", "discord_link_clicked", "whatever comes next").forEach {
+            assertTrue(it, sink.accepts.event(it))
+        }
         assertTrue(sink.accepts.properties)
         assertTrue(sink.accepts.identity)
     }

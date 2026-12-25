@@ -11,8 +11,8 @@ import dagger.hilt.components.SingletonComponent
 import java.util.Optional
 import javax.inject.Qualifier
 import javax.inject.Singleton
+import org.norviq.core.common.BuildType
 import org.norviq.core.common.DispatcherProvider
-import org.norviq.core.datastore.BuildType
 
 /**
  * Whether a debug build reports too. Bound to nothing, it does not; `:app` may bind it to a flag that a developer

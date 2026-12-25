@@ -41,6 +41,7 @@ Every library and Gradle plugin declared in `gradle/libs.versions.toml`, plus th
 | `com.google.dagger:hilt-android` | 2.60.1 | Apache-2.0 | Google, Inc. | Dependency injection, Android modules |
 | `com.google.dagger:hilt-compiler` | 2.60.1 | Apache-2.0 | Google, Inc. | Hilt code generation (KSP) |
 | `com.google.dagger:hilt-core` | 2.60.1 | Apache-2.0 | Google, Inc. | Dependency injection, plain JVM modules |
+| `javax.inject:javax.inject` | 1 | Apache-2.0 | none named in the POM | `@Qualifier` in the plain Kotlin modules. Hilt brings it anyway |
 | `androidx.hilt:hilt-lifecycle-viewmodel-compose` | 1.4.0 | Apache-2.0 | The Android Open Source Project | `hiltViewModel()` in composables |
 | `com.squareup.retrofit2:retrofit` | 3.0.0 | Apache-2.0 | Square, Inc. | REST client |
 | `com.squareup.retrofit2:converter-kotlinx-serialization` | 3.0.0 | Apache-2.0 | Square, Inc. | JSON bodies for Retrofit |
@@ -57,7 +58,6 @@ Every library and Gradle plugin declared in `gradle/libs.versions.toml`, plus th
 | `io.sentry:sentry-android-core` | 8.65.1 | MIT | Sentry Team and Contributors | Crash reporting. Not `sentry-android`, which adds session replay |
 | `io.sentry:sentry-android-ndk` | 8.65.1 | MIT | Sentry Team and Contributors | Crashes in native code |
 | `com.posthog:posthog-android` | 4.0.3 | MIT | PostHog | Product analytics |
-| `com.amplitude:analytics-android` | 1.37.1 | MIT | Amplitude SDK Developers | Product analytics |
 | `com.telemetrydeck:kotlin-sdk` | 7.3.1 | MIT | Daniel Jilg | Privacy-friendly analytics |
 | `androidx.test:monitor` | 1.8.0 | Apache-2.0 | The Android Open Source Project | Gives a test on an emulator its `Context` |
 | `androidx.test:runner` | 1.7.0 | Apache-2.0 | The Android Open Source Project | Runs tests on an emulator |
@@ -77,17 +77,16 @@ Every library and Gradle plugin declared in `gradle/libs.versions.toml`, plus th
 
 ## What the analytics and crash SDKs add to the app
 
-Bytes in the minified release APK, measured on 2026-12-25: the app with all four, less the app without
+Bytes in the minified release APK, measured on 2026-12-25: the app with all three, less the app without
 that one. What two of them share is in neither row. The app it was measured in already had OkHttp,
 coroutines and kotlinx.serialization, which ship in any case. Each phone gets the native code of one
 ABI; an APK for all of them holds four.
 
 | SDK | On an arm64 phone | APK with all ABIs | Brings along |
 | --- | --- | --- | --- |
-| Sentry | 1.20 MB, of which native crashes 0.91 MB | 3.73 MB | `sentry-native-ndk` (MIT), `epitaph` (MIT) |
-| PostHog | 0.21 MB | 0.21 MB | `gson` (Apache-2.0), and `curtains` (Apache-2.0) with Amplitude |
-| TelemetryDeck | 0.21 MB | 0.21 MB | `ktor-client` and `kotlinx-io` (Apache-2.0), `slf4j-api` (MIT), `androidx.appcompat` (Apache-2.0) |
-| Amplitude | 0.14 MB | 0.14 MB | `analytics-core`, `analytics-connector` (MIT), and `curtains` with PostHog |
+| Sentry | 1.20 MB, of which native crashes 0.91 MB | 3.71 MB | `sentry-native-ndk` (MIT), `epitaph` (MIT) |
+| PostHog | 0.21 MB | 0.21 MB | `gson` and `curtains` (Apache-2.0) |
+| TelemetryDeck | 0.20 MB | 0.20 MB | `ktor-client` and `kotlinx-io` (Apache-2.0), `slf4j-api` (MIT), `androidx.appcompat` (Apache-2.0) |
 
 What each of them sends, and what it is kept from sending, is in `core/analytics`: every switch is set
 there by hand, and a test holds it. After upgrading one, read its configuration class for new switches:

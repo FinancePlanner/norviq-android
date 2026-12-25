@@ -23,6 +23,7 @@ room3 = "3.0.3"
 
 # DI
 hilt = "2.60.1"
+javaxInject = "1"
 androidxHilt = "1.4.0"
 
 # Networking and serialization
@@ -39,7 +40,6 @@ vico = "3.3.1"
 sentry = "8.65.1"
 sentryGradlePlugin = "6.27.0"
 posthog = "4.0.3"
-amplitude = "1.37.1"
 telemetryDeck = "7.3.1"
 
 # Testing
@@ -84,6 +84,7 @@ androidx-room3-compiler = { module = "androidx.room3:room3-compiler", version.re
 # DI
 hilt-android = { module = "com.google.dagger:hilt-android", version.ref = "hilt" }
 hilt-compiler = { module = "com.google.dagger:hilt-compiler", version.ref = "hilt" }
+javax-inject = { module = "javax.inject:javax.inject", version.ref = "javaxInject" }
 hilt-core = { module = "com.google.dagger:hilt-core", version.ref = "hilt" }
 androidx-hilt-lifecycle-viewmodel-compose = { module = "androidx.hilt:hilt-lifecycle-viewmodel-compose", version.ref = "androidxHilt" }
 
@@ -107,7 +108,6 @@ vico-compose-m3 = { module = "com.patrykandpatrick.vico:compose-m3", version.ref
 sentry-android-core = { module = "io.sentry:sentry-android-core", version.ref = "sentry" }
 sentry-android-ndk = { module = "io.sentry:sentry-android-ndk", version.ref = "sentry" }
 posthog-android = { module = "com.posthog:posthog-android", version.ref = "posthog" }
-amplitude-analytics-android = { module = "com.amplitude:analytics-android", version.ref = "amplitude" }
 telemetrydeck = { module = "com.telemetrydeck:kotlin-sdk", version.ref = "telemetryDeck" }
 
 # Testing
