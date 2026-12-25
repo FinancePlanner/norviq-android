@@ -11,6 +11,7 @@ import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.yield
@@ -300,6 +301,19 @@ class EncryptedTokenStoreTest {
             caller.cancel()
             gate.open()
             caller.join()
+        }
+
+        assertEquals(change.name, if (change.movesGeneration) 2 else 0, store.generation)
+        assertHolds(change.name, alice)
+    }
+
+    @Test
+    fun changeOfACancelledCallerChangesNothing() = forEachChange { change ->
+        fixture.run {
+            launch {
+                cancel()
+                store.(change.block)()
+            }.join()
         }
 
         assertEquals(change.name, if (change.movesGeneration) 2 else 0, store.generation)
