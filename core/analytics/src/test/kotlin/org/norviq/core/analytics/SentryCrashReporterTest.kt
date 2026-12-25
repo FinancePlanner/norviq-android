@@ -225,6 +225,77 @@ class SentryCrashReporterTest {
         assertReportedWithout(IllegalStateException("Could not buy: ${failure.message}", failure), AMOUNT)
     }
 
+    private class ServerSaid(text: String?, override val report: String, cause: Throwable? = null) :
+        IOException(text, cause),
+        SafeToReport
+
+    /** Repeated, for the order in which errors were looked at once was random. */
+    @Test
+    fun ofTwoErrorsWithTheSameMessageTheClassNameWins() {
+        repeat(50) {
+            val url = assertThrows(MalformedURLException::class.java) { URL("sell all $AMOUNT") }
+            val message = checkNotNull(url.message)
+            val name = "\"value\":\"java.net.MalformedURLException\""
+
+            listOf(message, "HTTP 500", "Failed: $message").forEach { report ->
+                val sentReport = assertReportedWithout(ServerSaid(message, report, url), AMOUNT)
+                assertEquals(report, 2, sentReport.split(name).size - 1)
+                sent.clear()
+            }
+        }
+    }
+
+    /** One of them says that its message is safe, the other does not. */
+    @Test
+    fun anErrorThatRepeatsItsMessageDoesNotSpeakForAnother() {
+        val message = "No $AMOUNT left"
+        val reports = listOf(message, "HTTP 422")
+
+        listOf(reports, reports.reversed()).forEach { (outer, inner) ->
+            val report = assertReportedWithout(ServerSaid(message, outer, ServerSaid(message, inner)), AMOUNT)
+            assertEquals(2, report.split("\"value\":\"HTTP 422\"").size - 1)
+            sent.clear()
+        }
+    }
+
+    /** "in" is a word of a server and a part of "main". */
+    @Test
+    fun aShortMessageIsOnlyReplacedWhereItIsTheMessage() {
+        reporter.breadcrumb("opened main in the error state")
+        reporter.record(IllegalStateException("closed in main", ServerSaid("in", "HTTP 500")))
+
+        val report = sent.single()
+        assertTrue(report, "opened main in the error state" in report)
+        assertTrue(report, "\"value\":\"closed in main\"" in report)
+        assertTrue(report, "\"value\":\"HTTP 500\"" in report)
+    }
+
+    @Test
+    fun aLongMessageIsReplacedInOtherTextsWhereItStandsAsWords() {
+        listOf("insufficient" to true, "insufficien" to false).forEach { (message, replaced) ->
+            reporter.breadcrumb("unsaid: $message, ${message}ly, x$message")
+            reporter.record(ServerSaid(message, "HTTP 500"))
+
+            val expected = if (replaced) "HTTP 500" else message
+            assertTrue(sent.last(), "unsaid: $expected, ${message}ly, x$message" in sent.last())
+        }
+        reporter.breadcrumb("it said(no cash: 5)now")
+        reporter.record(ServerSaid("(no cash: 5)", "HTTP 422"))
+        assertTrue(sent.last(), "it saidHTTP 422now" in sent.last())
+    }
+
+    /** An error made from another one alone repeats its class and message, however short that is. */
+    @Test
+    fun aShortMessageIsNotRepeatedByTheErrorAroundIt() {
+        val server = ServerSaid(AMOUNT, "HTTP 500")
+
+        val report = assertReportedWithout(RuntimeException(server), AMOUNT)
+
+        assertTrue(report, "ServerSaid: HTTP 500\"" in report)
+        sent.clear()
+        assertReportedWithout(RuntimeException(ParseException(AMOUNT, 0)), AMOUNT)
+    }
+
     /** It gives up by itself: a timeout of JUnit only interrupts the thread, which a loop does not notice. */
     @Test
     fun aCauseThatLoopsIsReportedOnce() {

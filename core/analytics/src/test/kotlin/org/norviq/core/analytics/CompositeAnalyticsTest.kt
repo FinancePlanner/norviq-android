@@ -2,6 +2,7 @@ package org.norviq.core.analytics
 
 import java.math.BigDecimal
 import java.math.BigInteger
+import kotlin.concurrent.thread
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestCoroutineScheduler
@@ -167,6 +168,38 @@ class CompositeAnalyticsTest {
         analytics.identify("someone@example.org")
 
         assertEquals(listOf("user $ALICE_UPPER"), crashReporter.calls)
+    }
+
+    /** A sign-in can finish just as the server ends the session. Whoever comes last, all must know the same user. */
+    @Test
+    fun signingInAndOutAtTheSameTimeLeavesEverybodyWithTheSameUser() {
+        val signIn: (Analytics) -> Unit = { it.identify(ALICE) }
+        val signOut: (Analytics) -> Unit = { it.reset() }
+
+        listOf(signIn to signOut, signOut to signIn).forEach { (first, second) ->
+            sink.calls.clear()
+            crashReporter.calls.clear()
+            lateinit var analytics: Analytics
+            var other: Thread? = null
+            val interrupted =
+                object : CrashReporter by crashReporter {
+                    override fun setUser(userId: String?) {
+                        crashReporter.setUser(userId)
+                        // The other call comes here, and gets all the time it needs if nothing holds it back.
+                        if (other == null) other = thread { second(analytics) }.apply { join(300) }
+                    }
+                }
+            analytics = CompositeAnalytics(listOf(sink), interrupted, StandardTestDispatcher(scheduler), log::add)
+            analytics.start()
+
+            first(analytics)
+            checkNotNull(other).join()
+            runBackground()
+
+            val told = crashReporter.calls.map { if (it == "user null") "reset" else it.replace("user", "identify") }
+            assertEquals(2, told.size)
+            assertEquals(listOf("start") + told, sink.calls)
+        }
     }
 
     @Test

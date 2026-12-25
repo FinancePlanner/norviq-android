@@ -9,14 +9,6 @@ import io.sentry.SentryOptions
 import io.sentry.android.core.SentryAndroidOptions
 import io.sentry.protocol.SentryTransaction
 import io.sentry.protocol.User
-import java.net.MalformedURLException
-import java.net.URISyntaxException
-import java.text.ParseException
-import java.time.format.DateTimeParseException
-import java.util.Collections
-import java.util.IdentityHashMap
-import kotlinx.serialization.SerializationException
-import org.norviq.core.common.SafeToReport
 
 private const val TRACES_SAMPLE_RATE = 0.2
 
@@ -126,14 +118,14 @@ internal class SentrySettings(private val dsn: String, private val buildType: St
 }
 
 private fun SentryEvent.clean() = apply {
-    val quotes = throwable?.quotes().orEmpty()
-    exceptions?.forEach { it.value = it.value?.clean(quotes) }
+    val quotes = throwable?.let(Quotes::of) ?: Quotes.NONE
+    exceptions?.forEach { it.value = it.value?.let(quotes::cutFromValue) }
     message?.apply {
-        message = message?.clean(quotes)
-        formatted = formatted?.clean(quotes)
-        params = params?.map { it.clean(quotes) }
+        message = message?.let(quotes::cutFrom)
+        formatted = formatted?.let(quotes::cutFrom)
+        params = params?.map(quotes::cutFrom)
     }
-    transaction = transaction?.clean(quotes)
+    transaction = transaction?.let(quotes::cutFrom)
     cleanBase(quotes)
 }
 
@@ -145,22 +137,22 @@ private fun SentryTransaction.clean(): SentryTransaction? {
     if (!transaction.isClean()) return null
     spans.removeAll { !it.description.isClean() }
     spans.forEach { span ->
-        span.data = span.data?.cleanValues(emptyMap())
+        span.data = span.data?.cleanValues(Quotes.NONE)
         span.tags.replaceAll { _, value -> scrubbed(value) }
     }
     contexts.trace?.apply {
         description = description?.let(::scrubbed)
         tags.replaceAll { _, value -> scrubbed(value) }
-        val clean = data.cleanValues(emptyMap())
+        val clean = data.cleanValues(Quotes.NONE)
         data.keys.toList().forEach { setData(it, clean[it]) }
     }
-    cleanBase(emptyMap())
+    cleanBase(Quotes.NONE)
     return this
 }
 
 private fun String?.isClean() = this == null || scrubbed(this) == this
 
-private fun SentryBaseEvent.cleanBase(quotes: Map<String, String>) {
+private fun SentryBaseEvent.cleanBase(quotes: Quotes) {
     // Without a user the SDK puts the ID of the installation here, which is no UUID.
     user = user?.id?.asUserId()?.let { User().apply { id = it } }
     // Three ways to tell one phone from all others, whoever uses it.
@@ -172,62 +164,24 @@ private fun SentryBaseEvent.cleanBase(quotes: Map<String, String>) {
     contexts.app?.permissions = null
     request = null
     serverName = null
-    tags = tags?.minus(INSTALLATION)?.mapValues { (_, value) -> value.clean(quotes) }
+    tags = tags?.minus(INSTALLATION)?.mapValues { (_, value) -> quotes.cutFrom(value) }
     extras = extras?.cleanValues(quotes)
     breadcrumbs?.forEach { it.clean(quotes) }
 }
 
-private fun Breadcrumb.clean(quotes: Map<String, String> = emptyMap()) = apply {
-    message = message?.clean(quotes)
+private fun Breadcrumb.clean(quotes: Quotes = Quotes.NONE) = apply {
+    message = message?.let(quotes::cutFrom)
     val clean = data.cleanValues(quotes)
     data.keys.toList().forEach(::removeData)
     clean.forEach(::setData)
 }
 
 /** Objects are left out: nobody can tell what they say. */
-private fun Map<String, Any?>.cleanValues(quotes: Map<String, String>): Map<String, Any> = buildMap {
+private fun Map<String, Any?>.cleanValues(quotes: Quotes): Map<String, Any> = buildMap {
     this@cleanValues.forEach { (key, value) ->
         when (value) {
-            is String -> put(key, value.clean(quotes))
+            is String -> put(key, quotes.cutFrom(value))
             is Number, is Boolean -> put(key, value)
         }
     }
-}
-
-private fun String.clean(quotes: Map<String, String>) =
-    scrubbed(quotes.entries.fold(this) { text, (message, name) -> text.replace(message, name) })
-
-/**
- * The messages in this error, its causes and its suppressed errors that must not be repeated, each with what takes its
- * place. Longest first, for one may hold another.
- */
-private fun Throwable.quotes(): Map<String, String> {
-    val seen = Collections.newSetFromMap(IdentityHashMap<Throwable, Boolean>())
-    val next = ArrayDeque(listOf(this))
-    while (next.isNotEmpty()) {
-        val error = next.removeFirst()
-        if (seen.add(error)) next += listOfNotNull(error.cause) + error.suppressed
-    }
-    return seen
-        .mapNotNull { error ->
-            val message = error.message?.ifEmpty { null }
-            val instead = error.insteadOfItsMessage()
-            if (message == null || instead == null) null else message to instead
-        }
-        .sortedByDescending { (message, _) -> message.length }
-        .toMap()
-}
-
-/** Null if the message can be told, once cleaned. The errors named by their class quote what they could not read. */
-private fun Throwable.insteadOfItsMessage(): String? = when (this) {
-    is SafeToReport -> report
-
-    is SerializationException,
-    is NumberFormatException,
-    is DateTimeParseException,
-    is ParseException,
-    is URISyntaxException,
-    is MalformedURLException -> javaClass.name
-
-    else -> null
 }

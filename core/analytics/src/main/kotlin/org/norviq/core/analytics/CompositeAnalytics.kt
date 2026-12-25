@@ -21,6 +21,8 @@ internal class CompositeAnalytics(
     private val log: (String) -> Unit
 ) : Analytics {
     private val scope = CoroutineScope(dispatcher.limitedParallelism(1))
+
+    /** Also held while the crash reporter is told, or two calls at once could leave it with another user. */
     private val lock = Any()
 
     /** Calls made before [start], and null from then on. */
@@ -50,13 +52,15 @@ internal class CompositeAnalytics(
 
     override fun identify(userId: String) {
         val id = userId.asUserId() ?: return log("identify: not a UUID")
-        attempt("crash reporter", log) { crashReporter.setUser(id) }
-        call(Call.Identify { if (it.accepts.identity) it.identify(id) })
+        synchronized(lock) {
+            attempt("crash reporter", log) { crashReporter.setUser(id) }
+            call(Call.Identify { if (it.accepts.identity) it.identify(id) })
+        }
     }
 
     override fun reset() {
-        attempt("crash reporter", log) { crashReporter.setUser(null) }
         synchronized(lock) {
+            attempt("crash reporter", log) { crashReporter.setUser(null) }
             val calls = waiting
             if (calls == null) {
                 send(Call.Reset)

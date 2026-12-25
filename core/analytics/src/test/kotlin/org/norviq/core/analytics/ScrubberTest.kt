@@ -1,6 +1,8 @@
 package org.norviq.core.analytics
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ScrubberTest {
@@ -49,15 +51,37 @@ class ScrubberTest {
         assertScrubbed("a=1&code=[removed]&b=2", "a=1&code=123456&b=2")
     }
 
-    /** Three digits are the status of an answer. The code of a sign-in is longer. */
     @Test
-    fun ofTheCodesOnlyAnHttpStatusSurvives() {
+    fun aSecretInJsonOrAfterAColonNeverSurvives() {
+        assertScrubbed("{\"refreshToken\":[removed]", "{\"refreshToken\":\"abc\",\"x\":1}")
+        assertScrubbed("{\"password\" : [removed]", "{\"password\" : \"my \\\"pass, word\"}")
+        assertScrubbed("{\\\"api_key\\\":[removed]", "{\\\"api_key\\\":\\\"abc\\\"}")
+        assertScrubbed("{'secret': [removed]", "{'secret': 'abc'}")
+        assertScrubbed("password: [removed]\nclosed", "password: my pass, word\nclosed")
+        assertScrubbed("{\"code\":\"[removed]\",\"x\":1}", "{\"code\":\"123456\",\"x\":1}")
+        assertScrubbed("code: [removed]", "code: 4/0AbC-d_e")
+    }
+
+    /** Up to three digits are the status of an answer, or why a purchase failed. The code of a sign-in is longer. */
+    @Test
+    fun ofTheCodesOnlyAShortNumberSurvives() {
         val response = "Response{protocol=http/1.1, code=500, message=Server Error, url=https://a.org/s}"
         assertScrubbed(response, response)
+        listOf(
+            "code=7 debugMessage=owned",
+            "code=12",
+            "code=-1",
+            "code=500.",
+            "failed with code=500: Server Error",
+            "code: 500",
+            "{\"code\":500}",
+            // How Play Billing writes its own result.
+            "Response Code: BILLING_UNAVAILABLE, Debug Message: none"
+        ).forEach { assertScrubbed(it, it) }
         listOf("code=404", "code = 404", "statusCode=404&b=2", "(code=404)", "code=\"404\"", "code=404\nclosed")
             .forEach { assertScrubbed(it, it) }
 
-        listOf("40", "4040", "123456", "404a", "404-1", "404.5", "a404", "4O4").forEach {
+        listOf("4040", "1234.", "404:a", "123456", "404a", "404-1", "404.5", "a404", "4O4").forEach {
             assertScrubbed("code=[removed]", "code=$it")
             assertScrubbed("(code=[removed], b=2)", "(code=$it, b=2)")
             assertScrubbed("code=\"[removed]\"", "code=\"$it\"")
@@ -101,11 +125,27 @@ class ScrubberTest {
         ).forEach { assertScrubbed(it, it) }
     }
 
+    /** The cut falls between two words, for half an email or half a token would match no rule. */
+    @Test
+    fun aLongTextIsCutBeforeTheWordThatDoesNotFit() {
+        val words = "word ".repeat(1_590)
+        assertScrubbed(words + "x".repeat(50), words + "x".repeat(50))
+
+        // The word of 44 fits, but not together with the mark for the cut.
+        val cut = scrubbed(words + "x".repeat(44) + " " + "someone@example.org ".repeat(100))
+
+        assertTrue("${cut.length}", cut.length <= 8_000)
+        assertFalse(cut.takeLast(60), "someone" in cut)
+        assertTrue(cut.takeLast(60), cut.startsWith(words) && cut.endsWith("[removed]"))
+        assertScrubbed("[removed]", "x".repeat(8_001))
+    }
+
     /** It runs while the app is crashing. A rule that starts over at every character would take minutes here. */
     @Test(timeout = 10_000)
     fun aHugeTextTakesNoTime() {
         val parts =
-            listOf("x", "a.", "https://", "://a?", "?a", "?a=", "@", "x%40", "%25", "eyJ", "token=", "code=", "key")
+            listOf("x", "a.", "https://", "://a?", "?a", "?a=", "@", "x%40", "%25", "eyJ", "-eyJaaaa", "token=") +
+                listOf("code=", "code: a", "key")
         parts.forEach { scrubbed(it.repeat(200_000 / it.length)) }
     }
 
