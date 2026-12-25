@@ -23,6 +23,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import org.norviq.app.start.AppStart
 import org.norviq.app.ui.NorviqApp
+import org.norviq.app.ui.PageBehindSystemBars
 import org.norviq.core.common.AppLanguage
 import org.norviq.core.datastore.SettingsRepository
 import org.norviq.core.designsystem.theme.NorviqTheme
@@ -59,6 +60,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             val state by viewModel.state.collectAsStateWithLifecycle()
             NorviqTheme(state.appearance) {
+                PageBehindSystemBars()
                 NorviqApp(
                     state = state,
                     onReadAgain = viewModel::readAgain,

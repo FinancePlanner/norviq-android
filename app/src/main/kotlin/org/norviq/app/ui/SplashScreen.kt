@@ -20,7 +20,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -35,7 +34,6 @@ import org.norviq.core.designsystem.theme.NorviqTheme
 import org.norviq.core.ui.R as Strings
 
 private const val FADE_IN_MILLIS = 320
-private const val IS_DARK = 0.5f
 
 /** The lockup and the tagline on the colour of the window, as on iOS. [isSlow] says that this takes too long. */
 @Composable
@@ -52,9 +50,8 @@ internal fun SplashScreen(isSlow: Boolean, modifier: Modifier = Modifier) {
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             // The app's own theme decides, which is not always the phone's.
-            val onDark = NorviqTheme.colors.page.luminance() < IS_DARK
             Image(
-                painterResource(if (onDark) R.drawable.app_lockup_on_dark else R.drawable.app_lockup_on_light),
+                painterResource(if (isDark) R.drawable.app_lockup_on_dark else R.drawable.app_lockup_on_light),
                 contentDescription = stringResource(R.string.app_name),
                 modifier = Modifier.widthIn(max = 236.dp)
             )
