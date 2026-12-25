@@ -6,7 +6,9 @@ import android.view.View
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.inputmethod.EditorInfo
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -34,11 +36,14 @@ private const val PIN = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VAR
 
 class MaskedFieldTest : ComposeTest() {
     private var value by mutableStateOf("hunter2!")
-    private var masked by mutableStateOf(true)
+    private var masked: Boolean? by mutableStateOf(true)
     private val field get() = compose.onNodeWithTag("field")
     private val view get() = field.fetchSemanticsNode().root as View
 
-    private fun showField(keyboardType: KeyboardType = KeyboardType.Unspecified) = show {
+    private fun showField(keyboardType: KeyboardType = KeyboardType.Unspecified) = show { Field(keyboardType) }
+
+    @Composable
+    private fun Field(keyboardType: KeyboardType = KeyboardType.Unspecified) {
         NorviqTextField(
             value,
             { value = it },
@@ -60,29 +65,43 @@ class MaskedFieldTest : ComposeTest() {
 
     /** Compose alone goes on telling a screen reader what the field was at first. */
     @Test
-    fun valueThatIsHiddenAgainIsAPasswordAgain() {
+    fun secretIsAlwaysAPasswordForAScreenReader() {
+        var start by mutableStateOf(true)
+        show { key(start) { Field() } }
+        listOf(true, false).forEach {
+            start = it
+            listOf(it, !it, it).forEach { hidden ->
+                masked = hidden
+                compose.waitForIdle()
+                if (hidden) assertSpokenAsAPassword() else assertTrue(spoken().isPassword)
+            }
+        }
         masked = false
-        showField(KeyboardType.Password)
-        masked = true
         compose.waitForIdle()
-        assertSpokenAsAPassword()
+        assertEquals("hunter2!", spoken().text.toString())
     }
+
+    @Test
+    fun ordinaryFieldIsNoPassword() {
+        masked = null
+        showField(KeyboardType.Email)
+        assertFalse(spoken().isPassword)
+        field.performClick()
+        val email = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
+        assertEquals(email or InputType.TYPE_TEXT_FLAG_AUTO_CORRECT, keyboard().inputType)
+    }
+
+    private fun spoken() = view.accessibilityNodeProvider.createAccessibilityNodeInfo(field.fetchSemanticsNode().id)!!
 
     private fun assertSpokenAsAPassword() {
-        val spoken = view.accessibilityNodeProvider.createAccessibilityNodeInfo(field.fetchSemanticsNode().id)!!
-        assertEquals("••••••••", spoken.text.toString())
-        assertTrue(spoken.isPassword)
-        assertFalse("hunter2!" in spoken.toString())
+        assertEquals("••••••••", spoken().text.toString())
+        assertTrue(spoken().isPassword)
+        assertFalse("hunter2!" in spoken().toString())
     }
 
     @Test
-    fun togglingKeepsTheTextTheCursorAndTheFocus() = assertTogglingKeepsAll(KeyboardType.Password)
-
-    @Test
-    fun togglingKeepsAllWhenTheKeyboardChangesToo() = assertTogglingKeepsAll(KeyboardType.Unspecified)
-
-    private fun assertTogglingKeepsAll(keyboardType: KeyboardType) {
-        showField(keyboardType)
+    fun togglingKeepsTheTextTheCursorAndTheFocus() {
+        showField()
         field.performClick()
         select(3, 3)
         listOf(false, true, false).forEach {
@@ -98,7 +117,7 @@ class MaskedFieldTest : ComposeTest() {
 
     @Test
     fun maskedValueCannotBeCopiedOrCut() {
-        showField(KeyboardType.Password)
+        showField()
         field.performClick()
         select(0, 8)
         val offered = field.fetchSemanticsNode().config
@@ -109,7 +128,7 @@ class MaskedFieldTest : ComposeTest() {
     @Test
     fun valueThatIsHiddenAgainCannotBeCopiedOrCut() {
         masked = false
-        showField(KeyboardType.Password)
+        showField()
         field.performClick()
         select(0, 8)
         masked = true
@@ -143,30 +162,27 @@ class MaskedFieldTest : ComposeTest() {
         compose.waitForIdle()
     }
 
+    /** Whatever the caller asks for, and also while the value is shown. */
     @Test
-    fun keyboardLearnsNothingFromAMaskedValue() {
-        showField()
-        field.performClick()
-        val info = keyboard()
-        assertEquals(PASSWORD, info.inputType)
-        assertNull(info.getInitialTextBeforeCursor(99, 0))
-    }
-
-    /** Otherwise the keyboard would change under the finger, and learn the password from there on. */
-    @Test
-    fun keyboardStaysAPasswordKeyboardWhenTheValueIsShown() {
-        showField(KeyboardType.Password)
-        field.performClick()
-        assertEquals(PASSWORD, keyboard().inputType)
-        masked = false
-        assertEquals(PASSWORD, keyboard().inputType)
-    }
-
-    @Test
-    fun maskedPinKeepsItsDigits() {
-        showField(KeyboardType.NumberPassword)
-        field.performClick()
-        assertEquals(PIN, keyboard().inputType)
+    fun keyboardNeverLearnsASecret() {
+        var type by mutableStateOf(KeyboardType.Unspecified)
+        show { key(type) { Field(type) } }
+        mapOf(
+            KeyboardType.Unspecified to PASSWORD,
+            KeyboardType.Password to PASSWORD,
+            KeyboardType.Text to PASSWORD,
+            KeyboardType.Number to PIN,
+            KeyboardType.NumberPassword to PIN
+        ).forEach { (asked, expected) ->
+            type = asked
+            field.performClick()
+            listOf(true, false).forEach {
+                masked = it
+                val info = keyboard()
+                assertEquals("$asked, masked = $it", expected, info.inputType)
+                assertNull("$asked, masked = $it", info.getInitialTextBeforeCursor(99, 0))
+            }
+        }
     }
 
     private fun keyboard() = EditorInfo().also {

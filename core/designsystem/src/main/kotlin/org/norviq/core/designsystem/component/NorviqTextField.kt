@@ -19,9 +19,12 @@ import org.norviq.core.designsystem.theme.NorviqTheme
 /**
  * A field for one line of text. An [error] is shown below it and spoken with it.
  *
- * A [masked] value shows as dots, cannot be copied or cut, and gets a password keyboard. For a value that the user can
- * show, start masked, let a button in [trailingIcon] toggle it, and pass `KeyboardType.Password` or `NumberPassword`:
- * the field cannot know that a value in clear is a secret, and the keyboard would learn it.
+ * For a password, a key or a PIN, give [masked]: true hides the value, false shows it. A button in [trailingIcon] can
+ * switch between them. Hidden or shown, the keyboard learns nothing and a screen reader calls it a password. With a
+ * number keyboard it is a PIN. A hidden value cannot be copied or cut.
+ *
+ * Start hidden if you can: when a value that was shown at first is hidden, Compose goes on listing Copy and Cut to a
+ * screen reader. They do nothing.
  *
  * An icon that does something has to be a button with a description of its own.
  */
@@ -35,7 +38,7 @@ fun NorviqTextField(
     error: String? = null,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     keyboardActions: KeyboardActions = KeyboardActions.Default,
-    masked: Boolean = false,
+    masked: Boolean? = null,
     enabled: Boolean = true,
     leadingIcon: @Composable (() -> Unit)? = null,
     trailingIcon: @Composable (() -> Unit)? = null
@@ -46,8 +49,8 @@ fun NorviqTextField(
         // Material would say "Invalid input" instead of what is wrong.
         modifier = modifier.fillMaxWidth().semantics {
             if (error != null) error(error)
-            // Compose sets this once, for how the field was at first.
-            if (masked) password()
+            // Compose decides this once, by whether the value is hidden at first.
+            if (masked != null) password()
         },
         enabled = enabled,
         label = { Text(label) },
@@ -56,20 +59,18 @@ fun NorviqTextField(
         // The field already speaks it.
         supportingText = error?.let { { Text(it, Modifier.clearAndSetSemantics {}) } },
         isError = error != null,
-        visualTransformation = if (masked) PasswordVisualTransformation() else VisualTransformation.None,
-        keyboardOptions = keyboardOptions.keepingSecrets(masked),
+        visualTransformation = if (masked == true) PasswordVisualTransformation() else VisualTransformation.None,
+        keyboardOptions = if (masked == null) keyboardOptions else keyboardOptions.forASecret(),
         keyboardActions = keyboardActions,
         singleLine = true,
         shape = NorviqTheme.shapes.control
     )
 }
 
-/** Compose does not do this for a masked field: its keyboard would get the text in clear, and correct and learn it. */
-private fun KeyboardOptions.keepingSecrets(masked: Boolean): KeyboardOptions = when {
-    keyboardType == KeyboardType.Password || keyboardType == KeyboardType.NumberPassword ->
-        copy(autoCorrectEnabled = false)
-
-    masked -> copy(keyboardType = KeyboardType.Password, autoCorrectEnabled = false)
-
-    else -> this
-}
+private fun KeyboardOptions.forASecret() = copy(
+    keyboardType = when (keyboardType) {
+        KeyboardType.Number, KeyboardType.NumberPassword -> KeyboardType.NumberPassword
+        else -> KeyboardType.Password
+    },
+    autoCorrectEnabled = false
+)
