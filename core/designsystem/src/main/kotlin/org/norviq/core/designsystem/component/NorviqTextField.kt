@@ -20,8 +20,8 @@ import org.norviq.core.designsystem.theme.NorviqTheme
  * A field for one line of text. An [error] is shown below it and spoken with it.
  *
  * For a password, a key or a PIN, give [masked]: true hides the value, false shows it. A button in [trailingIcon] can
- * switch between them. Hidden or shown, the keyboard learns nothing and a screen reader calls it a password. With a
- * number keyboard it is a PIN. A hidden value cannot be copied or cut.
+ * switch between them. Hidden or shown, the keyboard is told not to learn it, and a screen reader calls it a password.
+ * With a number keyboard it is a PIN. A hidden value cannot be copied or cut.
  *
  * Start hidden if you can: when a value that was shown at first is hidden, Compose goes on listing Copy and Cut to a
  * screen reader. They do nothing.
