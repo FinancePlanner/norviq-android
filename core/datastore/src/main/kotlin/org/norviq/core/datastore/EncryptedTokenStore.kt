@@ -35,12 +35,21 @@ import org.norviq.core.network.TokenStore
 class EncryptedTokenStore internal constructor(
     private val file: DataStore<ByteArray>,
     private val cipher: ValueCipher,
-    private val io: CoroutineDispatcher
+    private val io: CoroutineDispatcher,
+    private val log: (String) -> Unit = {}
 ) : TokenStore,
     SessionMonitor {
-    /** There may be only one store for a [file] until [scope] is cancelled. [io] is for work that blocks. */
-    constructor(file: File, cipher: ValueCipher, scope: CoroutineScope, io: CoroutineDispatcher) :
-        this(DataStoreFactory.create(SealedBytes, scope = scope) { file }, cipher, io)
+    /**
+     * There may be only one store for a [file] until [scope] is cancelled. [io] is for work that blocks. [log] is told
+     * when a lost session is dropped, and the class of the error, never its message.
+     */
+    constructor(
+        file: File,
+        cipher: ValueCipher,
+        scope: CoroutineScope,
+        io: CoroutineDispatcher,
+        log: (String) -> Unit = {}
+    ) : this(DataStoreFactory.create(SealedBytes, scope = scope) { file }, cipher, io, log)
 
     private class Loaded(val tokens: SessionTokens?)
 
@@ -111,8 +120,9 @@ class EncryptedTokenStore internal constructor(
     /** Null if [sealed] is lost for good. */
     private suspend fun open(sealed: ByteArray): SessionTokens? = withContext(io) {
         try {
-            sessionFrom(cipher.decrypt(sealed))
-        } catch (_: UnreadableValueException) {
+            sessionFrom(cipher.decrypt(sealed)).also { if (it == null) log("Lost session dropped: no session in it") }
+        } catch (e: UnreadableValueException) {
+            log("Lost session dropped: ${(e.cause ?: e).javaClass.name}")
             null
         }
     }

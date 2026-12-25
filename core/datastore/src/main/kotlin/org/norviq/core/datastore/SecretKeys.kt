@@ -11,7 +11,10 @@ private const val KEY_BITS = 256
 
 /** Where [KeystoreCipher] gets its key. The JVM has no Android Keystore, so tests there bring their own. */
 internal interface SecretKeys {
-    /** Null only if there is certainly no key. */
+    /**
+     * Null if there is no key. An implementation must not take a Keystore that does not answer for that, as far as it
+     * can tell: from Android 12 on it can, and before that [KeystoreKeys] asks in a way that leaves little doubt.
+     */
     fun find(): SecretKey?
 
     /** A new key, in place of any there was. */

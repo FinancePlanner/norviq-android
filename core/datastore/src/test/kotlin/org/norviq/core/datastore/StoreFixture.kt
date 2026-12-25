@@ -7,6 +7,7 @@ import java.io.File
 import java.io.InputStream
 import java.io.OutputStream
 import java.time.Instant
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
@@ -31,6 +32,7 @@ internal class StoreFixture : TemporaryFolder() {
     lateinit var file: File
     lateinit var cipher: FakeCipher
     lateinit var store: EncryptedTokenStore
+    val log = CopyOnWriteArrayList<String>()
 
     /** Runs while DataStore writes its temporary file, before that one replaces [file]. */
     @Volatile var onDisk: () -> Unit = {}
@@ -57,7 +59,7 @@ internal class StoreFixture : TemporaryFolder() {
         onWritten = {}
         process = Job()
         cipher = FakeCipher()
-        store = EncryptedTokenStore(hookedFile(), with ?: cipher, dispatchers.io)
+        store = EncryptedTokenStore(hookedFile(), with ?: cipher, dispatchers.io, log::add)
     }
 
     private fun stop() = runBlocking { process.cancelAndJoin() }

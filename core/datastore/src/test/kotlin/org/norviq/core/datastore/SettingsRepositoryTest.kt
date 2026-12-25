@@ -5,6 +5,7 @@ import androidx.datastore.preferences.core.Preferences
 import java.io.File
 import java.io.IOException
 import java.util.Locale
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
@@ -33,6 +34,7 @@ class SettingsRepositoryTest {
     val folder = TemporaryFolder()
     private val dispatchers = DefaultDispatcherProvider()
     private var process = Job()
+    private val log = CopyOnWriteArrayList<String>()
     private lateinit var file: File
 
     /** Runs when DataStore is about to write a change, which it then does whether or not the caller is still there. */
@@ -50,16 +52,20 @@ class SettingsRepositoryTest {
     fun stop() = runBlocking { process.cancelAndJoin() }
 
     /** The repository as a new process makes it. */
-    private fun start(buildType: String = "debug", locale: String = "en-US"): SettingsRepository {
+    private fun start(
+        buildType: String = "debug",
+        locale: String = "en-US",
+        languages: SystemLanguages = android12(locale)
+    ): SettingsRepository {
         stop()
         process = Job()
-        val real = settingsStore(CoroutineScope(process + dispatchers.io)) { file }
+        val real = settingsStore(CoroutineScope(process + dispatchers.io), log::add) { file }
         val hooked =
             object : DataStore<Preferences> by real {
                 override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences) =
                     real.updateData { transform(it).also { onWrite() } }.also { onWritten() }
             }
-        return DataStoreSettingsRepository(hooked, buildType, Locale.forLanguageTag(locale))
+        return DataStoreSettingsRepository(hooked, buildType, languages, log::add)
     }
 
     private fun <T> run(block: suspend CoroutineScope.() -> T): T =
@@ -134,7 +140,7 @@ class SettingsRepositoryTest {
     @Test
     fun savedValuesTheAppNoLongerKnowsGiveTheDefaults() {
         run {
-            settingsStore(CoroutineScope(process + dispatchers.io)) { file }.updateData {
+            settingsStore(CoroutineScope(process + dispatchers.io), log::add) { file }.updateData {
                 it.toMutablePreferences().apply {
                     this[LANGUAGE] = "de"
                     this[APPEARANCE] = "SEPIA"
@@ -151,6 +157,7 @@ class SettingsRepositoryTest {
         file.writeBytes(ByteArray(64) { -1 })
         val repository = start()
         assertEquals(AppSettings(ENGLISH, Appearance.SYSTEM, LOCAL), repository.settings.value)
+        assertEquals(listOf("Settings damaged: androidx.datastore.core.CorruptionException"), log)
 
         run { repository.setAppearance(Appearance.LIGHT) }
 
@@ -167,6 +174,8 @@ class SettingsRepositoryTest {
 
         val repository = start()
         assertEquals(ENGLISH, repository.languageNow)
+        // The class alone: the message holds the path.
+        assertEquals(listOf("Settings not read: java.io.IOException"), log)
         assertThrows(IOException::class.java) { run { repository.setAppearance(Appearance.DARK) } }
         assertEquals(Appearance.SYSTEM, repository.settings.value.appearance)
 
@@ -225,4 +234,93 @@ class SettingsRepositoryTest {
         assertEquals(expected, repository.settings.value)
         assertEquals(expected, start().settings.value)
     }
+
+    @Test
+    fun whileNothingIsChosenTheLanguageFollowsThePhone() =
+        listOf(android12("en-US"), android13("en-US")).forEach { android ->
+            file.delete()
+            val repository = start(languages = android)
+            assertEquals(ENGLISH, repository.languageNow)
+
+            android.phone = Locale.forLanguageTag("pt-PT")
+            assertEquals("Not before it is asked", ENGLISH, repository.languageNow)
+            repository.refreshLanguage()
+
+            assertEquals(PORTUGUESE_PT, repository.languageNow)
+            assertEquals(PORTUGUESE_PT, repository.settings.value.language)
+        }
+
+    @Test
+    fun aChoiceIsKeptByAndroidWhereAndroidHasAPlaceForIt() {
+        val android = android13("en-US")
+        val repository = start(languages = android)
+
+        run { repository.setLanguage(PORTUGUESE_PT) }
+
+        assertEquals(PORTUGUESE_PT, repository.languageNow)
+        assertEquals("pt-PT", android.choice?.toLanguageTag())
+        assertEquals(PORTUGUESE_PT, start(languages = android).languageNow)
+        // Nothing is left behind that could disagree later.
+        android.choice = null
+        assertEquals(ENGLISH, start(languages = android).languageNow)
+    }
+
+    @Test
+    fun aChangeInAndroidsSettingsIsTakenOver() {
+        val android = android13("pt-PT")
+        val repository = start(languages = android)
+        run {
+            repository.setLanguage(ENGLISH)
+            repository.setAppearance(Appearance.DARK)
+        }
+
+        listOf("pt-PT" to PORTUGUESE_PT, "en" to ENGLISH, "fr" to ENGLISH, null to PORTUGUESE_PT)
+            .forEach { (tag, language) ->
+                android.choice = tag?.let(Locale::forLanguageTag)
+                repository.refreshLanguage()
+
+                assertEquals("$tag", AppSettings(language, Appearance.DARK, LOCAL), repository.settings.value)
+                assertEquals("$tag, after a restart", language, start(languages = android).languageNow)
+            }
+    }
+
+    @Test
+    fun aChoiceMadeBeforeAndroid13IsHandedOverOnce() {
+        val before = start()
+        run {
+            before.setLanguage(PORTUGUESE_PT)
+            before.setAppearance(Appearance.DARK)
+        }
+
+        val android = android13("en-US")
+        assertEquals(AppSettings(PORTUGUESE_PT, Appearance.DARK, LOCAL), start(languages = android).settings.value)
+        assertEquals("pt-PT", android.choice?.toLanguageTag())
+
+        // Android's settings: back to the language of the phone.
+        android.choice = null
+        assertEquals(ENGLISH, start(languages = android).languageNow)
+    }
+
+    @Test
+    fun aLanguageSetInAndroidWinsOverTheOneFromBefore() {
+        val before = start()
+        run { before.setLanguage(PORTUGUESE_PT) }
+
+        assertEquals(ENGLISH, start(languages = android13("pt-PT", choice = "en")).languageNow)
+    }
+
+    /** Android 13 is the first version that keeps a language for each app. */
+    private class FakeLanguages(phone: String, override val keepsAChoice: Boolean, choice: String? = null) :
+        SystemLanguages {
+        override var phone: Locale = Locale.forLanguageTag(phone)
+        override var choice: Locale? = choice?.let(Locale::forLanguageTag)
+            set(locale) {
+                check(keepsAChoice) { "There is no such setting" }
+                field = locale
+            }
+    }
+
+    private fun android12(phone: String) = FakeLanguages(phone, keepsAChoice = false)
+
+    private fun android13(phone: String, choice: String? = null) = FakeLanguages(phone, keepsAChoice = true, choice)
 }

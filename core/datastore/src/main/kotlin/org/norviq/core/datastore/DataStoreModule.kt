@@ -1,6 +1,7 @@
 package org.norviq.core.datastore
 
 import android.content.Context
+import android.util.Log
 import androidx.datastore.preferences.preferencesDataStoreFile
 import dagger.Module
 import dagger.Provides
@@ -8,7 +9,6 @@ import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import java.io.File
-import java.util.Locale
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
@@ -38,8 +38,13 @@ internal object DataStoreModule {
             file = File(context.filesDir, SESSION_FILE),
             cipher = KeystoreCipher(KeystoreKeys(SESSION_KEY_ALIAS)),
             scope = CoroutineScope(SupervisorJob() + dispatchers.io),
-            io = dispatchers.io
+            io = dispatchers.io,
+            log = ::warn
         )
+
+    private fun warn(message: String) {
+        Log.w("Storage", message)
+    }
 
     @Provides
     fun tokenStore(store: EncryptedTokenStore): TokenStore = store
@@ -57,9 +62,10 @@ internal object DataStoreModule {
         val store =
             settingsStore(
                 scope = CoroutineScope(SupervisorJob() + dispatchers.io),
+                log = ::warn,
                 produceFile = { context.preferencesDataStoreFile("settings") }
             )
-        return DataStoreSettingsRepository(store, buildType, Locale.getDefault())
+        return DataStoreSettingsRepository(store, buildType, systemLanguagesOf(context), ::warn)
     }
 
     @Provides

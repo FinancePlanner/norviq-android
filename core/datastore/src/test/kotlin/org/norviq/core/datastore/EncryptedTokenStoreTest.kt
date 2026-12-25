@@ -2,6 +2,7 @@ package org.norviq.core.datastore
 
 import java.io.IOException
 import java.security.GeneralSecurityException
+import java.security.KeyException
 import java.security.ProviderException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -154,23 +155,34 @@ class EncryptedTokenStoreTest {
 
     // Permanent and passing failures
 
+    private fun List<String>.lost() = map { it.removePrefix("Lost session dropped: ") }
+
     @Test
     fun lostSessionMeansSignedOut() {
         val losses =
             mapOf<String, (FakeCipher) -> Unit>(
                 "sealed for good" to { it.onDecrypt = { throw UnreadableValueException() } },
+                // The class of the cause says more. Its message could say too much.
+                "key gone" to { it.onDecrypt = { throw UnreadableValueException(KeyException("access-alice-1")) } },
                 "not JSON" to { fixture.file.writeBytes(it.encrypt("access-alice-1".encodeToByteArray(), false)) },
                 "field missing" to
                     { fixture.file.writeBytes(it.encrypt("""{"accessToken":"a"}""".encodeToByteArray(), false)) },
                 "bad date" to { change(it, alice.accessExpiresAt.toString(), "soon") },
                 "unknown environment" to { change(it, "STAGING", "MOON") }
             )
+        val logged =
+            mapOf(
+                "sealed for good" to UnreadableValueException::class.java.name,
+                "key gone" to KeyException::class.java.name
+            )
         losses.forEach { (name, lose) ->
             fixture.run { store.write(alice) }
             fixture.restart()
             lose(fixture.cipher)
 
+            fixture.log.clear()
             assertNull(name, read())
+            assertEquals(name, listOf(logged.getOrDefault(name, "no session in it")), fixture.log.lost())
             assertEquals("$name: loading starts no session", 0, store.generation)
             assertEquals(name, SessionState.SignedOut, store.state.value)
             assertEquals("$name: the file", 0, fixture.file.length())
