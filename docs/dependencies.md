@@ -31,6 +31,7 @@ Every library and Gradle plugin declared in `gradle/libs.versions.toml`, plus th
 | `androidx.compose.ui:ui-test-junit4` | 1.13.0 | Apache-2.0 | The Android Open Source Project | Compose UI tests |
 | `androidx.compose.ui:ui-test-manifest` | 1.13.0 | Apache-2.0 | The Android Open Source Project | Test activity for Compose UI tests, debug only |
 | `androidx.datastore:datastore-preferences` | 1.3.0 | Apache-2.0 | The Android Open Source Project | Settings storage |
+| `androidx.lifecycle:lifecycle-process` | 2.11.1 | Apache-2.0 | The Android Open Source Project | The app's lifecycle, in a test of the TelemetryDeck sink. It ships anyway, with that SDK |
 | `androidx.lifecycle:lifecycle-runtime-compose` | 2.11.1 | Apache-2.0 | The Android Open Source Project | Lifecycle-aware state collection |
 | `androidx.lifecycle:lifecycle-viewmodel-navigation3` | 2.11.1 | Apache-2.0 | The Android Open Source Project | View models scoped to a navigation entry |
 | `androidx.navigation3:navigation3-runtime` | 1.2.2 | Apache-2.0 | The Android Open Source Project | Navigation 3 back stack and entries |
@@ -53,7 +54,8 @@ Every library and Gradle plugin declared in `gradle/libs.versions.toml`, plus th
 | `io.coil-kt.coil3:coil-compose` | 3.6.3 | Apache-2.0 | Coil Contributors | Image loading |
 | `io.coil-kt.coil3:coil-network-okhttp` | 3.6.3 | Apache-2.0 | Coil Contributors | Coil over the app's OkHttp client |
 | `com.patrykandpatrick.vico:compose-m3` | 3.3.1 | Apache-2.0 | Patryk Goworowski, Patrick Michalik | Charts |
-| `io.sentry:sentry-android` | 8.65.1 | MIT | Sentry Team and Contributors | Crash reporting |
+| `io.sentry:sentry-android-core` | 8.65.1 | MIT | Sentry Team and Contributors | Crash reporting. Not `sentry-android`, which adds session replay |
+| `io.sentry:sentry-android-ndk` | 8.65.1 | MIT | Sentry Team and Contributors | Crashes in native code |
 | `com.posthog:posthog-android` | 4.0.3 | MIT | PostHog | Product analytics |
 | `com.amplitude:analytics-android` | 1.37.1 | MIT | Amplitude SDK Developers | Product analytics |
 | `com.telemetrydeck:kotlin-sdk` | 7.3.1 | MIT | Daniel Jilg | Privacy-friendly analytics |
@@ -72,6 +74,24 @@ Every library and Gradle plugin declared in `gradle/libs.versions.toml`, plus th
 | `dev.detekt:detekt-test` | 2.0.0-alpha.6 [3] | Apache-2.0 | detekt Developers | Tests of our own rules |
 | `dev.detekt:detekt-test-utils` | 2.0.0-alpha.6 [3] | Apache-2.0 | detekt Developers | Tests of our own rules |
 | `io.nlopez.compose.rules:detekt` | 0.6.8 | Apache-2.0 | Nacho Lopez | Compose rules for detekt |
+
+## What the analytics and crash SDKs add to the app
+
+Bytes in the minified release APK, measured on 2026-12-25: the app with all four, less the app without
+that one. What two of them share is in neither row. The app it was measured in already had OkHttp,
+coroutines and kotlinx.serialization, which ship in any case. Each phone gets the native code of one
+ABI; an APK for all of them holds four.
+
+| SDK | On an arm64 phone | APK with all ABIs | Brings along |
+| --- | --- | --- | --- |
+| Sentry | 1.20 MB, of which native crashes 0.91 MB | 3.73 MB | `sentry-native-ndk` (MIT), `epitaph` (MIT) |
+| PostHog | 0.21 MB | 0.21 MB | `gson` (Apache-2.0), and `curtains` (Apache-2.0) with Amplitude |
+| TelemetryDeck | 0.21 MB | 0.21 MB | `ktor-client` and `kotlinx-io` (Apache-2.0), `slf4j-api` (MIT), `androidx.appcompat` (Apache-2.0) |
+| Amplitude | 0.14 MB | 0.14 MB | `analytics-core`, `analytics-connector` (MIT), and `curtains` with PostHog |
+
+What each of them sends, and what it is kept from sending, is in `core/analytics`: every switch is set
+there by hand, and a test holds it. After upgrading one, read its configuration class for new switches:
+no test can know a switch that did not exist.
 
 ## Gradle plugins
 

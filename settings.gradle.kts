@@ -38,6 +38,7 @@ enableFeaturePreview("TYPESAFE_PROJECT_ACCESSORS")
 rootProject.name = "norviq-android"
 
 include(":app")
+include(":core:analytics")
 include(":core:common")
 include(":core:datastore")
 include(":core:designsystem")

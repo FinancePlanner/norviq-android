@@ -1,0 +1,308 @@
+package org.norviq.core.analytics
+
+import java.math.BigDecimal
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestCoroutineScheduler
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.norviq.core.analytics.sinks.Accepts
+import org.norviq.core.analytics.sinks.AnalyticsSink
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class CompositeAnalyticsTest {
+    private val scheduler = TestCoroutineScheduler()
+    private val crashReporter = RecordingCrashReporter()
+    private val log = mutableListOf<String>()
+    private val sink = RecordingSink()
+
+    private fun analytics(vararg sinks: AnalyticsSink = arrayOf(sink)) =
+        CompositeAnalytics(sinks.toList(), crashReporter, StandardTestDispatcher(scheduler), log::add)
+
+    private fun runBackground() = scheduler.advanceUntilIdle()
+
+    @Test
+    fun everySinkGetsEveryCallInOrder() {
+        val other = RecordingSink("other")
+        val analytics = analytics(sink, other)
+
+        analytics.start()
+        analytics.track("stock_detail_viewed", mapOf("symbol" to "NVDA"))
+        analytics.identify(ALICE)
+        analytics.reset()
+        runBackground()
+
+        val expected = listOf("start", "track stock_detail_viewed {symbol=NVDA}", "identify $ALICE", "reset")
+        assertEquals(expected, sink.calls)
+        assertEquals(expected, other.calls)
+        assertEquals(emptyList<String>(), log)
+    }
+
+    @Test
+    fun startReturnsBeforeAnyServiceIsTouched() {
+        analytics().start()
+
+        assertEquals(emptyList<String>(), sink.calls)
+    }
+
+    @Test
+    fun startingTwiceStartsOnce() {
+        val analytics = analytics()
+
+        analytics.start()
+        runBackground()
+        analytics.start()
+        runBackground()
+
+        assertEquals(listOf("start"), sink.calls)
+    }
+
+    @Test
+    fun callsMadeBeforeStartAreKeptInOrderAndSentAfterIt() {
+        val analytics = analytics()
+        analytics.track("one")
+        analytics.identify(ALICE)
+        analytics.track("two")
+        runBackground()
+        assertEquals("nothing leaves before start()", emptyList<String>(), sink.calls)
+
+        analytics.start()
+        analytics.track("three")
+        runBackground()
+
+        assertEquals(listOf("start", "track one", "identify $ALICE", "track two", "track three"), sink.calls)
+    }
+
+    @Test
+    fun aCallMadeWhileTheKeptOnesAreSentComesAfterThem() {
+        lateinit var analytics: Analytics
+        val slow =
+            object : AnalyticsSink by sink {
+                override fun start() {
+                    sink.start()
+                    analytics.track("during start")
+                }
+            }
+        analytics = analytics(slow)
+        analytics.track("before")
+
+        analytics.start()
+        runBackground()
+
+        assertEquals(listOf("start", "track before", "track during start"), sink.calls)
+    }
+
+    @Test
+    fun atMostAHundredCallsWait() {
+        val analytics = analytics()
+        repeat(150) { analytics.track("event $it") }
+
+        analytics.start()
+        runBackground()
+
+        assertEquals(listOf("start") + List(100) { "track event $it" }, sink.calls)
+    }
+
+    @Test
+    fun aFullQueueStillTakesTheUser() {
+        val analytics = analytics()
+        repeat(150) { analytics.track("event $it") }
+        analytics.identify(ALICE)
+
+        analytics.start()
+        runBackground()
+
+        assertEquals(listOf("start") + List(99) { "track event $it" } + "identify $ALICE", sink.calls)
+    }
+
+    @Test
+    fun resetBeforeStartDropsWhatWaitedButStillForgetsTheUserOfAnEarlierRun() {
+        val analytics = analytics()
+        analytics.identify(ALICE)
+        analytics.track("hers")
+        analytics.reset()
+        analytics.identify(BOB)
+        analytics.track("his")
+
+        analytics.start()
+        runBackground()
+
+        assertEquals(listOf("start", "reset", "identify $BOB", "track his"), sink.calls)
+    }
+
+    @Test
+    fun resetAfterStartComesBetweenTheCallsOfTheTwoUsers() {
+        val analytics = analytics()
+        analytics.start()
+        analytics.track("hers")
+        analytics.reset()
+        analytics.track("his")
+        runBackground()
+
+        assertEquals(listOf("start", "track hers", "reset", "track his"), sink.calls)
+    }
+
+    @Test
+    fun resetClearsTheUserOfTheCrashReporterAtOnce() {
+        val analytics = analytics()
+
+        analytics.reset()
+        assertEquals(listOf("user null"), crashReporter.calls)
+
+        analytics.start()
+        analytics.reset()
+        assertEquals(listOf("user null", "user null"), crashReporter.calls)
+    }
+
+    @Test
+    fun aSinkGetsNothingItDoesNotAccept() {
+        val nothing = RecordingSink("nothing", Accepts())
+        val names = RecordingSink("names", Accepts(event = { it == "App Launched" }))
+        val analytics = analytics(nothing, names)
+
+        analytics.start()
+        analytics.identify(ALICE)
+        analytics.track("App Launched", mapOf("symbol" to "NVDA"))
+        analytics.track("a new event")
+        runBackground()
+
+        assertEquals(listOf("start"), nothing.calls)
+        assertEquals(listOf("start", "track App Launched"), names.calls)
+    }
+
+    @Test
+    fun aFailingSinkStopsNeitherTheAppNorTheOthers() {
+        val failing = RecordingSink("failing", failsOn = setOf("track", "identify", "reset"))
+        val analytics = analytics(failing, sink)
+
+        analytics.start()
+        analytics.track("one")
+        analytics.identify(ALICE)
+        analytics.reset()
+        analytics.track("two")
+        runBackground()
+
+        val expected = listOf("start", "track one", "identify $ALICE", "reset", "track two")
+        assertEquals(expected, sink.calls)
+        assertEquals("a failure is no reason to skip the next call", expected, failing.calls)
+    }
+
+    @Test
+    fun aFailureIsLoggedByClassOnly() {
+        val failing = RecordingSink("failing", failsOn = setOf("track"))
+        val analytics = analytics(failing)
+
+        analytics.start()
+        analytics.track("one")
+        runBackground()
+
+        assertEquals(listOf("failing: java.lang.IllegalStateException"), log)
+    }
+
+    /** An SDK can also fail to load, for example when R8 took too much out of it. */
+    @Test
+    fun aSinkThatDoesNotStartIsLeftOut() {
+        val broken = RecordingSink("broken", failsOn = setOf("start"), failure = { NoClassDefFoundError("x") })
+        val analytics = analytics(broken, sink)
+
+        analytics.start()
+        analytics.track("one")
+        runBackground()
+
+        assertEquals(listOf("start"), broken.calls)
+        assertEquals(listOf("start", "track one"), sink.calls)
+        assertEquals(listOf("broken: java.lang.NoClassDefFoundError"), log)
+    }
+
+    @Test
+    fun aFailingCrashReporterDoesNotKeepTheOthersFromForgettingTheUser() {
+        val failing =
+            object : CrashReporter by crashReporter {
+                override fun setUser(userId: String?) = error("no")
+            }
+        val analytics = CompositeAnalytics(listOf(sink), failing, StandardTestDispatcher(scheduler), log::add)
+
+        analytics.start()
+        analytics.reset()
+        runBackground()
+
+        assertEquals(listOf("start", "reset"), sink.calls)
+    }
+
+    @Test
+    fun onlyPlainValuesLeave() {
+        val analytics = analytics()
+        val properties =
+            mapOf(
+                "text" to "NVDA",
+                "longest" to "x".repeat(200),
+                "count" to 3,
+                "big" to 3L,
+                "ratio" to 0.5,
+                "decimal" to BigDecimal("1.5"),
+                "flag" to true,
+                "too long" to "x".repeat(201),
+                "nan" to Double.NaN,
+                "infinite" to Double.NEGATIVE_INFINITY,
+                "float nan" to Float.NaN,
+                "null" to null,
+                "list" to listOf("a"),
+                "map" to mapOf("a" to 1),
+                "object" to Any(),
+                "char" to 'c'
+            )
+
+        analytics.start()
+        analytics.track("event", properties)
+        runBackground()
+
+        val sent = sink.calls.last()
+        listOf("text", "longest", "count", "big", "ratio", "decimal", "flag").forEach {
+            assertTrue(it, "$it=${properties[it]}" in sent)
+        }
+        listOf("too long", "nan", "infinite", "float nan", "null", "list", "map", "object", "char").forEach {
+            assertFalse(it, "$it=" in sent)
+        }
+    }
+
+    @Test
+    fun whatTheCallerChangesLaterIsNotSent() {
+        val analytics = analytics()
+        val properties = mutableMapOf<String, Any?>("symbol" to "NVDA")
+        analytics.track("event", properties)
+        properties["symbol"] = "AAPL"
+
+        analytics.start()
+        runBackground()
+
+        assertEquals("track event {symbol=NVDA}", sink.calls.last())
+    }
+
+    @Test
+    fun onlyAUuidIsAUser() {
+        val analytics = analytics()
+        val refused =
+            listOf(
+                "",
+                "someone@example.org",
+                "1-1-1-1-1",
+                "42",
+                "$ALICE ",
+                "$ALICE\n",
+                "{$ALICE}",
+                ALICE.replace("-", ""),
+                ALICE.replace('0', 'g')
+            )
+
+        analytics.start()
+        refused.forEach(analytics::identify)
+        analytics.identify(ALICE)
+        analytics.identify(BOB)
+        runBackground()
+
+        assertEquals(listOf("start", "identify $ALICE", "identify $BOB"), sink.calls)
+        assertEquals("the log does not say who", List(refused.size) { "identify: not a UUID" }, log)
+    }
+}
