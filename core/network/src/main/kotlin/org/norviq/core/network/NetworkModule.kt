@@ -1,6 +1,7 @@
 package org.norviq.core.network
 
 import android.content.Context
+import android.util.Log
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -16,6 +17,7 @@ import okhttp3.ConnectionPool
 import okhttp3.Dispatcher
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
+import org.norviq.core.common.BuildType
 import org.norviq.core.common.DispatcherProvider
 import org.norviq.core.common.NowProvider
 import org.norviq.core.model.NorviqJson
@@ -56,6 +58,16 @@ internal object NetworkModule {
     }
 
     @Provides
+    fun authInterceptor(
+        guard: SessionGuard,
+        refresher: TokenRefresher,
+        now: NowProvider,
+        @BuildType buildType: String
+    ): AuthInterceptor = AuthInterceptor(guard, refresher, now) {
+        if (buildType == "debug") Log.w("Session", "Not read or updated", it)
+    }
+
+    @Provides
     fun retryInterceptor(guard: SessionGuard): RetryInterceptor = RetryInterceptor(guard)
 
     @Provides
@@ -78,10 +90,10 @@ internal object NetworkModule {
     @Singleton
     fun okHttpClient(
         headers: HeadersInterceptor,
+        auth: AuthInterceptor,
         retry: RetryInterceptor,
         guard: SessionGuard,
-        refresher: TokenRefresher,
-        now: NowProvider
+        refresher: TokenRefresher
     ): OkHttpClient = OkHttpClient
         .Builder()
         .connectTimeout(CONNECT_TIMEOUT_SECONDS, TimeUnit.SECONDS)
@@ -90,7 +102,7 @@ internal object NetworkModule {
         .retryOnConnectionFailure(false)
         .addNetworkInterceptor(InstantResendBlocker())
         .addInterceptor(headers)
-        .addInterceptor(AuthInterceptor(guard, refresher, now))
+        .addInterceptor(auth)
         .addInterceptor(retry)
         .addInterceptor(ApiErrorInterceptor())
         .authenticator(TokenAuthenticator(guard, refresher))

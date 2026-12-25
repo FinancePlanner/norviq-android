@@ -104,6 +104,9 @@ internal class ClientFixture(private vararg val stores: StoreKind = StoreKind.en
     @Volatile var onClock: () -> Unit = {}
     val pauses = CopyOnWriteArrayList<Long>()
 
+    /** Failures of the session code, as a debug build logs them. */
+    val loggedFailures = CopyOnWriteArrayList<Throwable>()
+
     /** Runs in place of each wait between two attempts. */
     @Volatile var onPause: suspend () -> Unit = {}
     private val invalidated = AtomicInteger()
@@ -168,6 +171,7 @@ internal class ClientFixture(private vararg val stores: StoreKind = StoreKind.en
         onPause = {}
         invalidated.set(0)
         pauses.clear()
+        loggedFailures.clear()
 
         val events = SessionEventBus()
         // Unconfined, so that an emission is counted before the call that caused it returns.
@@ -203,7 +207,8 @@ internal class ClientFixture(private vararg val stores: StoreKind = StoreKind.en
             pauses += it
             onPause()
         }
-        client = NetworkModule.okHttpClient(headers, retry, guard, refresher, now)
+        val auth = AuthInterceptor(guard, refresher, now) { loggedFailures += it }
+        client = NetworkModule.okHttpClient(headers, auth, retry, guard, refresher)
         retrofit = NetworkModule.retrofit(client, NorviqJson, environments, origins, store)
         derivedCalls = DerivedCallFactories(client, environments, origins, store)
         service = retrofit.create(TestApi::class.java)

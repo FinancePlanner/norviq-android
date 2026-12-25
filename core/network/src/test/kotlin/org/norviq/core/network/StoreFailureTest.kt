@@ -1,6 +1,7 @@
 package org.norviq.core.network
 
 import java.io.IOException
+import mockwebserver3.MockResponse
 import okhttp3.Request
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -137,6 +138,43 @@ class StoreFailureTest {
 
         fixture.store.beforeReplace = { throw StackOverflowError() }
         assertThrows(StackOverflowError::class.java) { fixture.run { fixture.refresher.refresh(tokens()) } }
+    }
+
+    /** The error itself says no more than that something failed. */
+    @Test
+    fun theSanitisedCauseIsLoggedOnce() = failures.forEachIndexed { index, failure ->
+        fixture.store.beforeRead = { throw failure }
+
+        assertSafe(fixture.failureOf { item() })
+
+        assertEquals(index + 1, fixture.loggedFailures.size)
+        val logged = fixture.loggedFailures.last()
+        assertEquals(failure.javaClass.name, logged.message)
+        assertEquals(failure.stackTrace.toList(), logged.stackTrace.toList())
+        assertNull(logged.cause)
+    }
+
+    @Test
+    fun aFailureAfterA401IsLoggedToo() {
+        api.onCall = {
+            fixture.store.beforeRead = { error("bad secret-token") }
+            unauthorized()
+        }
+
+        assertSafe(fixture.failureOf { item() })
+
+        assertEquals(listOf(IllegalStateException::class.java.name), fixture.loggedFailures.map { it.message })
+    }
+
+    @Test
+    fun whatIsNoFailureOfTheSessionIsNotLogged() {
+        api.onCall = { MockResponse(code = 404) }
+        fixture.failureOf { item() }
+        fixture.run { fixture.store.clear() }
+        api.onCall = { unauthorized() }
+        fixture.failureOf { item() }
+
+        assertEquals(emptyList<Throwable>(), fixture.loggedFailures)
     }
 
     /** An [ApiError] with a fixed text, and nothing of the original message in it or its causes. */

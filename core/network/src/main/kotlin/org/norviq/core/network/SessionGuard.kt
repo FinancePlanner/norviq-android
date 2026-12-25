@@ -137,12 +137,19 @@ internal class SessionException(val error: ApiException) :
     IOException(error.message, error),
     SafeToReport by error
 
+/** What is left of [failure] in the error for it: its class and where it happened. */
+internal class SessionFailure(failure: Exception) : IOException(failure.javaClass.name) {
+    init {
+        stackTrace = failure.stackTrace
+    }
+}
+
 /**
  * The error for session code that failed, whatever threw: the store, the clock, or a token that does not fit a
  * header. It says what was thrown and where, but leaves the message out, because that can quote a token.
  */
 internal fun sessionFailure(failure: Exception): ApiException {
-    val cause = IOException(failure.javaClass.name).apply { stackTrace = failure.stackTrace }
+    val cause = SessionFailure(failure)
     return ApiException(ApiError.Network("Could not read or update the session")).apply { initCause(cause) }
 }
 

@@ -19,9 +19,18 @@ private val REFRESH_LEEWAY = Duration.ofSeconds(10)
 internal class AuthInterceptor(
     private val guard: SessionGuard,
     private val refresher: TokenRefresher,
-    private val now: NowProvider
+    private val now: NowProvider,
+    /** Told why the session could not be read or updated, which the error of the call leaves out. */
+    private val onSessionFailure: (Throwable) -> Unit
 ) : Interceptor {
-    override fun intercept(chain: Interceptor.Chain): Response {
+    override fun intercept(chain: Interceptor.Chain): Response = try {
+        send(chain)
+    } catch (e: ApiException) {
+        generateSequence<Throwable>(e) { it.cause }.firstOrNull { it is SessionFailure }?.let(onSessionFailure)
+        throw e
+    }
+
+    private fun send(chain: Interceptor.Chain): Response {
         val request = chain.request()
         guard.requireCallFactory(request)
         if (request.isMarked<NoAuth>()) return chain.proceed(request)
