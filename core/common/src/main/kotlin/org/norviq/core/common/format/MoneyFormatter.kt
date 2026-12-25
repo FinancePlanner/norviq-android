@@ -54,13 +54,8 @@ object MoneyFormatter {
         val decimals = currency?.defaultFractionDigits?.takeIf { it >= 0 } ?: DEFAULT_DECIMALS
         val rounded = BigDecimal.valueOf(value).setScale(decimals, RoundingMode.HALF_EVEN)
         val number = style.number(rounded)
-        val amount = if (code ==
-            null
-        ) {
-            number + NBSP + DASH
-        } else {
-            style.place(currency?.getSymbol(style.locale) ?: code, number)
-        }
+        val symbol = currency?.getSymbol(style.locale) ?: code
+        val amount = if (symbol == null) number + NBSP + DASH else style.place(symbol, number)
         return rounded.signText(plus) + amount
     }
 
