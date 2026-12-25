@@ -5,7 +5,9 @@ import androidx.test.platform.app.InstrumentationRegistry
 import java.util.Locale
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import org.norviq.core.common.AppLanguage
 import org.norviq.core.common.format.MoneyFixture
+import org.norviq.core.common.format.MoneyFormatter
 
 /** Currency symbols, decimals and resource matching come from the phone's Android, which no JVM test shows. */
 class PlatformDataOnDeviceTest {
@@ -19,6 +21,11 @@ class PlatformDataOnDeviceTest {
         assertEquals(rows, fixtures.size)
         assertEquals(emptyList<String>(), fixtures.mapNotNull { it.mismatch() })
     }
+
+    /** No row of the fixtures has one. */
+    @Test
+    fun currencyWithoutAMinorUnit() =
+        assertEquals("XAU\u00A01.50", MoneyFormatter.format(1.5, "XAU", AppLanguage.ENGLISH))
 
     @Test
     fun languageOfTheStringsOnScreen() {
