@@ -262,7 +262,7 @@ class ComponentTest : ComposeTest() {
         assertFalse(layoutOf("3 categories").didOverflowHeight)
     }
 
-    /** The KDoc of the tile names these: one that just fits, and one that does not. */
+    /** One that fits to the pixel, and the one that the KDoc of the tile says does not. */
     @Test
     fun tileThatCannotShowItsValueStillSpeaksIt() {
         var fontScale by mutableFloatStateOf(1f)
