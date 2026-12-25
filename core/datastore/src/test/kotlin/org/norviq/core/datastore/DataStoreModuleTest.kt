@@ -6,7 +6,10 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.norviq.core.common.Appearance
+import org.norviq.core.common.AppEnvironment
+import org.norviq.core.common.AppEnvironment.LOCAL
+import org.norviq.core.common.AppEnvironment.PRODUCTION
+import org.norviq.core.common.AppEnvironment.STAGING
 import org.norviq.core.common.DefaultDispatcherProvider
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
@@ -31,11 +34,23 @@ class DataStoreModuleTest {
         assertEquals(SessionState.SignedOut, store.state.value)
     }
 
-    @Test
-    fun settingsHaveTheDefaultsOfThisBuild() {
-        val settings = DataStoreModule.settingsRepository(context, dispatchers).settings.value
-
-        assertEquals(Appearance.SYSTEM, settings.appearance)
-        assertEquals("debug", BuildConfig.BUILD_TYPE)
+    /** The environment once LOCAL and then STAGING is chosen, in an app of [buildType]. */
+    private fun environmentsOf(buildType: String): List<AppEnvironment> = runBlocking {
+        // One for each test: DataStore allows no second one on the same file.
+        val repository = DataStoreModule.settingsRepository(context, dispatchers, buildType)
+        val environments = DataStoreModule.environmentProvider(repository)
+        listOf(LOCAL, STAGING).map {
+            repository.setEnvironment(it)
+            environments.current()
+        }
     }
+
+    @Test
+    fun debugAppUsesTheEnvironmentsOfADebugBuild() = assertEquals(listOf(LOCAL, STAGING), environmentsOf("debug"))
+
+    @Test
+    fun betaAppUsesTheEnvironmentsOfABetaBuild() = assertEquals(listOf(PRODUCTION, STAGING), environmentsOf("beta"))
+
+    @Test
+    fun releaseAppUsesProductionOnly() = assertEquals(listOf(PRODUCTION, PRODUCTION), environmentsOf("release"))
 }

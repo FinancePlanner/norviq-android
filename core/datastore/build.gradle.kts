@@ -5,9 +5,6 @@ plugins {
 }
 
 android {
-    // BUILD_TYPE decides which environments the app may use. Libraries have the same build types as the app.
-    buildFeatures.buildConfig = true
-
     defaultConfig {
         // Only an emulator or a phone has a Keystore.
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
