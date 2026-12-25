@@ -5,6 +5,7 @@ import org.gradle.kotlin.dsl.apply
 import org.gradle.kotlin.dsl.configure
 import org.norviq.buildlogic.configureAppBuildTypes
 import org.norviq.buildlogic.configureKotlinAndroid
+import org.norviq.buildlogic.configureResourceNameCheck
 import org.norviq.buildlogic.intVersion
 import org.norviq.buildlogic.libs
 
@@ -21,6 +22,7 @@ class AndroidApplicationConventionPlugin : Plugin<Project> {
                 defaultConfig.targetSdk = libs.intVersion("targetSdk")
                 configureAppBuildTypes()
             }
+            configureResourceNameCheck()
         }
     }
 }
