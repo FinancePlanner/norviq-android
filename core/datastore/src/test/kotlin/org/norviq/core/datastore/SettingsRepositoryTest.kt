@@ -35,6 +35,9 @@ class SettingsRepositoryTest {
     private var process = Job()
     private lateinit var file: File
 
+    /** Runs when DataStore is about to write a change, which it then does whether or not the caller is still there. */
+    @Volatile private var onWrite: () -> Unit = {}
+
     /** Runs once a change is in the file, and the repository does not know that yet. */
     @Volatile private var onWritten: () -> Unit = {}
 
@@ -54,7 +57,7 @@ class SettingsRepositoryTest {
         val hooked =
             object : DataStore<Preferences> by real {
                 override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences) =
-                    real.updateData(transform).also { onWritten() }
+                    real.updateData { transform(it).also { onWrite() } }.also { onWritten() }
             }
         return DataStoreSettingsRepository(hooked, buildType, Locale.forLanguageTag(locale))
     }
@@ -173,20 +176,25 @@ class SettingsRepositoryTest {
 
     @Test
     fun choiceCancelledWhileItIsWrittenIsPublishedToo() {
-        val repository = start()
-        val gate = Gate()
-        onWritten = gate::pass
-        run {
-            val caller = launch { repository.setAppearance(Appearance.DARK) }
-            gate.awaitArrival()
-            assertEquals("Answers at once, even now", ENGLISH, repository.languageNow)
-            caller.cancel()
-            gate.open()
-            caller.join()
-        }
+        listOf<(Gate) -> Unit>({ onWrite = it::pass }, { onWritten = it::pass }).forEach { hold ->
+            file.delete()
+            val repository = start()
+            val gate = Gate()
+            hold(gate)
+            run {
+                val caller = launch { repository.setAppearance(Appearance.DARK) }
+                gate.awaitArrival()
+                assertEquals("Answers at once, even now", ENGLISH, repository.languageNow)
+                caller.cancel()
+                gate.open()
+                caller.join()
+            }
 
-        assertEquals(Appearance.DARK, repository.settings.value.appearance)
-        assertEquals(Appearance.DARK, start().settings.value.appearance)
+            assertEquals(Appearance.DARK, repository.settings.value.appearance)
+            assertEquals(Appearance.DARK, start().settings.value.appearance)
+            onWrite = {}
+            onWritten = {}
+        }
     }
 
     @Test
