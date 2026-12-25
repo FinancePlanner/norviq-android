@@ -270,18 +270,42 @@ class SentryCrashReporterTest {
         assertTrue(report, "\"value\":\"HTTP 500\"" in report)
     }
 
+    /** "5" is no word of its own in "15", but an amount next to a sign or a currency is one. */
     @Test
-    fun aLongMessageIsReplacedInOtherTextsWhereItStandsAsWords() {
+    fun aShortAmountIsReplacedWhereAWrapperQuotesIt() {
+        reporter.breadcrumb("bad amount: 1234.56, 91234.56, 1234.567")
+        reporter.record(IllegalStateException("bad amount: 1234.56", ServerSaid("1234.56", "HTTP 422")))
+        val report = sent.single()
+        assertTrue(report, "\"value\":\"bad amount: HTTP 422\"" in report)
+        assertTrue(report, "bad amount: HTTP 422, 91234.56, 1234.567" in report)
+
+        reporter.breadcrumb("5 of 15, \u20ac5")
+        reporter.record(ServerSaid("5", "HTTP 422"))
+        assertTrue(sent.last(), "HTTP 422 of 15, \u20acHTTP 422" in sent.last())
+    }
+
+    @Test
+    fun aLongMessageIsReplacedWhateverStandsNextToIt() {
         listOf("insufficient" to true, "insufficien" to false).forEach { (message, replaced) ->
-            reporter.breadcrumb("unsaid: $message, ${message}ly, x$message")
+            reporter.breadcrumb("unsaid: $message, Got ${message}s, x$message")
             reporter.record(ServerSaid(message, "HTTP 500"))
 
             val expected = if (replaced) "HTTP 500" else message
-            assertTrue(sent.last(), "unsaid: $expected, ${message}ly, x$message" in sent.last())
+            assertTrue(sent.last(), "unsaid: $expected, Got ${expected}s, x$expected" in sent.last())
         }
         reporter.breadcrumb("it said(no cash: 5)now")
         reporter.record(ServerSaid("(no cash: 5)", "HTTP 422"))
         assertTrue(sent.last(), "it saidHTTP 422now" in sent.last())
+    }
+
+    /** The class in front makes the text long. The message is still the short word, and "in" starts "insufficient". */
+    @Test
+    fun aShortMessageAfterItsClassIsStillAWord() {
+        val name = ServerSaid::class.java.name
+        reporter.breadcrumb("$name: in, $name: insufficient")
+        reporter.record(ServerSaid("in", "HTTP 500"))
+
+        assertTrue(sent.single(), "$name: HTTP 500, $name: insufficient" in sent.single())
     }
 
     /** An error made from another one alone repeats its class and message, however short that is. */

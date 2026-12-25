@@ -9,20 +9,26 @@ import java.util.IdentityHashMap
 import kotlinx.serialization.SerializationException
 import org.norviq.core.common.SafeToReport
 
-/** A shorter message, "error" for example, is a word of its own in too many texts. */
-private const val MIN_LENGTH_IN_TEXTS = 12
+/** A shorter message is a word of its own in too many texts, "error" for example, or a part of one. */
+private const val LONG_ENOUGH = 12
 
 /**
  * The messages of an error and those behind it that must not be repeated, each with what takes its place: [instead]
  * for the message itself, [repeated] for an error with its class, as one made from a cause alone writes it.
  */
-internal class Quotes private constructor(private val instead: Map<String, String>, repeated: Map<String, String>) {
-    /** Longest first, for one may hold another. */
+internal class Quotes private constructor(private val instead: Map<String, String>, repeated: List<Repeated>) {
+    /** A [message] behind the class of its error. Whether it is short does not depend on the class. */
+    private class Repeated(val className: String, val message: String, val instead: String)
+
+    /** Longest first, for one may hold another. A short one with a digit can be an amount. */
     private val inTexts =
-        (instead.filterKeys { it.length >= MIN_LENGTH_IN_TEXTS } + repeated)
-            .entries
-            .sortedByDescending { it.key.length }
-            .map { (message, instead) -> message.asWholeWords() to instead }
+        (
+            instead
+                .filterKeys { it.length >= LONG_ENOUGH || it.any(Char::isDigit) }
+                .map { (message, instead) -> Repeated("", message, instead) } + repeated
+            )
+            .sortedByDescending { it.className.length + it.message.length }
+            .map { Regex(Regex.escape(it.className) + it.message.asPattern()) to it.instead }
 
     /** For the message of an error, which is replaced however short it is. */
     fun cutFromValue(value: String) = cutFrom(instead[value] ?: value)
@@ -31,7 +37,7 @@ internal class Quotes private constructor(private val instead: Map<String, Strin
         scrubbed(inTexts.fold(text) { rest, (message, instead) -> message.replace(rest) { instead } })
 
     companion object {
-        val NONE = Quotes(emptyMap(), emptyMap())
+        val NONE = Quotes(emptyMap(), emptyList())
 
         fun of(throwable: Throwable): Quotes {
             val errors = throwable.andAllBehindIt().filterNot { it.message.isNullOrEmpty() }
@@ -44,9 +50,9 @@ internal class Quotes private constructor(private val instead: Map<String, Strin
                     .associate { it.text to (it as SafeToReport).report } +
                     named.associate { it.text to it.javaClass.name }
             val repeated =
-                errors.filter { it.text in instead }.associate {
+                errors.filter { it.text in instead }.map {
                     val name = it.javaClass.name
-                    "$name: ${it.text}" to if (it in named) name else "$name: ${instead[it.text]}"
+                    Repeated("$name: ", it.text, if (it in named) name else "$name: ${instead[it.text]}")
                 }
             return Quotes(instead, repeated)
         }
@@ -77,9 +83,10 @@ private fun Throwable.quotesWhatItCouldNotRead() = this is SerializationExceptio
     this is URISyntaxException ||
     this is MalformedURLException
 
-/** "main" does not hold the message "in". */
-private fun String.asWholeWords(): Regex {
-    val start = if (first().isLetterOrDigit()) "(?<![\\p{L}\\p{N}_])" else ""
-    val end = if (last().isLetterOrDigit()) "(?![\\p{L}\\p{N}_])" else ""
-    return Regex(start + Regex.escape(this) + end)
+/** This as a pattern. "main" does not hold the message "in", but a long one is found wherever it stands. */
+private fun String.asPattern(): String {
+    val short = length < LONG_ENOUGH
+    val start = if (short && first().isLetterOrDigit()) "(?<![\\p{L}\\p{N}_])" else ""
+    val end = if (short && last().isLetterOrDigit()) "(?![\\p{L}\\p{N}_])" else ""
+    return start + Regex.escape(this) + end
 }

@@ -88,6 +88,21 @@ class ScrubberTest {
         }
     }
 
+    /** People and messages write a code in groups. */
+    @Test
+    fun aCodeInGroupsNeverSurvives() {
+        listOf("123 456", "12 34 56", "123  456", "123\t456", "123\u00a0456", "1234 5678", "1 2 3 4").forEach {
+            assertScrubbed("code: [removed]", "code: $it")
+            assertScrubbed("code=[removed]. Next", "code=$it. Next")
+            assertScrubbed("{\"code\":\"[removed]\"}", "{\"code\":\"$it\"}")
+        }
+        // A number after a status looks the same, and is not worth the risk.
+        assertScrubbed("code: [removed] retries", "code: 500 3 retries")
+        listOf("code: 500", "code=500 2nd try", "code: 500 at 12:30", "code=500\n3 retries").forEach {
+            assertScrubbed(it, it)
+        }
+    }
+
     @Test
     fun anAuthorizationValueNeverSurvives() {
         assertScrubbed("Authorization [removed]", "Authorization: Bearer abc.def-ghi")
@@ -145,7 +160,7 @@ class ScrubberTest {
     fun aHugeTextTakesNoTime() {
         val parts =
             listOf("x", "a.", "https://", "://a?", "?a", "?a=", "@", "x%40", "%25", "eyJ", "-eyJaaaa", "token=") +
-                listOf("code=", "code: a", "key")
+                listOf("code=", "code: a", "code: 1 ", "code: 1 1x", "1 ", "key")
         parts.forEach { scrubbed(it.repeat(200_000 / it.length)) }
     }
 

@@ -28,11 +28,14 @@ private val SECRET = Regex("(?i)((?:token|key|secret|password)$QUOTE[ \t]{0,3}[=
  * After a colon a name without digits stays too, for Play Billing writes "Response Code: BILLING_UNAVAILABLE".
  */
 private const val IN_A_CODE = "[^\\s&,;(){}\\[\\]\"'<>]"
+
+/** "123 456", as people write the code of a sign-in. A status with a number after it looks the same. */
+private const val IN_GROUPS = "[0-9]+(?:[ \t\u00a0]{1,3}[0-9]+)+(?!\\w)"
 private const val NO_SHORT_NUMBER = "(?!-?[0-9]{1,3}[.:]?(?!$IN_A_CODE))"
 private val CODE =
     Regex(
         "(?i)(code$QUOTE[ \t]{0,3}(?:=|:(?=[ \t]{0,3}$QUOTE$IN_A_CODE*[0-9]))[ \t]{0,3}$QUOTE)" +
-            "$NO_SHORT_NUMBER$IN_A_CODE+"
+            "(?:$IN_GROUPS|$NO_SHORT_NUMBER$IN_A_CODE+)"
     )
 
 // These run while the app is crashing. The possessive "*+" keeps them from trying a huge text again and again.
