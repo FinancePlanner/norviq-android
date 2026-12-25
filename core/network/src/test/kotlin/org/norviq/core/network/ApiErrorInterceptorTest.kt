@@ -4,7 +4,9 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import org.norviq.core.common.SafeToReport
 import org.norviq.core.model.ApiError
+import org.norviq.core.model.ApiException
 
 class ApiErrorInterceptorTest {
     @get:Rule
@@ -17,6 +19,19 @@ class ApiErrorInterceptorTest {
         }
 
         assertEquals(ApiError.Http(404, "not_found", "Stock not found", "r1"), fixture.errorOf { item() })
+    }
+
+    /** Every error on the way that repeats the words of the server says what to report in their place. */
+    @Test
+    fun theWordsOfTheServerAreNotForCrashReports() {
+        fixture.api.onCall = { status(422, """{"error":true,"code":"missing_price","reason":"No 1234.56 left"}""") }
+
+        val failure = fixture.failureOf { item() }
+        val errors = generateSequence<Throwable>(SessionException(failure)) { it.cause }.toList()
+
+        val telling = errors.filter { "1234.56" in it.message.orEmpty() }
+        assertEquals(listOf(SessionException::class, ApiException::class), telling.map { it::class })
+        assertEquals(List(2) { "HTTP 422 missing_price" }, telling.map { (it as? SafeToReport)?.report })
     }
 
     @Test

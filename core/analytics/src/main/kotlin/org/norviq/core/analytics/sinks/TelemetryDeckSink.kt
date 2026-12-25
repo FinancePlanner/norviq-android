@@ -1,63 +1,51 @@
 package org.norviq.core.analytics.sinks
 
 import android.content.Context
-import android.os.Handler
-import android.os.Looper
 import com.telemetrydeck.sdk.TelemetryDeck
-import com.telemetrydeck.sdk.TelemetryDeckIdentityProvider
-import com.telemetrydeck.sdk.TelemetryDeckSessionManagerProvider
-import com.telemetrydeck.sdk.TelemetryDeckSignalProcessor
 import com.telemetrydeck.sdk.providers.CalendarParameterProvider
 import com.telemetrydeck.sdk.providers.DisplayParameterProvider
 import com.telemetrydeck.sdk.providers.EnvironmentParameterProvider
 import com.telemetrydeck.sdk.providers.FileUserIdentityProvider
 import com.telemetrydeck.sdk.providers.PlatformContextProvider
-import com.telemetrydeck.sdk.providers.SessionTrackingSignalProvider
-import org.norviq.core.analytics.attempt
+import java.io.File
 
 /** Its session signals, and with them the phone, the screen, the language and the time: all but accessibility. */
-internal fun telemetryDeckBuilder(appId: String, identity: TelemetryDeckIdentityProvider, log: (String) -> Unit) =
-    TelemetryDeck.Builder()
-        .appID(appId)
-        .providers(
-            listOf(
-                EnvironmentParameterProvider(),
-                PlatformContextProvider(),
-                CalendarParameterProvider(),
-                DisplayParameterProvider()
-            )
+internal fun telemetryDeckBuilder(appId: String, state: TelemetryDeckState) = TelemetryDeck.Builder()
+    .appID(appId)
+    .providers(
+        listOf(
+            EnvironmentParameterProvider(),
+            PlatformContextProvider(),
+            CalendarParameterProvider(),
+            DisplayParameterProvider()
         )
-        .identityProvider(identity)
-        .sessionProvider(mainThreadSessions(log))
-        .sendNewSessionBeganSignal(true)
-        .testMode(false)
-        .showDebugLogs(false)
-
-/** Sessions follow the app's lifecycle, which can be observed from the main thread alone. */
-internal fun mainThreadSessions(log: (String) -> Unit): TelemetryDeckSessionManagerProvider {
-    val sessions = SessionTrackingSignalProvider()
-    return object : TelemetryDeckSessionManagerProvider by sessions {
-        override fun register(ctx: Context?, client: TelemetryDeckSignalProcessor) {
-            Handler(Looper.getMainLooper()).post {
-                attempt("TelemetryDeck", log) { sessions.register(ctx, client) }
-            }
-        }
-    }
-}
+    )
+    .identityProvider(FileUserIdentityProvider())
+    .storage(state.storage)
+    .sessionProvider(state.sessions)
+    .sendNewSessionBeganSignal(true)
+    .testMode(false)
+    .showDebugLogs(false)
 
 /** Counts sessions by itself and gets no event and no user. */
 internal class TelemetryDeckSink(
     context: Context,
     appId: String,
     log: (String) -> Unit,
-    private val identity: TelemetryDeckIdentityProvider = FileUserIdentityProvider(),
-    private val setUp: () -> Unit = { TelemetryDeck.start(context, telemetryDeckBuilder(appId, identity, log)) }
+    private val state: TelemetryDeckState = TelemetryDeckState(File(context.filesDir, "telemetrydeck"), log),
+    private val setUp: () -> Unit = { TelemetryDeck.start(context, telemetryDeckBuilder(appId, state)) }
 ) : AnalyticsSink {
     override val name = "TelemetryDeck"
     override val accepts = Accepts()
 
-    override fun start() = setUp()
+    override fun start(signedOut: Boolean) {
+        if (signedOut) state.delete()
+        setUp()
+    }
 
-    /** Takes a new anonymous ID, so that the next account on this phone does not go on with this one's. */
-    override fun reset() = identity.resetIdentity()
+    /**
+     * The next account on this phone starts from nothing: a new anonymous ID and session, no earlier ones and none of
+     * their lengths. TelemetryDeck counts it as a new installation.
+     */
+    override fun reset() = state.sessions.startOver(state::delete)
 }

@@ -1,22 +1,25 @@
 package org.norviq.core.analytics.sinks
 
 import android.os.Looper
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.ProcessLifecycleOwner
-import com.telemetrydeck.sdk.InMemoryStorage
 import com.telemetrydeck.sdk.TelemetryDeck
-import com.telemetrydeck.sdk.TelemetryDeckIdentityProvider
 import com.telemetrydeck.sdk.TelemetryDeckProvider
 import com.telemetrydeck.sdk.TelemetryDeckSignalProcessor
 import com.telemetrydeck.sdk.providers.AccessibilityProvider
+import com.telemetrydeck.sdk.providers.FileUserIdentityProvider
 import io.mockk.every
 import io.mockk.mockk
-import io.mockk.verify
+import java.io.File
 import java.util.UUID
 import kotlin.concurrent.thread
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertSame
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -28,13 +31,30 @@ import org.robolectric.Shadows.shadowOf
 @RunWith(RobolectricTestRunner::class)
 class TelemetryDeckSinkTest {
     private val context = RuntimeEnvironment.getApplication()
-    private val identity = mockk<TelemetryDeckIdentityProvider>(relaxed = true)
     private val log = mutableListOf<String>()
-    private val sink = TelemetryDeckSink(context, APP_ID, log::add, identity) {}
+    private val state = TelemetryDeckState(File(context.filesDir, "telemetrydeck"), log::add)
+    private val lifecycle = ProcessLifecycleOwner.get().lifecycle as LifecycleRegistry
+    private val signals = mutableListOf<String>()
+
+    /** The SDK as the sessions see it: it keeps its state where the builder is told to. */
+    private val client =
+        mockk<TelemetryDeckSignalProcessor>(relaxed = true) {
+            every { storage } returns state.storage
+            every { processSignal(any(), any(), any(), any()) } answers { signals += firstArg<String>() }
+        }
+
+    @After
+    fun stopObserving() {
+        state.sessions.stop()
+        idle()
+        lifecycle.currentState = Lifecycle.State.CREATED
+    }
+
+    private fun idle() = shadowOf(Looper.getMainLooper()).idle()
 
     /** The builder has no getters. */
     private fun setting(name: String): Any? {
-        val builder = telemetryDeckBuilder(APP_ID, identity, log::add)
+        val builder = telemetryDeckBuilder(APP_ID, state)
         return TelemetryDeck.Builder::class.java.getDeclaredField(name).apply { isAccessible = true }.get(builder)
     }
 
@@ -44,8 +64,9 @@ class TelemetryDeckSinkTest {
         assertEquals(true, setting("sendNewSessionBeganSignal"))
         assertEquals("a debuggable app would send test signals", false, setting("testMode"))
         assertEquals(false, setting("showDebugLogs"))
-        assertSame(identity, setting("identityProvider"))
-        assertEquals("nobody", null, setting("defaultUser"))
+        assertEquals("what it keeps can be deleted", state.storage, setting("storage"))
+        assertEquals(state.sessions, setting("sessionProvider"))
+        assertNull("nobody", setting("defaultUser"))
     }
 
     /** Bold text, font size, inverted colours: how somebody sees is nobody's business. */
@@ -60,48 +81,103 @@ class TelemetryDeckSinkTest {
 
     @Test
     fun aMalformedAppIdIsRefused() {
-        assertThrows(IllegalArgumentException::class.java) { telemetryDeckBuilder("dummy", identity, log::add) }
+        assertThrows(IllegalArgumentException::class.java) { telemetryDeckBuilder("dummy", state) }
     }
 
     @Test
     fun takesNoEventAndNoUser() {
+        val sink = TelemetryDeckSink(context, APP_ID, log::add, state) {}
+
         assertFalse(sink.accepts.event("App Launched"))
         assertFalse(sink.accepts.properties)
         assertFalse(sink.accepts.identity)
     }
 
-    @Test
-    fun startsWithItsSetUp() {
-        var started = 0
-
-        TelemetryDeckSink(context, APP_ID, log::add, identity) { started++ }.start()
-
-        assertEquals(1, started)
-    }
-
     /** The lifecycle takes observers on the main thread alone, and the SDK hides that it refused this one. */
     @Test
     fun sessionsAreCountedAlthoughTheSdkStartsInTheBackground() {
-        val lifecycle = ProcessLifecycleOwner.get().lifecycle as LifecycleRegistry
         val before = lifecycle.observerCount
-        val client = mockk<TelemetryDeckSignalProcessor>(relaxed = true) { every { storage } returns InMemoryStorage() }
-        val sessions = mainThreadSessions(log::add)
 
-        thread { runCatching { sessions.register(context, client) } }.join()
-        shadowOf(Looper.getMainLooper()).idle()
-
+        thread { runCatching { state.sessions.register(context, client) } }.join()
+        idle()
         assertEquals(before + 1, lifecycle.observerCount)
+
+        thread { runCatching { state.sessions.stop() } }.join()
+        idle()
+        assertEquals(before, lifecycle.observerCount)
         assertEquals(emptyList<String>(), log)
     }
 
-    @Test
-    fun resetTakesANewAnonymousId() {
-        sink.reset()
+    /** The anonymous ID the SDK sends, which it makes up if there is none. */
+    private fun anonymousId() =
+        FileUserIdentityProvider().apply { register(context, client) }.calculateIdentity(null, null)
 
-        verify { identity.resetIdentity() }
+    /** What the SDK adds to a signal about earlier use of the app. */
+    private fun history() = state.sessions.enrich("any", null, emptyMap())
+
+    private fun openAndClose(times: Int) = repeat(times) {
+        lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_START)
+        lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_STOP)
+        state.sessions.startNewSession(UUID.randomUUID())
+    }
+
+    @Test
+    fun resetLeavesNothingOfTheUserBefore() {
+        val sink = TelemetryDeckSink(context, APP_ID, log::add, state) { state.sessions.register(context, client) }
+        sink.start(signedOut = false)
+        idle()
+        openAndClose(times = 3)
+        lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_START)
+        val id = anonymousId()
+        val session = checkNotNull(state.sessions.getCurrentSessionID())
+        assertEquals("4", history()[SESSIONS])
+        assertNotNull(history()[PREVIOUS_LENGTH])
+        val observers = lifecycle.observerCount
+
+        thread { sink.reset() }.join()
+        idle()
+
+        assertNotEquals(id, anonymousId())
+        assertNotEquals(session, checkNotNull(state.sessions.getCurrentSessionID()))
+        assertEquals("1", history()[SESSIONS])
+        assertNull(history()[PREVIOUS_LENGTH])
+        assertEquals("the sessions before are over", observers, lifecycle.observerCount)
+        lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_STOP)
+        lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_START)
+        assertEquals("nor does the SDK write it back", "1", history()[SESSIONS])
+        assertEquals(emptyList<String>(), log)
+    }
+
+    /** Otherwise the first session would still go out under the ID of who signed out. */
+    @Test
+    fun whoSignedOutBeforeTheStartIsForgottenFirst() {
+        val id = anonymousId()
+        assertEquals("it is kept", id, anonymousId())
+        var atTheStart: String? = null
+        val sink = TelemetryDeckSink(context, APP_ID, log::add, state) { atTheStart = anonymousId() }
+
+        sink.start(signedOut = false)
+        assertEquals(id, atTheStart)
+
+        sink.start(signedOut = true)
+        assertNotEquals(id, atTheStart)
+    }
+
+    /** Then the SDK would go on under their ID. */
+    @Test
+    fun ifTheUserCannotBeForgottenNothingStarts() {
+        File(context.filesDir, "telemetrydeck/no file/x").mkdirs()
+        var started = false
+        val sink = TelemetryDeckSink(context, APP_ID, log::add, state) { started = true }
+
+        assertThrows(IllegalStateException::class.java) { sink.start(signedOut = true) }
+
+        assertFalse(started)
     }
 
     private companion object {
         const val APP_ID = "00000000-0000-4000-8000-000000000000"
+        const val SESSIONS = "TelemetryDeck.Retention.totalSessionsCount"
+        const val PREVIOUS_LENGTH = "TelemetryDeck.Retention.previousSessionSeconds"
     }
 }

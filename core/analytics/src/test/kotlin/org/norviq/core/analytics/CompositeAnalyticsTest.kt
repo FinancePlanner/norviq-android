@@ -1,6 +1,7 @@
 package org.norviq.core.analytics
 
 import java.math.BigDecimal
+import java.math.BigInteger
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestCoroutineScheduler
@@ -34,7 +35,7 @@ class CompositeAnalyticsTest {
         analytics.reset()
         runBackground()
 
-        val expected = listOf("start", "track stock_detail_viewed {symbol=NVDA}", "identify $ALICE", "reset")
+        val expected = listOf("start", "track stock_detail_viewed {symbol=NVDA}", "identify $ALICE_UPPER", "reset")
         assertEquals(expected, sink.calls)
         assertEquals(expected, other.calls)
         assertEquals(emptyList<String>(), log)
@@ -72,7 +73,7 @@ class CompositeAnalyticsTest {
         analytics.track("three")
         runBackground()
 
-        assertEquals(listOf("start", "track one", "identify $ALICE", "track two", "track three"), sink.calls)
+        assertEquals(listOf("start", "track one", "identify $ALICE_UPPER", "track two", "track three"), sink.calls)
     }
 
     @Test
@@ -80,8 +81,8 @@ class CompositeAnalyticsTest {
         lateinit var analytics: Analytics
         val slow =
             object : AnalyticsSink by sink {
-                override fun start() {
-                    sink.start()
+                override fun start(signedOut: Boolean) {
+                    sink.start(signedOut)
                     analytics.track("during start")
                 }
             }
@@ -114,11 +115,12 @@ class CompositeAnalyticsTest {
         analytics.start()
         runBackground()
 
-        assertEquals(listOf("start") + List(99) { "track event $it" } + "identify $ALICE", sink.calls)
+        assertEquals(listOf("start") + List(99) { "track event $it" } + "identify $ALICE_UPPER", sink.calls)
     }
 
+    /** A service that starts first and is told later has already said something under the old identity. */
     @Test
-    fun resetBeforeStartDropsWhatWaitedButStillForgetsTheUserOfAnEarlierRun() {
+    fun resetBeforeStartDropsWhatWaitedAndEverySinkStartsWithoutTheUserOfAnEarlierRun() {
         val analytics = analytics()
         analytics.identify(ALICE)
         analytics.track("hers")
@@ -129,7 +131,7 @@ class CompositeAnalyticsTest {
         analytics.start()
         runBackground()
 
-        assertEquals(listOf("start", "reset", "identify $BOB", "track his"), sink.calls)
+        assertEquals(listOf("start signed out", "identify $BOB", "track his"), sink.calls)
     }
 
     @Test
@@ -154,6 +156,17 @@ class CompositeAnalyticsTest {
         analytics.start()
         analytics.reset()
         assertEquals(listOf("user null", "user null"), crashReporter.calls)
+    }
+
+    /** So that who signs somebody in has one call to make, as for signing out. */
+    @Test
+    fun identifyTellsTheCrashReporterAtOnce() {
+        val analytics = analytics()
+
+        analytics.identify(ALICE)
+        analytics.identify("someone@example.org")
+
+        assertEquals(listOf("user $ALICE_UPPER"), crashReporter.calls)
     }
 
     @Test
@@ -184,7 +197,7 @@ class CompositeAnalyticsTest {
         analytics.track("two")
         runBackground()
 
-        val expected = listOf("start", "track one", "identify $ALICE", "reset", "track two")
+        val expected = listOf("start", "track one", "identify $ALICE_UPPER", "reset", "track two")
         assertEquals(expected, sink.calls)
         assertEquals("a failure is no reason to skip the next call", expected, failing.calls)
     }
@@ -241,8 +254,9 @@ class CompositeAnalyticsTest {
                 "count" to 3,
                 "big" to 3L,
                 "ratio" to 0.5,
-                "decimal" to BigDecimal("1.5"),
                 "flag" to true,
+                "decimal" to BigDecimal("1.5"),
+                "big integer" to BigInteger("15"),
                 "too long" to "x".repeat(201),
                 "nan" to Double.NaN,
                 "infinite" to Double.NEGATIVE_INFINITY,
@@ -259,12 +273,11 @@ class CompositeAnalyticsTest {
         runBackground()
 
         val sent = sink.calls.last()
-        listOf("text", "longest", "count", "big", "ratio", "decimal", "flag").forEach {
+        listOf("text", "longest", "count", "big", "ratio", "flag").forEach {
             assertTrue(it, "$it=${properties[it]}" in sent)
         }
-        listOf("too long", "nan", "infinite", "float nan", "null", "list", "map", "object", "char").forEach {
-            assertFalse(it, "$it=" in sent)
-        }
+        val refused = properties.keys - setOf("text", "longest", "count", "big", "ratio", "flag")
+        refused.forEach { assertFalse(it, "$it=" in sent) }
     }
 
     @Test
@@ -302,7 +315,7 @@ class CompositeAnalyticsTest {
         analytics.identify(BOB)
         runBackground()
 
-        assertEquals(listOf("start", "identify $ALICE", "identify $BOB"), sink.calls)
+        assertEquals(listOf("start", "identify $ALICE_UPPER", "identify $BOB"), sink.calls)
         assertEquals("the log does not say who", List(refused.size) { "identify: not a UUID" }, log)
     }
 }

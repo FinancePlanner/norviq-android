@@ -2,6 +2,7 @@ package org.norviq.core.model
 
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import org.norviq.core.common.SafeToReport
 
 class ApiErrorParserTest {
     private fun fixture(name: String): String =
@@ -170,5 +171,31 @@ class ApiErrorParserTest {
         assertEquals(error, exception.error)
         assertEquals("offline", exception.message)
         assertEquals("bad", ApiException(ApiError.Decoding("bad")).message)
+    }
+
+    /** What the server wrote can hold an amount or a name, and so can a code that is no code. */
+    @Test
+    fun aCrashReportGetsTheStatusAndTheCodeAndNotTheWordsOfTheServer() {
+        val words = "No 1234.56 left for someone@example.org"
+        val reports =
+            mapOf(
+                ApiError.Http(422, "missing_price", words, "r1", mapOf("note" to words)) to "HTTP 422 missing_price",
+                ApiError.Http(402, "INSUFFICIENT_CREDITS", words, null) to "HTTP 402 INSUFFICIENT_CREDITS",
+                ApiError.Http(500, null, words, null) to "HTTP 500",
+                ApiError.Http(500, words, words, null) to "HTTP 500",
+                ApiError.Http(500, "sell all", words, null) to "HTTP 500",
+                ApiError.Http(500, "1234.56", words, null) to "HTTP 500",
+                ApiError.Http(500, "x".repeat(51), words, null) to "HTTP 500",
+                ApiError.UpgradeRequired(words, words, words, words, 1, 2) to "Upgrade required",
+                ApiError.AiConsentRequired(words) to "AI consent required",
+                ApiError.Unauthorized(words) to "Unauthorized",
+                ApiError.Network("timeout") to "timeout",
+                ApiError.Decoding("Unreadable reply") to "Unreadable reply"
+            )
+
+        reports.forEach { (error, report) ->
+            val exception: SafeToReport = ApiException(error)
+            assertEquals(report, exception.report)
+        }
     }
 }

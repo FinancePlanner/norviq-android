@@ -89,8 +89,24 @@ ABI; an APK for all of them holds four.
 | TelemetryDeck | 0.20 MB | 0.20 MB | `ktor-client` and `kotlinx-io` (Apache-2.0), `slf4j-api` (MIT), `androidx.appcompat` (Apache-2.0) |
 
 What each of them sends, and what it is kept from sending, is in `core/analytics`: every switch is set
-there by hand, and a test holds it. After upgrading one, read its configuration class for new switches:
-no test can know a switch that did not exist.
+there by hand, and a test holds it. No test can know a switch that did not exist, so after every upgrade
+of one of them, and before merging it:
+
+1. Read what is new in its configuration class (`PostHogConfig` and `PostHogAndroidConfig`,
+   `SentryOptions` and `SentryAndroidOptions`, `TelemetryDeck.Builder`), and set each new switch by hand.
+2. For PostHog, read what it takes from its server (`PostHogRemoteConfig`), and add anything new to the
+   answers in `tools/sdk-probe/SdkProbeTest.kt.txt`.
+3. Run the probe. It starts the real SDKs with our settings in a throwaway copy of the repo, about a
+   minute, with a stub in memory for a server; any other connection fails it:
+
+   ```sh
+   scripts/probe-sdks.sh
+   ```
+
+   It must end with "All passed". PostHog must start nothing its server asks for, and the run with its
+   switches on must start replay and the crash handler, or the first proves nothing.
+4. Compare the fields it prints with those of the version before (run it on `main`) and with the privacy
+   page. A new field of PostHog is dropped until it is on the list in `PostHogFields.kt`.
 
 ## Gradle plugins
 

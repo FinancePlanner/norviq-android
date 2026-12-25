@@ -8,13 +8,14 @@ internal interface AnalyticsSink {
     /** What this service may be told. The rest never reaches it. */
     val accepts: Accepts
 
-    fun start()
+    /** With [signedOut], somebody signed out since the last run: nothing may leave under their identity any more. */
+    fun start(signedOut: Boolean)
 
     fun track(event: String, properties: Map<String, Any>) = Unit
 
     fun identify(userId: String) = Unit
 
-    /** Forgets the user, whom an earlier run of the app may have left behind. */
+    /** Forgets the user. */
     fun reset() = Unit
 }
 

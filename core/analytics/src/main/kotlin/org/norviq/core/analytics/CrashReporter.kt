@@ -5,10 +5,16 @@ interface CrashReporter {
     /** Starts reporting. The first thing `Application.onCreate` does, so that a crash during launch is reported. */
     fun start()
 
-    /** The UUID of the signed-in user, or null for nobody. Anything else counts as nobody. */
+    /**
+     * The UUID of the signed-in user, or null for nobody. Anything else counts as nobody. [Analytics] calls it when
+     * somebody signs in or out.
+     */
     fun setUser(userId: String?)
 
-    /** Reports an error the app recovered from. */
+    /**
+     * Reports an error the app recovered from. One whose message can quote a server or a person should be
+     * [SafeToReport][org.norviq.core.common.SafeToReport].
+     */
     fun record(throwable: Throwable)
 
     /** Leaves a note that goes along with the next report. */

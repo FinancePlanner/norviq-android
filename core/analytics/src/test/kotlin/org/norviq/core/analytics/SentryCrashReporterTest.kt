@@ -11,12 +11,16 @@ import io.sentry.Sentry
 import io.sentry.SentryClient
 import io.sentry.SentryEnvelope
 import io.sentry.SentryEvent
+import io.sentry.SpanContext
+import io.sentry.SpanId
 import io.sentry.android.core.BuildInfoProvider
 import io.sentry.android.core.SentryAndroidOptions
 import io.sentry.protocol.Contexts
 import io.sentry.protocol.Device
 import io.sentry.protocol.Message
 import io.sentry.protocol.Request
+import io.sentry.protocol.SentryId
+import io.sentry.protocol.SentrySpan
 import io.sentry.protocol.SentryTransaction
 import io.sentry.protocol.TransactionInfo
 import io.sentry.protocol.User
@@ -25,6 +29,11 @@ import io.sentry.transport.RateLimiter
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.StringWriter
+import java.net.MalformedURLException
+import java.net.URI
+import java.net.URISyntaxException
+import java.net.URL
+import java.text.ParseException
 import java.time.LocalDate
 import java.util.Date
 import kotlinx.serialization.SerializationException
@@ -37,17 +46,22 @@ import okhttp3.OkHttpClient
 import okhttp3.Request.Builder
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.norviq.core.common.SafeToReport
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 
 private const val INSTALLATION = "0123456789abcdef0123456789abcdef"
 private const val AMOUNT = "1234.56"
 private const val EMAIL = "someone@example.org"
+private val TRACE_ID = Regex("\"trace_id\":\"([0-9a-f]{32})\"")
 
 /** Reports go through Sentry's own client and event processors, and end in [sent] and not on the network. */
 @RunWith(RobolectricTestRunner::class)
@@ -164,6 +178,50 @@ class SentryCrashReporterTest {
         assertReportedWithout(checkNotNull(date), "1990-01-02")
     }
 
+    /** A URL that does not parse is quoted whole, whatever somebody typed into it. */
+    @Test
+    fun aUrlThatDidNotParseIsNotQuoted() {
+        val typed =
+            listOf(
+                "https://a.org/s?note=sell all&amount=$AMOUNT",
+                "https://a.org/s?note=it's 500 euros&amount=$AMOUNT",
+                "https://a.org/s?note=sell\nall&amount=$AMOUNT",
+                "https://a.org/sell all $AMOUNT"
+            )
+        typed.forEach { url ->
+            val syntax = assertThrows(URISyntaxException::class.java) { URI(url) }
+            assertReportedWithout(syntax, AMOUNT)
+            sent.clear()
+            val wrapped = assertThrows(IllegalArgumentException::class.java) { URI.create(url) }
+            val report = assertReportedWithout(wrapped, AMOUNT)
+            assertTrue(report, "\"value\":\"java.net.URISyntaxException\"" in report)
+            sent.clear()
+        }
+        val noProtocol = assertThrows(MalformedURLException::class.java) { URL("sell all $AMOUNT") }
+        assertReportedWithout(noProtocol, AMOUNT)
+    }
+
+    @Test
+    fun aTextThatDidNotParseIsNotQuoted() {
+        assertReportedWithout(ParseException("Unparseable amount: $AMOUNT", 0), AMOUNT)
+    }
+
+    /** What a server says can hold anything. The error knows which part of it is safe. */
+    @Test
+    fun anErrorThatSaysWhatIsSafeToReportIsReportedByThatAlone() {
+        class ServerFailure :
+            IOException("No $AMOUNT for $EMAIL"),
+            SafeToReport {
+            override val report = "HTTP 422 LOW_CASH"
+        }
+
+        val direct = assertReportedWithout(ServerFailure(), AMOUNT)
+        assertTrue(direct, "\"value\":\"HTTP 422 LOW_CASH\"" in direct)
+        sent.clear()
+        val failure = ServerFailure()
+        assertReportedWithout(IllegalStateException("Could not buy: ${failure.message}", failure), AMOUNT)
+    }
+
     /** It gives up by itself: a timeout of JUnit only interrupts the thread, which a loop does not notice. */
     @Test
     fun aCauseThatLoopsIsReportedOnce() {
@@ -199,7 +257,6 @@ class SentryCrashReporterTest {
             val report = assertReportedWithout(failure, "my+private+note", "limit=77", "secret-token-1")
 
             assertTrue("/v1/stocks/search" in report)
-            assertTrue("code=500" in report)
         }
     }
 
@@ -254,18 +311,30 @@ class SentryCrashReporterTest {
         assertFalse(json, "host-of-somebody" in json)
     }
 
+    /** What somebody did just before signing in is still theirs, and part of the same trace. */
+    @Test
+    fun signingInKeepsWhatWasLeftBefore() {
+        reporter.breadcrumb("opened the sign-in screen")
+        reporter.record(IllegalStateException("one"))
+        reporter.setUser(ALICE)
+        reporter.record(IllegalStateException("two"))
+
+        assertTrue("opened the sign-in screen" in sent.last())
+        assertEquals(1, sent.flatMap { report -> TRACE_ID.findAll(report).map { it.groupValues[1] } }.toSet().size)
+    }
+
     @Test
     fun theUserIsAUuidAndNothingElse() {
         reporter.setUser(ALICE)
         reporter.record(IllegalStateException("one"))
 
-        assertTrue(sent.single(), "\"user\":{\"id\":\"$ALICE\"}" in sent.single())
+        assertTrue(sent.single(), "\"user\":{\"id\":\"$ALICE_UPPER\"}" in sent.single())
     }
 
     @Test
     fun anythingButAUuidIsNobody() {
         reporter.setUser(ALICE)
-        assertEquals(ALICE, isolationScope.user?.id)
+        assertEquals(ALICE_UPPER, isolationScope.user?.id)
         reporter.setUser(EMAIL)
         assertNull(isolationScope.user)
         reporter.record(IllegalStateException("one"))
@@ -286,13 +355,27 @@ class SentryCrashReporterTest {
 
         val installation = checkNotNull(installationOfTheSdk())
         sent.forEach {
-            assertFalse(it, ALICE in it)
+            assertFalse(it, it.contains(ALICE, ignoreCase = true))
             assertFalse(it, "hers" in it)
             assertFalse(it, installation in it)
             assertFalse(it, "boot_time" in it)
         }
         assertTrue("\"device\"" in sent.first())
         assertTrue(BOB in sent.last())
+    }
+
+    /** Every report carries the ID of a trace, which stays the same until something starts a new one. */
+    @Test
+    fun signingOutStartsANewTrace() {
+        reporter.setUser(ALICE)
+        repeat(2) { reporter.record(IllegalStateException("hers")) }
+        reporter.setUser(null)
+        reporter.record(IllegalStateException("nobody's"))
+
+        val traces = sent.map { report -> TRACE_ID.findAll(report).map { it.groupValues[1] }.toSet() }
+        assertEquals("one trace in a report: $traces", listOf(1, 1, 1), traces.map { it.size })
+        assertEquals("the same user", traces[0], traces[1])
+        assertNotEquals("signed out", traces[1], traces[2])
     }
 
     /** What the SDK made up, for this test or one before. */
@@ -316,6 +399,67 @@ class SentryCrashReporterTest {
         assertNull(clean.user)
         assertAnonymous(clean.contexts)
         assertEquals("https://norviq.org/", clean.breadcrumbs?.single()?.message)
+    }
+
+    private fun trace(name: String, vararg spans: SentrySpan) =
+        SentryTransaction(name, 1.0, 2.0, spans.toList(), emptyMap(), TransactionInfo("custom")).apply {
+            contexts.setTrace(SpanContext("ui.load"))
+        }
+
+    private fun span(description: String?, data: Map<String, Any>? = null, tags: Map<String, String> = emptyMap()) =
+        SentrySpan(
+            1.0,
+            2.0,
+            SentryId(),
+            SpanId(),
+            null,
+            "http.client",
+            description,
+            null,
+            null,
+            tags.toMutableMap(),
+            emptyMap(),
+            data
+        )
+
+    private fun json(value: Any) = StringWriter().also { options.serializer.serialize(value, it) }.toString()
+
+    /** The SDK offers no way to change one, and repeats it in the envelope around the trace. */
+    @Test
+    fun aTraceWithSomethingPrivateInItsNameIsNotSent() {
+        val hook = checkNotNull(options.beforeSendTransaction)
+
+        assertNull(hook.execute(trace("GET https://a.org/s?note=sell"), Hint()))
+        assertNull(hook.execute(trace("plan of $EMAIL"), Hint()))
+        assertNotNull(hook.execute(trace("MainActivity"), Hint()))
+    }
+
+    @Test
+    fun theSpansOfATraceAreCleaned() {
+        val secret = "https://a.org/s?note=abc123"
+        val trace =
+            trace(
+                "MainActivity",
+                span("GET $secret"),
+                span("GET https://a.org/s", mapOf("url" to secret, "status" to 200, "object" to listOf(secret))),
+                span(null, tags = mapOf("tag" to secret))
+            )
+        checkNotNull(trace.contexts.trace).apply {
+            description = secret
+            setData("url", secret)
+            setTag("tag", secret)
+        }
+        assertTrue("abc123" in json(trace))
+
+        val clean = checkNotNull(checkNotNull(options.beforeSendTransaction).execute(trace, Hint()))
+
+        assertFalse(json(clean), "abc123" in json(clean))
+        assertEquals(
+            "the span whose text cannot be changed is gone",
+            listOf("GET https://a.org/s", null),
+            clean.spans.map { it.description }
+        )
+        assertEquals(mapOf("url" to "https://a.org/s", "status" to 200), clean.spans.first().data)
     }
 
     private fun phone() = Device().apply {

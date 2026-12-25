@@ -1,6 +1,7 @@
 package org.norviq.core.model
 
 import java.io.IOException
+import org.norviq.core.common.SafeToReport
 
 /** Why an API call failed. */
 sealed interface ApiError {
@@ -34,4 +35,24 @@ sealed interface ApiError {
 }
 
 /** Carries an [ApiError] through code that expects an [IOException], such as OkHttp interceptors. */
-class ApiException(val error: ApiError) : IOException(error.message)
+class ApiException(val error: ApiError) :
+    IOException(error.message),
+    SafeToReport {
+    override val report: String get() = error.report()
+}
+
+/** The code comes from the server like its words do. This is what one looks like, and an amount or a name does not. */
+private val CODE = Regex("[A-Za-z_-]{1,50}")
+
+private fun ApiError.report(): String = when (this) {
+    is ApiError.Http -> listOfNotNull("HTTP $status", code?.takeIf(CODE::matches)).joinToString(" ")
+
+    is ApiError.UpgradeRequired -> "Upgrade required"
+
+    is ApiError.AiConsentRequired -> "AI consent required"
+
+    is ApiError.Unauthorized -> "Unauthorized"
+
+    // Our own words, or those of the network library.
+    is ApiError.Network, is ApiError.Decoding -> message
+}

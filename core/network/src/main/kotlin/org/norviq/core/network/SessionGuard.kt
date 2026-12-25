@@ -14,6 +14,7 @@ import okhttp3.Call
 import okhttp3.HttpUrl
 import okhttp3.Request
 import org.norviq.core.common.AppEnvironment
+import org.norviq.core.common.SafeToReport
 import org.norviq.core.model.ApiError
 import org.norviq.core.model.ApiException
 
@@ -132,7 +133,9 @@ internal fun Request.authorizedWith(tokens: SessionTokens, session: CallSession)
 private val SessionTokens.authorization: String get() = "Bearer $accessToken"
 
 /** A failure to check or refresh the session, as opposed to a failure of the call itself. */
-internal class SessionException(val error: ApiException) : IOException(error.message, error)
+internal class SessionException(val error: ApiException) :
+    IOException(error.message, error),
+    SafeToReport by error
 
 /**
  * The error for session code that failed, whatever threw: the store, the clock, or a token that does not fit a

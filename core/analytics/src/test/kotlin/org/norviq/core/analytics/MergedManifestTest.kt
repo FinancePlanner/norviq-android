@@ -1,5 +1,6 @@
 package org.norviq.core.analytics
 
+import android.content.pm.PackageManager.GET_ACTIVITIES
 import android.content.pm.PackageManager.GET_META_DATA
 import android.content.pm.PackageManager.GET_PERMISSIONS
 import android.content.pm.PackageManager.GET_PROVIDERS
@@ -17,7 +18,8 @@ import org.robolectric.RuntimeEnvironment
 class MergedManifestTest {
     private val app =
         RuntimeEnvironment.getApplication().run {
-            val everything = GET_PROVIDERS or GET_PERMISSIONS or GET_SERVICES or GET_RECEIVERS or GET_META_DATA
+            val parts = GET_PROVIDERS or GET_ACTIVITIES or GET_SERVICES or GET_RECEIVERS
+            val everything = parts or GET_PERMISSIONS or GET_META_DATA
             packageManager.getPackageInfo(packageName, everything)
         }
 
@@ -31,6 +33,27 @@ class MergedManifestTest {
         val metaData = checkNotNull(app.applicationInfo?.metaData)
         assertEquals(true, metaData.containsKey("io.sentry.auto-init"))
         assertFalse(metaData.getBoolean("io.sentry.auto-init"))
+    }
+
+    /** The one provider that is left starts whatever is named inside it. These are libraries the SDKs use. */
+    @Test
+    fun noSdkStartsThroughAndroidxStartup() {
+        val startup = checkNotNull(app.providers).single { it.name == "androidx.startup.InitializationProvider" }
+
+        assertEquals(
+            setOf(
+                "androidx.emoji2.text.EmojiCompatInitializer",
+                "androidx.lifecycle.ProcessLifecycleInitializer",
+                "androidx.profileinstaller.ProfileInstallerInitializer",
+                "okhttp3.internal.platform.PlatformInitializer"
+            ),
+            checkNotNull(startup.metaData).keySet()
+        )
+    }
+
+    @Test
+    fun theSdksAddNoScreen() {
+        assertEquals(emptyList<String>(), app.activities.orEmpty().map { it.name })
     }
 
     @Test

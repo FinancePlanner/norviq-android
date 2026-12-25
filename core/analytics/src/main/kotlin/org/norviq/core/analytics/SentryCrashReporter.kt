@@ -15,11 +15,15 @@ internal class SentryCrashReporter(
     override fun start() = guarded { init(settings) }
 
     override fun setUser(userId: String?) = guarded {
-        val user = userId?.takeIf { it.isUuid() }?.let { User().apply { id = it } }
+        val user = userId?.asUserId()?.let { User().apply { id = it } }
         with(scopes()) {
             setUser(user)
-            // They tell what the user before did.
-            if (user == null) clearBreadcrumbs()
+            if (user == null) {
+                // They tell what the user before did.
+                clearBreadcrumbs()
+                // Given no trace to continue it starts a new one. Every report carries the ID of the current one.
+                continueTrace(null, null)
+            }
         }
     }
 

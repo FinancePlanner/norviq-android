@@ -1,29 +1,70 @@
 package org.norviq.core.analytics.sinks
 
+import android.telephony.TelephonyManager
 import com.posthog.PersonProfiles
+import com.posthog.PostHogEvent
 import com.posthog.PostHogInterface
 import com.posthog.android.PostHogAndroidConfig
+import com.posthog.internal.PostHogContext
 import com.posthog.internal.PostHogPreferences
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.slot
 import io.mockk.verify
 import io.mockk.verifyOrder
+import java.util.concurrent.Executor
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.norviq.core.analytics.ALICE
+import org.norviq.core.analytics.ALICE_UPPER
 import org.norviq.core.analytics.BOB
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 
 @RunWith(RobolectricTestRunner::class)
 class PostHogSinkTest {
     private val client = mockk<PostHogInterface>(relaxed = true)
     private val preferences = mockk<PostHogPreferences>(relaxed = true)
+    private val context = RuntimeEnvironment.getApplication()
+    private lateinit var config: PostHogAndroidConfig
     private val sink =
-        PostHogSink(RuntimeEnvironment.getApplication(), "dummy", client) { it.cachePreferences = preferences }
+        PostHogSink(context, "dummy", client) {
+            config = it
+            it.cachePreferences = preferences
+        }
+
+    /** What the SDK would send of [event], or null if a hook drops it. An error in a hook is for the SDK to catch. */
+    private fun PostHogAndroidConfig.sends(event: PostHogEvent) =
+        beforeSendList.fold<_, PostHogEvent?>(event) { before, hook -> before?.let(hook::run) }
+
+    private fun event(name: String, properties: Map<String, Any>, distinctId: String = "somebody") =
+        PostHogEvent(name, distinctId, properties.toMutableMap())
+
+    /** Everything the SDK can say about this phone, from its own class. No public way leads there without a start. */
+    private fun sdkContext(): Map<String, Any> {
+        shadowOf(context.getSystemService(TelephonyManager::class.java)).setNetworkOperatorName("Carrier")
+        System.setProperty("http.agent", "Dalvik/2.1.0 (Linux; U; Android 16; Pixel Build/BP2A)")
+        val made =
+            Class.forName("com.posthog.android.internal.PostHogAndroidContext").declaredConstructors
+                .single { it.parameterCount == 5 }
+                .apply { isAccessible = true }
+                .newInstance(
+                    context,
+                    postHogConfig("dummy"),
+                    { context.packageManager.getPackageInfo(context.packageName, 0).apply { versionName = "0.1.0" } },
+                    { mapOf("\$network_wifi" to true, "\$network_cellular" to false) },
+                    Executor(Runnable::run)
+                ) as PostHogContext
+        return made.getStaticContext() + made.getDynamicContext() + made.getSdkInfo()
+    }
 
     @Test
     fun onlyLifecycleEventsAreCollectedByTheSdk() {
@@ -73,19 +114,171 @@ class PostHogSinkTest {
 
     @Test
     fun startsWithItsSettings() {
-        val started = mutableListOf<PostHogAndroidConfig>()
+        sink.start(signedOut = false)
 
-        PostHogSink(RuntimeEnvironment.getApplication(), "dummy", client, started::add).start()
+        assertEquals("https://eu.i.posthog.com", config.host)
+        assertFalse(config.surveys)
+        verify(exactly = 0) { client.reset() }
+    }
 
-        assertEquals("https://eu.i.posthog.com", started.single().host)
-        assertFalse(started.single().surveys)
+    @After
+    fun forgetTheUserAgent() {
+        System.clearProperty("http.agent")
+    }
+
+    /** The properties the SDK is given for an event of ours. */
+    private fun captured(event: String, properties: Map<String, Any>): Map<String, Any> {
+        val given = slot<Map<String, Any>>()
+        sink.track(event, properties)
+        verify { client.capture(event, properties = capture(given)) }
+        return given.captured
     }
 
     @Test
-    fun passesEventsOn() {
-        sink.track("stock_detail_viewed", mapOf("symbol" to "NVDA"))
+    fun ofWhatTheSdkAddsOnlyTheListedFieldsLeave() {
+        val phone = sdkContext()
+        val dropped =
+            setOf(
+                "\$app_name",
+                "\$app_namespace",
+                "\$device_name",
+                "\$is_emulator",
+                "\$is_sideloaded",
+                "\$network_carrier",
+                "\$network_cellular",
+                "\$network_wifi",
+                "\$raw_user_agent",
+                "\$screen_density",
+                "\$user_agent"
+            )
+        val kept =
+            setOf(
+                "\$app_build",
+                "\$app_version",
+                "\$device_manufacturer",
+                "\$device_model",
+                "\$device_type",
+                "\$lib",
+                "\$lib_version",
+                "\$locale",
+                "\$os_name",
+                "\$os_version",
+                "\$screen_height",
+                "\$screen_width",
+                "\$timezone"
+            )
+        assertEquals("a field of the SDK that nobody decided on", dropped + kept, phone.keys)
 
-        verify { client.capture("stock_detail_viewed", properties = mapOf("symbol" to "NVDA")) }
+        val sent = checkNotNull(postHogConfig("dummy").sends(event("one of ours", phone)))
+
+        assertEquals(phone.filterKeys { it in kept }, sent.properties)
+    }
+
+    @Test
+    fun whatPostHogNeedsToWorkLeaves() {
+        val needed =
+            mapOf(
+                "\$session_id" to "s",
+                "\$is_identified" to true,
+                "\$anon_distinct_id" to "a",
+                "\$geoip_disable" to true
+            )
+        val unknown =
+            mapOf(
+                "\$set" to mapOf("a" to 1),
+                "\$set_once" to mapOf("a" to 1),
+                "\$screen_name" to "Main",
+                "\$sdk_debug_pending_queue_size" to 3,
+                "invented_later" to "x"
+            )
+        val event = event("\$identify", needed + unknown)
+        event.options = mutableMapOf("process_person_profile" to false, "invented_later" to "x")
+
+        val sent = checkNotNull(postHogConfig("dummy").sends(event))
+
+        assertEquals(needed, sent.properties)
+        assertEquals(mapOf("process_person_profile" to false), sent.options)
+        assertEquals("the rest is the same event", event.copy(properties = null), sent.copy(properties = null))
+    }
+
+    @Test
+    fun theLifecycleEventsTellTheVersionAndNoMore() {
+        val versions = mapOf("version" to "2", "build" to 2L, "previous_version" to "1", "previous_build" to 1L)
+
+        listOf(
+            "Application Installed",
+            "Application Updated",
+            "Application Opened",
+            "Application Backgrounded"
+        ).forEach {
+            val sent = postHogConfig("dummy").sends(event(it, versions + ("from_background" to true)))
+
+            assertEquals(it, versions, sent?.properties)
+        }
+    }
+
+    /** Whatever they are called, also as the SDK's own. */
+    @Test
+    fun ourOwnPropertiesLeaveAsTheyAre() {
+        val ours = mapOf("symbol" to "NVDA", "count" to 3, "from_background" to true, "\$locale" to "mine")
+        val sdk = mapOf("\$locale" to "en-US", "\$timezone" to "Europe/Lisbon", "invented_later" to "x")
+
+        val sent = postHogConfig("dummy").sends(event("viewed", sdk + captured("viewed", ours)))
+
+        assertEquals(ours + ("\$timezone" to "Europe/Lisbon"), sent?.properties)
+    }
+
+    /** The SDK drops an event whose hook throws. One that caught its own error would let the event pass. */
+    @Test
+    fun anErrorInTheHookReachesTheSdk() {
+        val broken = mockk<MutableMap<String, Any>>(relaxed = true) {
+            every { entries } throws
+                IllegalStateException("x")
+        }
+
+        assertThrows(IllegalStateException::class.java) {
+            postHogConfig("dummy").sends(PostHogEvent("viewed", "somebody", broken))
+        }
+    }
+
+    /** The SDK reports that the app was opened as it starts, or a moment later from the main thread. */
+    @Test
+    fun whoSignedOutBeforeTheStartIsNotReported() {
+        every { client.distinctId() } returns ALICE_UPPER
+        val opened = event("Application Opened", emptyMap(), ALICE_UPPER)
+        val sentMeanwhile = mutableListOf<PostHogEvent?>()
+        every { client.reset() } answers { sentMeanwhile += config.sends(opened) }
+        val sink =
+            PostHogSink(context, "dummy", client) {
+                config = it
+                it.cachePreferences = preferences
+                sentMeanwhile += it.sends(opened)
+            }
+
+        sink.start(signedOut = true)
+
+        verifyOrder {
+            preferences.remove("deviceId")
+            client.reset()
+        }
+        assertEquals(listOf(null, null), sentMeanwhile)
+        assertNull("still on its way when the reset was done", config.sends(opened))
+        assertNotNull("the next one", config.sends(event("Application Opened", emptyMap(), "new and anonymous")))
+
+        sink.identify(BOB)
+        assertNull("still on its way when somebody else signed in", config.sends(opened))
+        sink.identify(ALICE_UPPER)
+        assertNotNull("she signed in again", config.sends(opened))
+    }
+
+    /** Then nobody knows under whom the SDK would report. */
+    @Test
+    fun ifTheUserCannotBeForgottenNothingIsReported() {
+        every { client.reset() } throws IllegalStateException("x")
+
+        runCatching { sink.start(signedOut = true) }
+
+        assertNull(config.sends(event("Application Opened", emptyMap())))
     }
 
     @Test
@@ -114,7 +307,7 @@ class PostHogSinkTest {
     /** The SDK keeps the ID of the device, which is the first anonymous ID of whoever used the phone first. */
     @Test
     fun resetForgetsTheUserAndTheDevice() {
-        sink.start()
+        sink.start(signedOut = false)
 
         sink.reset()
 

@@ -1,5 +1,7 @@
 package org.norviq.core.analytics
 
+import java.math.BigDecimal
+import java.math.BigInteger
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -24,6 +26,9 @@ internal class CompositeAnalytics(
     /** Calls made before [start], and null from then on. */
     private var waiting: ArrayDeque<Call>? = ArrayDeque()
 
+    /** Whether the user of an earlier run signed out before [start]. */
+    private var signedOut = false
+
     /** The sinks that did start. Only touched on [scope]. */
     private var running = emptyList<AnalyticsSink>()
 
@@ -31,7 +36,8 @@ internal class CompositeAnalytics(
         synchronized(lock) {
             waiting?.let { calls ->
                 waiting = null
-                scope.launch { running = sinks.filter { attempt(it.name, log) { it.start() } } }
+                val signedOut = signedOut
+                scope.launch { running = sinks.filter { attempt(it.name, log) { it.start(signedOut) } } }
                 calls.forEach(::send)
             }
         }
@@ -43,15 +49,21 @@ internal class CompositeAnalytics(
     }
 
     override fun identify(userId: String) {
-        if (!userId.isUuid()) return log("identify: not a UUID")
-        call(Call.Identify { if (it.accepts.identity) it.identify(userId) })
+        val id = userId.asUserId() ?: return log("identify: not a UUID")
+        attempt("crash reporter", log) { crashReporter.setUser(id) }
+        call(Call.Identify { if (it.accepts.identity) it.identify(id) })
     }
 
     override fun reset() {
         attempt("crash reporter", log) { crashReporter.setUser(null) }
         synchronized(lock) {
-            waiting?.clear()
-            call(Call.Reset)
+            val calls = waiting
+            if (calls == null) {
+                send(Call.Reset)
+            } else {
+                calls.clear()
+                signedOut = true
+            }
         }
     }
 
@@ -89,7 +101,12 @@ private fun Map<String, Any?>.plainValues(): Map<String, Any> = buildMap {
         val plain =
             when (value) {
                 is String -> value.length <= MAX_TEXT_LENGTH
+
+                // An amount, wherever this app holds one.
+                is BigDecimal, is BigInteger -> false
+
                 is Number -> value.toDouble().isFinite()
+
                 else -> value is Boolean
             }
         if (plain && value != null) put(name, value)

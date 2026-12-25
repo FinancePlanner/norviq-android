@@ -4,6 +4,7 @@ import android.content.Context
 import com.posthog.PersonProfiles
 import com.posthog.PostHog
 import com.posthog.PostHogConfig
+import com.posthog.PostHogEvent
 import com.posthog.PostHogInterface
 import com.posthog.android.PostHogAndroid
 import com.posthog.android.PostHogAndroidConfig
@@ -36,6 +37,7 @@ internal fun postHogConfig(key: String) = PostHogAndroidConfig(
     personProfiles = PersonProfiles.IDENTIFIED_ONLY
     reuseAnonymousId = false
     debug = false
+    addBeforeSend { it.listedFieldsOnly() }
 }
 
 /** The one service that gets every event, its properties and the user. */
@@ -48,14 +50,39 @@ internal class PostHogSink(
     override val name = "PostHog"
     override val accepts = Accepts(event = { true }, properties = true, identity = true)
 
-    private val config = postHogConfig(key)
+    /** Whether the user who signed out before the start is not forgotten yet. The SDK sends from several threads. */
+    @Volatile
+    private var forgetting = false
 
-    override fun start() = setUp(config)
+    /** The ID they had. An event can still be on its way with it. */
+    @Volatile
+    private var forgotten: String? = null
 
-    override fun track(event: String, properties: Map<String, Any>) = client.capture(event, properties = properties)
+    private val config =
+        postHogConfig(key).apply {
+            addBeforeSend { event -> event.takeUnless { forgetting || it.distinctId == forgotten } }
+        }
+
+    /**
+     * The SDK reports by itself that the app was opened, as it starts and from the main thread, and can forget a user
+     * only once it runs. So nothing leaves until it has, and nothing under the old ID after that.
+     */
+    override fun start(signedOut: Boolean) {
+        forgetting = signedOut
+        setUp(config)
+        if (signedOut) {
+            forgotten = client.distinctId()
+            reset()
+            forgetting = false
+        }
+    }
+
+    override fun track(event: String, properties: Map<String, Any>) =
+        client.capture(event, properties = ours(properties))
 
     /** While it knows somebody else, the SDK ignores the new user and books their events under the old one. */
     override fun identify(userId: String) {
+        if (userId == forgotten) forgotten = null
         client.identify(userId)
         if (client.distinctId() != userId) {
             reset()

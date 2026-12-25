@@ -3,6 +3,7 @@ package org.norviq.core.analytics
 import io.mockk.every
 import io.mockk.spyk
 import io.sentry.KeyValueCollectionBehavior
+import io.sentry.SentryOptions
 import io.sentry.android.core.SentryAndroidOptions
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -19,7 +20,21 @@ class SentrySettingsTest {
         // What the SDK put there before it asks for the settings.
         distinctId = "0123456789abcdef0123456789abcdef"
         release = "org.norviq.android@0.1.0+1"
+        whateverALaterVersionTurnsOn()
         SentrySettings("https://dummy@localhost/1", buildType).configure(this)
+    }
+
+    /** These are off by default today, so that without this a missing line would go unnoticed. */
+    private fun SentryAndroidOptions.whateverALaterVersionTurnsOn() {
+        isEnableNdkAppHangTracking = true
+        isMemoryLimiterEnabled = true
+        isReportHistoricalMemoryLimiterExits = true
+        isAnrReportInDebug = true
+        isEnableAppStartProfiling = true
+        maxRequestBodySize = SentryOptions.RequestSize.ALWAYS
+        isEnableDatabaseTransactionTracing = true
+        isEnableCacheTracing = true
+        isEnableQueueTracing = true
     }
 
     @Test
@@ -106,6 +121,22 @@ class SentrySettingsTest {
         assertFalse("another tool on this machine", options.isEnableSpotlight)
         assertFalse("settings from a file", options.isEnableExternalConfiguration)
         assertFalse("its own log", options.isDebug)
+        assertFalse("hangs in native code", options.isEnableNdkAppHangTracking)
+        assertFalse("memory limits", options.isMemoryLimiterEnabled)
+        assertFalse("memory limits from before", options.isReportHistoricalMemoryLimiterExits)
+        assertFalse("ANRs under a debugger", options.isAnrReportInDebug)
+        assertEquals("bodies", SentryOptions.RequestSize.NONE, options.maxRequestBodySize)
+        assertFalse("traces of the database", options.isEnableDatabaseTransactionTracing)
+        assertFalse("traces of caches", options.isEnableCacheTracing)
+        assertFalse("traces of queues", options.isEnableQueueTracing)
+    }
+
+    /** The SDK says no as long as nothing else is profiled, whatever this switch is. */
+    @Test
+    fun theStartIsNotProfiledEvenIfSomethingElseIs() {
+        val options = options().apply { profilesSampleRate = 1.0 }
+
+        assertFalse(options.isEnableAppStartProfiling)
     }
 
     @Test

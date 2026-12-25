@@ -16,14 +16,21 @@ interface Analytics {
 
     /**
      * Records [event]. Of its [properties] only finite numbers, booleans and strings of up to 200 characters are sent.
+     * A `BigDecimal` or `BigInteger` is an amount here, and is left out. One held as a Double looks like any other
+     * number: keeping it out is up to the caller.
      */
     fun track(event: String, properties: Map<String, Any?> = emptyMap())
 
-    /** Ties what follows to the user with this UUID. Anything else, such as an email, is refused. */
+    /**
+     * Ties what follows to the user with this UUID, here and in the [CrashReporter]: signing in takes this one call.
+     * Anything else, such as an email, is refused.
+     */
     fun identify(userId: String)
 
     /**
      * Signs the user out here and in the [CrashReporter]. Calls still waiting for [start] were theirs, and are dropped.
+     * It is for the moment somebody signs out, not for every launch without a user: each time, the services take the
+     * phone for a new one.
      */
     fun reset()
 }
