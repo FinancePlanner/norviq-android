@@ -111,3 +111,8 @@ source scripts/env.sh
 
 The command only adds entries. Review the diff: it should name nothing but the change and what the
 change pulls in.
+
+Gradle neither records nor checks a POM or module file it has already parsed into its shared cache, so
+the command can miss one that a new machine then fails on. To see those, run it once with an empty
+`GRADLE_USER_HOME` on the SSD, set after sourcing `env.sh`. Copying only `caches/modules-2/files-2.1`,
+`wrapper` and `robolectric` into it saves the downloads.
