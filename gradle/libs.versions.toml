@@ -136,6 +136,7 @@ hilt-gradle-plugin = { module = "com.google.dagger:hilt-android-gradle-plugin", 
 spotless-gradle-plugin = { module = "com.diffplug.spotless:spotless-plugin-gradle", version.ref = "spotless" }
 detekt-gradle-plugin = { module = "dev.detekt:detekt-gradle-plugin", version.ref = "detekt" }
 kover-gradle-plugin = { module = "org.jetbrains.kotlinx:kover-gradle-plugin", version.ref = "kover" }
+roborazzi-gradle-plugin = { module = "io.github.takahirom.roborazzi:roborazzi-gradle-plugin", version.ref = "roborazzi" }
 dependency-analysis-gradle-plugin = { module = "com.autonomousapps:dependency-analysis-gradle-plugin", version.ref = "dependencyAnalysis" }
 
 [plugins]
@@ -165,3 +166,4 @@ norviq-hilt = { id = "norviq.hilt" }
 norviq-jvm-library = { id = "norviq.jvm.library" }
 norviq-quality = { id = "norviq.quality" }
 norviq-root-quality = { id = "norviq.root.quality" }
+norviq-screenshot = { id = "norviq.screenshot" }

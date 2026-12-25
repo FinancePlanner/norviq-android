@@ -18,6 +18,7 @@ dependencies {
     compileOnly(libs.detekt.gradle.plugin)
     compileOnly(libs.kover.gradle.plugin)
     compileOnly(libs.dependency.analysis.gradle.plugin)
+    compileOnly(libs.roborazzi.gradle.plugin)
 
     testImplementation(libs.junit4)
 }
@@ -66,6 +67,10 @@ gradlePlugin {
         register("rootQuality") {
             id = libs.plugins.norviq.root.quality.get().pluginId
             implementationClass = "RootQualityConventionPlugin"
+        }
+        register("screenshot") {
+            id = libs.plugins.norviq.screenshot.get().pluginId
+            implementationClass = "ScreenshotConventionPlugin"
         }
     }
 }
