@@ -148,6 +148,67 @@ class CompositeAnalyticsTest {
     }
 
     @Test
+    fun resetSaysWhenEverybodyHasForgottenTheUser() {
+        val analytics = analytics(sink, RecordingSink("other"))
+        val forgotten = mutableListOf<String>()
+
+        analytics.reset { forgotten += "before the start" }
+        runBackground()
+        assertEquals("The services are not even running", emptyList<String>(), forgotten)
+        analytics.start()
+        assertEquals(emptyList<String>(), forgotten)
+        runBackground()
+        assertEquals(listOf("before the start"), forgotten)
+
+        analytics.reset { forgotten += "after" }
+        assertEquals(listOf("before the start"), forgotten)
+        runBackground()
+        assertEquals(listOf("before the start", "after"), forgotten)
+    }
+
+    @Test
+    fun resetSaysNothingIfSomebodyStillKnowsTheUser() {
+        val failing =
+            listOf(
+                "start" to analytics(sink, RecordingSink(failsOn = setOf("start"))),
+                "reset" to analytics(RecordingSink(failsOn = setOf("reset")), sink)
+            )
+        failing.forEach { (call, analytics) ->
+            val forgotten = mutableListOf<String>()
+            if (call == "start") analytics.reset { forgotten += "before the start" }
+            analytics.start()
+            analytics.reset { forgotten += "after" }
+            runBackground()
+
+            assertEquals(call, emptyList<String>(), forgotten)
+        }
+    }
+
+    @Test
+    fun resetSaysNothingIfTheCrashReporterStillKnowsTheUser() {
+        val failing =
+            object : CrashReporter by crashReporter {
+                override fun setUser(userId: String?) = error("no")
+            }
+        val analytics = CompositeAnalytics(listOf(sink), failing, StandardTestDispatcher(scheduler), log::add)
+        val forgotten = mutableListOf<String>()
+
+        analytics.reset { forgotten += "before the start" }
+        analytics.start()
+        analytics.reset { forgotten += "after" }
+        runBackground()
+
+        assertEquals(emptyList<String>(), forgotten)
+    }
+
+    @Test
+    fun aBuildThatMeasuresNothingHasNothingToForget() {
+        var forgotten = false
+        NoOpAnalytics.reset { forgotten = true }
+        assertTrue(forgotten)
+    }
+
+    @Test
     fun resetClearsTheUserOfTheCrashReporterAtOnce() {
         val analytics = analytics()
 

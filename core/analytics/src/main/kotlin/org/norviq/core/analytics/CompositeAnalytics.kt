@@ -28,8 +28,8 @@ internal class CompositeAnalytics(
     /** Calls made before [start], and null from then on. */
     private var waiting: ArrayDeque<Call>? = ArrayDeque()
 
-    /** Whether the user of an earlier run signed out before [start]. */
-    private var signedOut = false
+    /** Set if the user of an earlier run signed out before [start]. */
+    private var signedOut: Call.Reset? = null
 
     /** The sinks that did start. Only touched on [scope]. */
     private var running = emptyList<AnalyticsSink>()
@@ -39,7 +39,10 @@ internal class CompositeAnalytics(
             waiting?.let { calls ->
                 waiting = null
                 val signedOut = signedOut
-                scope.launch { running = sinks.filter { attempt(it.name, log) { it.start(signedOut) } } }
+                scope.launch {
+                    running = sinks.filter { attempt(it.name, log) { it.start(signedOut != null) } }
+                    if (running.size == sinks.size) signedOut?.done()
+                }
                 calls.forEach(::send)
             }
         }
@@ -58,15 +61,16 @@ internal class CompositeAnalytics(
         }
     }
 
-    override fun reset() {
+    override fun reset(onForgotten: () -> Unit) {
         synchronized(lock) {
-            attempt("crash reporter", log) { crashReporter.setUser(null) }
+            val told = attempt("crash reporter", log) { crashReporter.setUser(null) }
+            val reset = Call.Reset(if (told) onForgotten else ({}))
             val calls = waiting
             if (calls == null) {
-                send(Call.Reset)
+                send(reset)
             } else {
                 calls.clear()
-                signedOut = true
+                signedOut = reset
             }
         }
     }
@@ -85,15 +89,20 @@ internal class CompositeAnalytics(
 
     /** Under [lock], so that calls are launched, and with one at a time also made, in the order they came. */
     private fun send(call: Call) {
-        scope.launch { running.forEach { sink -> attempt(sink.name, log) { call.tell(sink) } } }
+        scope.launch {
+            val failed = running.count { sink -> !attempt(sink.name, log) { call.tell(sink) } }
+            // One that never started has not been told either.
+            if (failed == 0 && running.size == sinks.size) call.done()
+        }
     }
 
-    private sealed class Call(val tell: (AnalyticsSink) -> Unit) {
+    /** [done] is called once every sink was told. */
+    private sealed class Call(val tell: (AnalyticsSink) -> Unit, val done: () -> Unit = {}) {
         class Track(tell: (AnalyticsSink) -> Unit) : Call(tell)
 
         class Identify(tell: (AnalyticsSink) -> Unit) : Call(tell)
 
-        object Reset : Call(AnalyticsSink::reset)
+        class Reset(onForgotten: () -> Unit) : Call(AnalyticsSink::reset, onForgotten)
     }
 }
 

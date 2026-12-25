@@ -31,6 +31,10 @@ interface Analytics {
      * Signs the user out here and in the [CrashReporter]. Calls still waiting for [start] were theirs, and are dropped.
      * It is for the moment somebody signs out, not for every launch without a user: each time, the services take the
      * phone for a new one.
+     *
+     * [onForgotten] is called, on any thread, once all of them have let go of the user, which is after [start]. If one
+     * failed, or the process ended before, it never is. Whoever opens the app next could then go on as that user, so
+     * [reset] has to be called again at the next launch.
      */
-    fun reset()
+    fun reset(onForgotten: () -> Unit = {})
 }

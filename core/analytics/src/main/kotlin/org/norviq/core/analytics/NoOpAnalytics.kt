@@ -8,5 +8,5 @@ internal object NoOpAnalytics : Analytics {
 
     override fun identify(userId: String) = Unit
 
-    override fun reset() = Unit
+    override fun reset(onForgotten: () -> Unit) = onForgotten()
 }
