@@ -404,14 +404,19 @@ class DroppedArgumentTest(ImportTestCase):
         self.use(en=forms("%@ position ready", "%lld positions ready"))
         self.fails(self.CATALOG, "specifiers differ")
 
-    def test_a_caller_still_passes_a_dropped_argument_that_is_not_the_last(self):
-        """What stays keeps its number, so %2$@ is written out and the caller passes something first."""
-        self.overrides["overrides"] = {"v%@ (%@)": {"en": "Build %2$@", "pt-PT": "Compilação %2$@", "drops": [1]}}
-        self.ok({"v%@ (%@)": entry()})
-        self.assertEqual("Build %2$s", self.resources()["v_arg_arg"])
-        self.overrides["overrides"]["v%@ (%@)"]["en"] = "Build %@"
-        self.assertEqual(1, self.run_import({"v%@ (%@)": entry()}))
-        self.assertIn("drops argument 1 and still uses it", self.stderr.getvalue())
+    def test_what_stays_is_renumbered_when_a_dropped_argument_is_not_the_last(self):
+        """Android and lint want no gap, so a caller passes only what is left, in the key's order.
+
+        The override names arguments by the key's numbers.
+        """
+        key = "%@ of %@ in %@"
+        self.overrides["overrides"] = {key: {"en": "%1$@, %3$@", "pt-PT": "%3$@, %1$@", "drops": [2]}}
+        self.ok({key: entry()})
+        self.assertEqual("%1$s, %2$s", self.resources()["arg_of_arg_in_arg"])
+        self.assertEqual("%2$s, %1$s", self.resources("values-pt-rPT")["arg_of_arg_in_arg"])
+        self.overrides["overrides"][key]["en"] = "%@, %@"
+        self.assertEqual(1, self.run_import({key: entry()}))
+        self.assertIn("drops argument 2 and still uses it", self.stderr.getvalue())
 
     def test_a_string_that_drops_every_argument_is_not_formatted(self):
         key = "Pro access continues%@."

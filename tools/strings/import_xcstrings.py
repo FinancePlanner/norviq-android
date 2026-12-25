@@ -20,8 +20,9 @@ at, which the files name in their header. --check takes it from that header.
 - overrides.json gives the Android text, in both languages, where the iOS one does not work: it names
   something only Apple has, or carries Markdown or inflection that Android would print. "allow" lists
   the keys whose Apple wording is right on Android too. "drops" lists, by number, the arguments of the
-  key that the override leaves out, such as an English plural "s". What stays keeps its number, so a
-  caller still passes something, "" will do, for a dropped argument that comes before one that stays.
+  key that the override leaves out, such as an English plural "s". The texts name what stays by the
+  key's numbers. The resource numbers it from 1 again, so a caller passes only what is left, in the
+  key's order, whichever argument was dropped.
 
 The text is fixed in the iOS catalog or in overrides.json, never in the generated files.
 """
@@ -153,11 +154,12 @@ def arguments(text):
     return taken
 
 
-def convert_format(text, formatted=None):
+def convert_format(text, formatted=None, renumber=None):
     """The text with Android specifiers. A float becomes %s: MoneyFormatter formats numbers first.
 
     `formatted` says whether Android will format the string. It defaults to whether it takes arguments;
-    a plural form may take none and still be formatted.
+    a plural form may take none and still be formatted. `renumber` maps an argument's number to the one
+    it gets, where an override has left out an argument before it.
     """
     if formatted is None:
         formatted = bool(arguments(text))
@@ -171,7 +173,8 @@ def convert_format(text, formatted=None):
         if match.group() == "%%":
             return "%%" if formatted else "%"
         position += 1
-        return f"%{match['number'] or position}${'d' if match['type'] == 'lld' else 's'}"
+        number = int(match["number"] or position)
+        return f"%{(renumber or {}).get(number, number)}${'d' if match['type'] == 'lld' else 's'}"
 
     return SPECIFIER.sub(replace, text)
 
@@ -279,9 +282,10 @@ def check_wording(value, allowed):
             raise CatalogError("Apple wording: give it an override or allow it")
 
 
-def convert(value, formatted):
+def convert(value, formatted, renumber):
     converted = {
-        quantity: escape_android(convert_format(text, formatted)) for quantity, text in forms_of(value).items()
+        quantity: escape_android(convert_format(text, formatted, renumber))
+        for quantity, text in forms_of(value).items()
     }
     return converted if isinstance(value, dict) else converted[None]
 
@@ -329,7 +333,9 @@ def read_entry(key, entry, override, allowed):
         texts[PORTUGUESE] = {quantity: forms[quantity] for quantity in QUANTITIES if quantity in forms}
 
     formatted = isinstance(english, dict) or bool(expected)
-    converted = {language: convert(value, formatted) for language, value in texts.items()}
+    # Android and lint want the numbers without a gap.
+    renumber = {number: position for position, number in enumerate(sorted(expected), 1)} if dropped else None
+    converted = {language: convert(value, formatted, renumber) for language, value in texts.items()}
     return converted, formatted, not translated, review
 
 
