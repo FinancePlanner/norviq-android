@@ -3,6 +3,7 @@ package org.norviq.core.datastore
 import android.os.Build
 import android.security.KeyStoreException
 import android.security.keystore.KeyPermanentlyInvalidatedException
+import java.security.UnrecoverableKeyException
 import javax.crypto.AEADBadTagException
 import javax.crypto.Cipher
 import javax.crypto.SecretKey
@@ -16,10 +17,10 @@ private const val TAG_BYTES = 16
 internal class KeystoreCipher(private val keys: SecretKeys) : ValueCipher {
     @Suppress("TooGenericExceptionCaught")
     @Synchronized
-    override fun encrypt(plain: ByteArray): ByteArray = try {
-        seal(plain, keys.find() ?: keys.create())
+    override fun encrypt(plain: ByteArray, newKey: Boolean): ByteArray = try {
+        seal(plain, (if (newKey) null else keys.find()) ?: keys.create())
     } catch (e: Exception) {
-        // Nothing sealed with this key can be read any more, and without a new one nobody could sign in again.
+        // Nothing sealed with this key can be read any more.
         if (e.isPermanent()) seal(plain, keys.create()) else throw e
     }
 
@@ -47,14 +48,25 @@ internal class KeystoreCipher(private val keys: SecretKeys) : ValueCipher {
 }
 
 /**
- * Whether what was sealed can never be opened again: the key is gone or invalidated, or the tag is wrong. The
- * documentation of each exception says so. All others may pass, and must not cost anyone the session.
+ * Whether what was sealed can never be opened again: the key is gone or invalidated, or the tag is wrong. Only what
+ * Android's own code uses for nothing else counts. All others may pass, and must not cost anyone the session; if one
+ * never does, signing out and in again makes a new key.
  */
 private fun Throwable.isPermanent(): Boolean = generateSequence(this) { it.cause }.any {
-    it is KeyPermanentlyInvalidatedException || it is AEADBadTagException || it.saysTheKeyIsLost()
+    it is KeyPermanentlyInvalidatedException ||
+        it is AEADBadTagException ||
+        it.saysTheKeyIsInvalidated() ||
+        it.saysTheKeyIsLost()
 }
 
-/** From Android 13 on. Older versions say it with a missing key or a [KeyPermanentlyInvalidatedException]. */
+/**
+ * From Android 12 on, `getKey` turns [KeyPermanentlyInvalidatedException] into this one and drops the cause. Whatever
+ * may pass has one. Older versions report every failure with a cause, whose code an app cannot read.
+ */
+private fun Throwable.saysTheKeyIsInvalidated(): Boolean =
+    Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && this is UnrecoverableKeyException && cause == null
+
+/** Android 13 is the first version that lets an app read the code. */
 private fun Throwable.saysTheKeyIsLost(): Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
     this is KeyStoreException &&
     (

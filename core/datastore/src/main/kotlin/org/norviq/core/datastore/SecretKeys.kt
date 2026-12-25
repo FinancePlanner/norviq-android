@@ -11,7 +11,7 @@ private const val KEY_BITS = 256
 
 /** Where [KeystoreCipher] gets its key. The JVM has no Android Keystore, so tests there bring their own. */
 internal interface SecretKeys {
-    /** Null if there is no key. */
+    /** Null only if there is certainly no key. */
     fun find(): SecretKey?
 
     /** A new key, in place of any there was. */
@@ -20,8 +20,16 @@ internal interface SecretKeys {
 
 /** The key called [alias] in the Android Keystore. */
 internal class KeystoreKeys(private val alias: String) : SecretKeys {
-    override fun find(): SecretKey? =
-        KeyStore.getInstance(PROVIDER).apply { load(null) }.getKey(alias, null) as SecretKey?
+    override fun find(): SecretKey? = lookUp() ?: run {
+        // Before Android 12, getKey also returns null when it cannot reach the Keystore service. Deleting does fail
+        // then, and an alias that never existed is safe to delete. If that works, the service is there: ask again.
+        open().deleteEntry("$alias.none")
+        lookUp()
+    }
+
+    private fun lookUp() = open().getKey(alias, null) as SecretKey?
+
+    private fun open() = KeyStore.getInstance(PROVIDER).apply { load(null) }
 
     /**
      * Usable while the device is locked and without a fingerprint: the app refreshes its session in the

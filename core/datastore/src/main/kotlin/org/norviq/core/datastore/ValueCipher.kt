@@ -2,7 +2,13 @@ package org.norviq.core.datastore
 
 /** Seals values that nobody may read on disk. Both functions can take a while, so not on the main thread. */
 interface ValueCipher {
-    fun encrypt(plain: ByteArray): ByteArray
+    /**
+     * [plain], sealed with the key there is, or with one made for it.
+     *
+     * With [newKey], a new key takes the place of the old one, which is not even looked at: it may be broken in a
+     * way that never passes. Nothing sealed with the old one can be opened after that.
+     */
+    fun encrypt(plain: ByteArray, newKey: Boolean): ByteArray
 
     /**
      * The value that [encrypt] sealed.

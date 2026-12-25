@@ -66,7 +66,7 @@ internal class FakeCipher : ValueCipher {
 
     @Volatile var onDecrypt: () -> Unit = {}
 
-    override fun encrypt(plain: ByteArray): ByteArray {
+    override fun encrypt(plain: ByteArray, newKey: Boolean): ByteArray {
         onEncrypt()
         return plain.reversedArray()
     }

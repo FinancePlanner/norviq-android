@@ -1,6 +1,5 @@
 package org.norviq.core.datastore
 
-import java.io.File
 import java.io.IOException
 import java.security.GeneralSecurityException
 import java.security.ProviderException
@@ -160,9 +159,9 @@ class EncryptedTokenStoreTest {
         val losses =
             mapOf<String, (FakeCipher) -> Unit>(
                 "sealed for good" to { it.onDecrypt = { throw UnreadableValueException() } },
-                "not JSON" to { fixture.file.writeBytes(it.encrypt("access-alice-1".encodeToByteArray())) },
+                "not JSON" to { fixture.file.writeBytes(it.encrypt("access-alice-1".encodeToByteArray(), false)) },
                 "field missing" to
-                    { fixture.file.writeBytes(it.encrypt("""{"accessToken":"a"}""".encodeToByteArray())) },
+                    { fixture.file.writeBytes(it.encrypt("""{"accessToken":"a"}""".encodeToByteArray(), false)) },
                 "bad date" to { change(it, alice.accessExpiresAt.toString(), "soon") },
                 "unknown environment" to { change(it, "STAGING", "MOON") }
             )
@@ -184,7 +183,7 @@ class EncryptedTokenStoreTest {
     private fun change(cipher: FakeCipher, old: String, new: String) {
         val plain = cipher.decrypt(fixture.file.readBytes()).decodeToString()
         assertTrue(plain, old in plain)
-        fixture.file.writeBytes(cipher.encrypt(plain.replace(old, new).encodeToByteArray()))
+        fixture.file.writeBytes(cipher.encrypt(plain.replace(old, new).encodeToByteArray(), false))
     }
 
     @Test
@@ -224,7 +223,7 @@ class EncryptedTokenStoreTest {
     fun fileThatCannotBeReadKeepsTheSessionForTheNextRead() {
         fixture.run { store.write(alice) }
         fixture.restart()
-        val block = blockFile()
+        val block = fixture.blockFile()
 
         assertThrows(IOException::class.java) { read() }
         assertEquals(SessionState.Unknown, store.state.value)
@@ -261,8 +260,8 @@ class EncryptedTokenStoreTest {
                     ({ fixture.onDisk = {} })
                 },
                 "renaming" to {
-                    var block: Block? = null
-                    fixture.onDisk = { block = blockFile() }
+                    var block: StoreFixture.Block? = null
+                    fixture.onDisk = { block = fixture.blockFile() }
                     (
                         {
                             fixture.onDisk = {}
@@ -448,17 +447,4 @@ class EncryptedTokenStoreTest {
         }
         assertEquals(1, fixture.cipher.decryptions.get())
     }
-
-    /** Puts a directory where the session file is, so that it can be neither read nor replaced. */
-    private fun blockFile(): Block {
-        val aside = File(fixture.root, "aside")
-        val existed = fixture.file.renameTo(aside)
-        check(File(fixture.file, "in-the-way").mkdirs())
-        return Block {
-            check(fixture.file.deleteRecursively())
-            if (existed) check(aside.renameTo(fixture.file))
-        }
-    }
-
-    private class Block(val undo: () -> Unit)
 }

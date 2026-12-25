@@ -45,20 +45,22 @@ class KeystoreCipherOnDeviceTest {
     private val io = DefaultDispatcherProvider().io
     private val plain = "access-alice-1".encodeToByteArray()
 
+    private fun seal(value: ByteArray = plain) = cipher.encrypt(value, newKey = false)
+
     @Before
     @After
     fun deleteKey() = keyStore.deleteEntry(ALIAS)
 
     @Test
     fun opensWhatItSealed() {
-        assertArrayEquals(plain, cipher.decrypt(cipher.encrypt(plain)))
+        assertArrayEquals(plain, cipher.decrypt(seal()))
         val long = ByteArray(20_000) { it.toByte() }
-        assertArrayEquals(long, cipher.decrypt(cipher.encrypt(long)))
+        assertArrayEquals(long, cipher.decrypt(seal(long)))
     }
 
     @Test
     fun ivIsNewEachTime() {
-        val sealed = List(20) { cipher.encrypt(plain) }
+        val sealed = List(20) { seal() }
 
         assertEquals(plain.size + 28, sealed.first().size)
         assertEquals(20, sealed.map { it.take(12) }.distinct().size)
@@ -66,7 +68,7 @@ class KeystoreCipherOnDeviceTest {
 
     @Test
     fun keyNeedsNoUnlockedScreenAndCannotBeExported() {
-        cipher.encrypt(plain)
+        seal()
         val key = checkNotNull(KeystoreKeys(ALIAS).find())
         val info = SecretKeyFactory.getInstance(key.algorithm, "AndroidKeyStore").getKeySpec(key, KeyInfo::class.java)
 
@@ -77,7 +79,7 @@ class KeystoreCipherOnDeviceTest {
 
     @Test
     fun damagedValueIsLost() {
-        val sealed = cipher.encrypt(plain)
+        val sealed = seal()
         listOf(0, 12, sealed.lastIndex).forEach { i ->
             val damaged = sealed.copyOf().also { it[i] = (it[i] + 1).toByte() }
             assertThrows(UnreadableValueException::class.java) { cipher.decrypt(damaged) }
@@ -87,19 +89,31 @@ class KeystoreCipherOnDeviceTest {
 
     @Test
     fun valueOfADeletedKeyIsLostAndTheNextOneIsNot() {
-        val sealed = cipher.encrypt(plain)
+        val sealed = seal()
         keyStore.deleteEntry(ALIAS)
 
         assertThrows(UnreadableValueException::class.java) { cipher.decrypt(sealed) }
         assertFalse("Reading must not make a key", keyStore.containsAlias(ALIAS))
 
-        assertArrayEquals(plain, cipher.decrypt(cipher.encrypt(plain)))
+        assertArrayEquals(plain, cipher.decrypt(seal()))
         assertThrows(UnreadableValueException::class.java) { cipher.decrypt(sealed) }
     }
 
     @Test
+    fun newKeyTakesThePlaceOfTheOldOne() {
+        val old = seal()
+
+        val sealed = cipher.encrypt(plain, newKey = true)
+
+        assertArrayEquals(plain, cipher.decrypt(sealed))
+        assertArrayEquals(plain, cipher.decrypt(seal()))
+        assertThrows(UnreadableValueException::class.java) { cipher.decrypt(old) }
+        assertEquals(listOf(ALIAS), keyStore.aliases().toList().filter { it == ALIAS })
+    }
+
+    @Test
     fun keyDeletedBetweenFindingAndUsingItIsLost() {
-        val sealed = cipher.encrypt(plain)
+        val sealed = seal()
         val stale =
             object : SecretKeys by KeystoreKeys(ALIAS) {
                 override fun find() = KeystoreKeys(ALIAS).find().also { keyStore.deleteEntry(ALIAS) }
@@ -171,7 +185,7 @@ class KeystoreCipherOnDeviceTest {
 /** Seals a value in a process of its own; the manifest of these tests says so. */
 class EarlierRun : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        val sealed = KeystoreCipher(KeystoreKeys(ALIAS)).encrypt("access-alice-1".encodeToByteArray())
+        val sealed = KeystoreCipher(KeystoreKeys(ALIAS)).encrypt("access-alice-1".encodeToByteArray(), newKey = false)
         getResultExtras(true).apply {
             putInt("pid", Process.myPid())
             putByteArray("sealed", sealed)

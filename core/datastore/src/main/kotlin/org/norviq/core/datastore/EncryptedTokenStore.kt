@@ -27,6 +27,8 @@ import org.norviq.core.network.TokenStore
  * - A session that can never be opened again counts as signed out. It is deleted during the first read, before
  *   anyone has seen a session, so [generation] stays as it is. After any other failure the file stays, and the
  *   next [read] tries again.
+ * - A session that starts while none is saved gets a key of its own. So signing out is always a way back in, even
+ *   if the old key is broken in a way that looks as if it might pass. While one is saved, its key stays.
  * - A change that is cancelled before it is written has not happened. Later than that it is finished, and
  *   returns as if it had not been cancelled.
  */
@@ -58,7 +60,7 @@ class EncryptedTokenStore internal constructor(
     override suspend fun write(tokens: SessionTokens) = lock.withLock { change(tokens) }
 
     override suspend fun replace(expectedRefreshToken: String, tokens: SessionTokens): Boolean = lock.withLock {
-        holds(expectedRefreshToken).also { if (it) save(tokens) }
+        holds(expectedRefreshToken).also { if (it) save(tokens, newKey = false) }
     }
 
     override suspend fun clear() = lock.withLock { change(null) }
@@ -75,7 +77,8 @@ class EncryptedTokenStore internal constructor(
     private suspend fun change(tokens: SessionTokens?) {
         changes.incrementAndGet()
         try {
-            save(tokens)
+            // The file itself has to say so: after a failed sign-out the session may still be in there.
+            save(tokens, newKey = tokens != null && file.saved().isEmpty())
         } finally {
             changes.incrementAndGet()
         }
@@ -83,8 +86,8 @@ class EncryptedTokenStore internal constructor(
         published.value = stateOf(tokens)
     }
 
-    private suspend fun save(tokens: SessionTokens?) {
-        val sealed = if (tokens == null) NOBODY else withContext(io) { cipher.encrypt(tokens.toBytes()) }
+    private suspend fun save(tokens: SessionTokens?, newKey: Boolean) {
+        val sealed = if (tokens == null) NOBODY else withContext(io) { cipher.encrypt(tokens.toBytes(), newKey) }
         currentCoroutineContext().ensureActive()
         // DataStore finishes a write whose caller has been cancelled. Left to that, the file would change and
         // the memory would not.
@@ -96,9 +99,7 @@ class EncryptedTokenStore internal constructor(
 
     private suspend fun load(): Loaded {
         loaded?.let { return it }
-        // Not file.data: when a new file cannot be moved into place, DataStore fails the write, but its own cache
-        // already has the new bytes. An update always starts from the file.
-        val sealed = file.updateData { it }
+        val sealed = file.saved()
         val tokens = if (sealed.isEmpty()) null else open(sealed)
         if (sealed.isNotEmpty() && tokens == null) delete()
         return Loaded(tokens).also {
@@ -131,3 +132,9 @@ class EncryptedTokenStore internal constructor(
 
 private fun stateOf(tokens: SessionTokens?): SessionState =
     if (tokens == null) SessionState.SignedOut else SessionState.SignedIn(tokens.sessionId)
+
+/**
+ * What is in the file. Not `data`: when a new file cannot be moved into place, DataStore fails the write, but its own
+ * cache already has the new bytes. An update always starts from the file.
+ */
+private suspend fun DataStore<ByteArray>.saved(): ByteArray = updateData { it }

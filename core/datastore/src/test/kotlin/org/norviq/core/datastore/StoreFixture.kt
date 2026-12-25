@@ -50,13 +50,14 @@ internal class StoreFixture : TemporaryFolder() {
         super.after()
     }
 
-    fun restart() {
+    /** The new process has a [FakeCipher], or another one [with] its keys. */
+    fun restart(with: ValueCipher? = null) {
         stop()
         onDisk = {}
         onWritten = {}
         process = Job()
         cipher = FakeCipher()
-        store = EncryptedTokenStore(hookedFile(), cipher, dispatchers.io)
+        store = EncryptedTokenStore(hookedFile(), with ?: cipher, dispatchers.io)
     }
 
     private fun stop() = runBlocking { process.cancelAndJoin() }
@@ -80,6 +81,19 @@ internal class StoreFixture : TemporaryFolder() {
             }
         }
     }
+
+    /** Puts a directory where the file should be: it can be neither read nor replaced until this is undone. */
+    fun blockFile(): Block {
+        val aside = File(root, "aside")
+        val existed = file.renameTo(aside)
+        check(File(file, "in-the-way").mkdirs())
+        return Block {
+            check(file.deleteRecursively())
+            if (existed) check(aside.renameTo(file))
+        }
+    }
+
+    class Block(val undo: () -> Unit)
 
     /** Runs [block] on real threads and fails instead of hanging if something deadlocks. */
     fun <T> run(block: suspend CoroutineScope.() -> T): T =
@@ -107,7 +121,7 @@ internal class FakeCipher : ValueCipher {
     @Volatile var onDecrypt: () -> Unit = {}
     val decryptions = AtomicInteger()
 
-    override fun encrypt(plain: ByteArray): ByteArray {
+    override fun encrypt(plain: ByteArray, newKey: Boolean): ByteArray {
         onEncrypt()
         return flip(plain)
     }
