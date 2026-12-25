@@ -23,6 +23,7 @@ class AndroidLibraryConventionPlugin : Plugin<Project> {
             extensions.configure<LibraryExtension> {
                 configureKotlinAndroid(this)
                 namespace = "org.norviq." + path.removePrefix(":").replace(':', '.').replace('-', '_')
+                defaultConfig.testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
                 lint.targetSdk = libs.intVersion("targetSdk")
                 testOptions.targetSdk = libs.intVersion("targetSdk")
                 configureLibraryBuildTypes()

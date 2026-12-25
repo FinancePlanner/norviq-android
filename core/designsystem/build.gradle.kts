@@ -5,10 +5,6 @@ plugins {
 }
 
 android {
-    defaultConfig {
-        // Only an emulator or a phone has Android's own currency data.
-        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-    }
     // ThemeTokensTest compares the generated Kotlin with tokens.json.
     sourceSets.named("test") { resources.srcDir("tokens") }
 }
@@ -21,6 +17,7 @@ dependencies {
 
     testImplementation(libs.kotlinx.serialization.json)
 
+    // Only an emulator or a phone has Android's own currency data.
     androidTestImplementation(testFixtures(projects.core.common))
     androidTestImplementation(libs.androidx.test.monitor)
     androidTestImplementation(libs.junit4)
