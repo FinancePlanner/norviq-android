@@ -112,20 +112,22 @@ class SettingsRepositoryTest {
     }
 
     @Test
-    fun onlyDebugBuildsLeaveProduction() {
-        listOf("beta", "release", "qa").forEach { buildType ->
-            AppEnvironment.entries.forEach { environment ->
+    fun environmentFollowsTheChoiceAsFarAsTheBuildAllows() {
+        // What each build uses once LOCAL, STAGING or PRODUCTION is saved.
+        val allowed =
+            mapOf(
+                "debug" to listOf(LOCAL, STAGING, PRODUCTION),
+                "beta" to listOf(PRODUCTION, STAGING, PRODUCTION),
+                "release" to listOf(PRODUCTION, PRODUCTION, PRODUCTION)
+            )
+        allowed.forEach { (buildType, expected) ->
+            listOf(LOCAL, STAGING, PRODUCTION).zip(expected).forEach { (chosen, used) ->
                 val repository = start(buildType)
-                run { repository.setEnvironment(environment) }
+                run { repository.setEnvironment(chosen) }
 
-                assertEquals("$buildType, $environment", PRODUCTION, repository.environmentNow)
-                assertEquals("$buildType, $environment saved", PRODUCTION, start(buildType).environmentNow)
+                assertEquals("$buildType, $chosen", used, repository.environmentNow)
+                assertEquals("$buildType, $chosen, after a restart", used, start(buildType).environmentNow)
             }
-        }
-        AppEnvironment.entries.forEach { environment ->
-            val repository = start()
-            run { repository.setEnvironment(environment) }
-            assertEquals(environment, repository.environmentNow)
         }
     }
 

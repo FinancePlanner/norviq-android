@@ -37,7 +37,7 @@ interface SettingsRepository {
 
     suspend fun setAppearance(appearance: Appearance)
 
-    /** Saves the choice. Only a debug build acts on it; all others stay on production. */
+    /** Saves the choice. [AppEnvironment.resolve] decides whether this build may use it. */
     suspend fun setEnvironment(environment: AppEnvironment)
 }
 
@@ -82,7 +82,7 @@ internal class DataStoreSettingsRepository(
             // Without the regional preferences Android 14 adds to the tag, such as pt-PT-u-mu-celsius.
             ?: AppLanguage.fromTag(deviceLocale.stripExtensions().toLanguageTag()),
         appearance = Appearance.entries.firstOrNull { it.name == saved[APPEARANCE] } ?: Appearance.SYSTEM,
-        environment = AppEnvironment.resolve(buildType, saved[ENVIRONMENT].takeIf { buildType == "debug" })
+        environment = AppEnvironment.resolve(buildType, saved[ENVIRONMENT])
     )
 }
 
