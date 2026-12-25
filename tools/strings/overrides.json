@@ -1,0 +1,65 @@
+{
+  "allow": [],
+  "overrides": {
+    "Already have an account? **Log in**": {
+      "en": "Already have an account? Log in",
+      "pt-PT": "Já tem uma conta? Entrar"
+    },
+    "By continuing, you agree to our **Terms** and **Privacy Policy**.": {
+      "en": "By continuing, you agree to our Terms and Privacy Policy.",
+      "pt-PT": "Ao continuar, aceita os nossos Termos e a Política de privacidade."
+    },
+    "Could not build share link. Opened iOS share sheet instead.": {
+      "en": "Could not build share link. Opened the share menu instead.",
+      "pt-PT": "Não foi possível criar a ligação de partilha. Abrimos o menu de partilha."
+    },
+    "Email [reportingintegration@interactivebrokers.com](mailto:reportingintegration@interactivebrokers.com) to enable the Norviq Web Service, then paste the token and query ID from IBKR Portal → Reporting → Third-party Reports. Sync reads the previous business day's statement and does not add those positions yet. Norviq cannot place trades or move money.": {
+      "en": "Email reportingintegration@interactivebrokers.com to enable the Norviq Web Service, then paste the token and query ID from IBKR Portal → Reporting → Third-party Reports. Sync reads the previous business day's statement and does not add those positions yet. Norviq cannot place trades or move money.",
+      "pt-PT": "Envie um email para reportingintegration@interactivebrokers.com a pedir a ativação do Norviq Web Service e depois cole o token e o ID da consulta que encontra em IBKR Portal → Reporting → Third-party Reports. A sincronização lê o extrato do dia útil anterior e ainda não adiciona essas posições. A Norviq não pode executar ordens nem movimentar dinheiro."
+    },
+    "Face ID": {
+      "en": "Fingerprint or face",
+      "pt-PT": "Impressão digital ou rosto"
+    },
+    "Following ^[%lld pilot](inflect: true)": {
+      "en": {
+        "one": "Following %lld pilot",
+        "other": "Following %lld pilots"
+      },
+      "pt-PT": {
+        "one": "Segue %lld piloto",
+        "other": "Segue %lld pilotos"
+      }
+    },
+    "From your IBKR account, email [reportingintegration@interactivebrokers.com](mailto:reportingintegration@interactivebrokers.com) and ask them to enable the Norviq Web Service feed.": {
+      "en": "From your IBKR account, email reportingintegration@interactivebrokers.com and ask them to enable the Norviq Web Service feed.",
+      "pt-PT": "A partir da sua conta IBKR, envie um email para reportingintegration@interactivebrokers.com a pedir a ativação do feed Norviq Web Service."
+    },
+    "Norviq turns the email addresses in your contacts into one-way codes on this iPhone and checks them against people who allow it. Your contacts aren't uploaded or stored.": {
+      "en": "Norviq turns the email addresses in your contacts into one-way codes on this phone and checks them against people who allow it. Your contacts aren't uploaded or stored.",
+      "pt-PT": "O Norviq transforma os endereços de email dos seus contactos em códigos irreversíveis neste telemóvel e compara-os com os das pessoas que o permitem. Os seus contactos não são carregados nem guardados."
+    },
+    "Rate Norviq on the App Store": {
+      "en": "Rate Norviq on Google Play",
+      "pt-PT": "Avaliar o Norviq no Google Play"
+    },
+    "Share target unavailable. Opened iOS share sheet.": {
+      "en": "Share target unavailable. Opened the share menu.",
+      "pt-PT": "Destino de partilha indisponível. Abrimos o menu de partilha."
+    },
+    "Use a 6-digit code to unlock Norviq when Face ID or device passcode is unavailable.": {
+      "en": "Use a 6-digit code to unlock Norviq when fingerprint, face or screen lock is unavailable.",
+      "pt-PT": "Utilize um código de 6 dígitos para desbloquear o Norviq quando a impressão digital, o rosto ou o bloqueio de ecrã não estiverem disponíveis."
+    },
+    "You follow ^[%lld pilot](inflect: true), the most your plan allows. Stop one to follow another.": {
+      "en": {
+        "one": "You follow %lld pilot, the most your plan allows. Stop one to follow another.",
+        "other": "You follow %lld pilots, the most your plan allows. Stop one to follow another."
+      },
+      "pt-PT": {
+        "one": "Segue %lld piloto, o máximo que o seu plano permite. Deixe de seguir um para seguir outro.",
+        "other": "Segue %lld pilotos, o máximo que o seu plano permite. Deixe de seguir um para seguir outro."
+      }
+    }
+  }
+}
