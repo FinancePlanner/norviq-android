@@ -42,6 +42,9 @@ sentryGradlePlugin = "6.27.0"
 posthog = "4.0.3"
 telemetryDeck = "7.3.1"
 
+# Debug builds only
+leakcanary = "2.14"
+
 # Testing
 androidxTestMonitor = "1.8.0"
 androidxTestRunner = "1.7.0"
@@ -109,6 +112,9 @@ sentry-android-core = { module = "io.sentry:sentry-android-core", version.ref = 
 sentry-android-ndk = { module = "io.sentry:sentry-android-ndk", version.ref = "sentry" }
 posthog-android = { module = "com.posthog:posthog-android", version.ref = "posthog" }
 telemetrydeck = { module = "com.telemetrydeck:kotlin-sdk", version.ref = "telemetryDeck" }
+
+# Debug builds only
+leakcanary = { module = "com.squareup.leakcanary:leakcanary-android", version.ref = "leakcanary" }
 
 # Testing
 androidx-test-monitor = { module = "androidx.test:monitor", version.ref = "androidxTestMonitor" }

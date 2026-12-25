@@ -59,6 +59,7 @@ Every library and Gradle plugin declared in `gradle/libs.versions.toml`, plus th
 | `io.sentry:sentry-android-ndk` | 8.65.1 | MIT | Sentry Team and Contributors | Crashes in native code |
 | `com.posthog:posthog-android` | 4.0.3 | MIT | PostHog | Product analytics |
 | `com.telemetrydeck:kotlin-sdk` | 7.3.1 | MIT | Daniel Jilg | Privacy-friendly analytics |
+| `com.squareup.leakcanary:leakcanary-android` | 2.14 | Apache-2.0 | Square, Inc. | Finds memory leaks, debug builds only. Not the 3.0 alphas |
 | `androidx.test:monitor` | 1.8.0 | Apache-2.0 | The Android Open Source Project | Gives a test on an emulator its `Context` |
 | `androidx.test:runner` | 1.7.0 | Apache-2.0 | The Android Open Source Project | Runs tests on an emulator |
 | `junit:junit` | 4.13.2 | EPL-1.0 [1] | JUnit | Unit tests |

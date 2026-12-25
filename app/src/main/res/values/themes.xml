@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- What shows before the first frame. The colours are surfacePage of the design tokens. -->
+    <color name="app_window">#F7F4EE</color>
+
+    <style name="Theme.Norviq" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/app_window</item>
+    </style>
+</resources>

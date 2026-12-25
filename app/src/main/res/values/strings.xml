@@ -1,4 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Texts iOS does not have. The others are in core/ui. -->
 <resources>
-    <string name="app_name">Norviq</string>
+    <string name="app_name" translatable="false">Norviq</string>
+
+    <!-- In place of the screens to come. -->
+    <string name="app_signed_out">Signed out</string>
+    <string name="app_signed_in">Signed in</string>
+
+    <!-- Under the logo, when reading the saved sign-in takes more than two seconds. -->
+    <string name="app_splash_slow">This is taking longer than usual…</string>
+
+    <!-- The saved sign-in could not be opened. -->
+    <string name="app_store_error_title">We can\'t open your session</string>
+    <string name="app_store_error">Your sign-in is saved on this phone, but it can\'t be opened right now. Try again. If that doesn\'t help, sign out and then sign in again.</string>
+    <string name="app_try_again">Try again</string>
+    <string name="app_sign_out">Sign out</string>
+
+    <!-- Signing out failed as well. The button below it is app_clear_data. -->
+    <string name="app_store_error_sign_out_failed">Signing out didn\'t work either. You can clear the app\'s data: this removes your sign-in and your settings from this phone and closes the app. Your account and its data are not affected. Then open Norviq again and sign in.</string>
+    <string name="app_clear_data">Clear app data</string>
 </resources>

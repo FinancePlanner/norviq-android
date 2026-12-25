@@ -1,14 +1,83 @@
 package org.norviq.app
 
+import android.content.Context
+import android.content.res.Configuration
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.viewModels
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.withFrameNanos
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
+import dagger.hilt.EntryPoint
+import dagger.hilt.InstallIn
 import dagger.hilt.android.AndroidEntryPoint
+import dagger.hilt.android.EntryPointAccessors
+import dagger.hilt.components.SingletonComponent
+import java.util.Locale
+import javax.inject.Inject
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import org.norviq.app.start.AppStart
+import org.norviq.app.ui.NorviqApp
+import org.norviq.core.common.AppLanguage
+import org.norviq.core.datastore.SettingsRepository
+import org.norviq.core.designsystem.theme.NorviqTheme
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
+    @Inject internal lateinit var start: AppStart
+    private val viewModel: MainViewModel by viewModels()
+
+    /** The one this activity was made in. */
+    private lateinit var language: AppLanguage
+
+    /** Android asks for the language before Hilt has filled the fields. */
+    @EntryPoint
+    @InstallIn(SingletonComponent::class)
+    internal interface BeforeInjection {
+        fun settings(): SettingsRepository
+    }
+
+    /**
+     * Shows everything in the app's language, whatever the phone speaks: strings, dialogs and sheets take it from the
+     * activity. Only the language is set, so the rest of the configuration still follows the phone.
+     */
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(newBase)
+        val settings = EntryPointAccessors.fromApplication<BeforeInjection>(newBase).settings()
+        settings.refreshLanguage()
+        language = settings.settings.value.language
+        applyOverrideConfiguration(Configuration().apply { setLocale(Locale.forLanguageTag(language.tag)) })
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { }
+        setContent {
+            val state by viewModel.state.collectAsStateWithLifecycle()
+            NorviqTheme(state.appearance) {
+                NorviqApp(
+                    state = state,
+                    onReadAgain = viewModel::readAgain,
+                    onSignOut = viewModel::signOut,
+                    onClearAppData = viewModel::clearAppData
+                )
+            }
+            LaunchedEffect(Unit) {
+                // The first of these is the frame that is being drawn now.
+                repeat(2) { withFrameNanos { } }
+                start.onFirstFrame()
+            }
+        }
+        // From Android 13 the choice is Android's own, and it starts the activity again by itself.
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            lifecycleScope.launch {
+                viewModel.state.first { it.language != language }
+                recreate()
+            }
+        }
     }
 }

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_signed_out">Sessão terminada</string>
+    <string name="app_signed_in">Sessão iniciada</string>
+
+    <string name="app_splash_slow">Está a demorar mais do que o habitual…</string>
+
+    <string name="app_store_error_title">Não é possível abrir a sua sessão</string>
+    <string name="app_store_error">A sua sessão está guardada neste telemóvel, mas não é possível abri-la neste momento. Tente novamente. Se não resultar, termine a sessão e volte a iniciá-la.</string>
+    <string name="app_try_again">Tentar novamente</string>
+    <string name="app_sign_out">Terminar sessão</string>
+
+    <string name="app_store_error_sign_out_failed">Também não foi possível terminar a sessão. Pode limpar os dados da aplicação: remove deste telemóvel a sua sessão e as suas definições e fecha a aplicação. A sua conta e os respetivos dados não são afetados. Depois, abra novamente o Norviq e inicie sessão.</string>
+    <string name="app_clear_data">Limpar dados da aplicação</string>
+</resources>

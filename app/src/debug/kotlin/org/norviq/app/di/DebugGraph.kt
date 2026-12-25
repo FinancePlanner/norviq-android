@@ -1,0 +1,40 @@
+package org.norviq.app.di
+
+import dagger.hilt.EntryPoint
+import dagger.hilt.InstallIn
+import dagger.hilt.components.SingletonComponent
+import okhttp3.OkHttpClient
+import org.norviq.core.analytics.Analytics
+import org.norviq.core.analytics.CrashReporter
+import org.norviq.core.common.DispatcherProvider
+import org.norviq.core.common.NowProvider
+import org.norviq.core.datastore.SessionMonitor
+import org.norviq.core.datastore.SettingsRepository
+import org.norviq.core.network.DerivedCallFactories
+import org.norviq.core.network.TokenStore
+import retrofit2.Retrofit
+
+/** What the app is made of, for tests that ask the running app for it. */
+@EntryPoint
+@InstallIn(SingletonComponent::class)
+internal interface DebugGraph {
+    fun dispatchers(): DispatcherProvider
+
+    fun now(): NowProvider
+
+    fun settings(): SettingsRepository
+
+    fun tokenStore(): TokenStore
+
+    fun sessionMonitor(): SessionMonitor
+
+    fun analytics(): Analytics
+
+    fun crashReporter(): CrashReporter
+
+    fun client(): OkHttpClient
+
+    fun retrofit(): Retrofit
+
+    fun derivedCalls(): DerivedCallFactories
+}

@@ -1,0 +1,133 @@
+package org.norviq.app
+
+import java.util.Base64
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import org.norviq.core.analytics.Analytics
+import org.norviq.core.common.AppEnvironment
+import org.norviq.core.common.AppLanguage
+import org.norviq.core.common.Appearance
+import org.norviq.core.common.DispatcherProvider
+import org.norviq.core.datastore.AppSettings
+import org.norviq.core.datastore.SessionMonitor
+import org.norviq.core.datastore.SessionState
+import org.norviq.core.datastore.SettingsRepository
+import org.norviq.core.network.SessionEvents
+import org.norviq.core.network.SessionTokens
+import org.norviq.core.network.TokenStore
+
+internal const val ALICE = "0f8fad5b-d9cb-469f-a165-70867728950e"
+internal const val BOB = "7c9e6679-7425-40de-944b-e07fc1f90ae7"
+
+internal fun sessionOf(userId: String?, sessionId: String = "session of $userId"): SessionTokens {
+    val payload = if (userId == null) "{}" else """{"userId":"$userId"}"""
+    val token = "h.${Base64.getUrlEncoder().withoutPadding().encodeToString(payload.encodeToByteArray())}.s"
+    return SessionTokens(token, "refresh", null, sessionId, AppEnvironment.LOCAL)
+}
+
+/** A store that publishes and announces in the order `EncryptedTokenStore` and `SessionGuard` do. */
+internal class FakeSession(private var saved: SessionTokens? = null) :
+    TokenStore,
+    SessionMonitor,
+    SessionEvents {
+    override val state = MutableStateFlow<SessionState>(SessionState.Unknown)
+    override val invalidated = MutableSharedFlow<Unit>(extraBufferCapacity = 8)
+    override val generation = 0L
+    var reads = 0
+    var readFailure: Exception? = null
+    var clearFailure: Exception? = null
+    var readMillis = 0L
+    private var isLoaded = false
+
+    override suspend fun read(): SessionTokens? {
+        if (isLoaded) return saved
+        reads++
+        delay(readMillis)
+        readFailure?.let { throw it }
+        return publish(saved)
+    }
+
+    private fun publish(tokens: SessionTokens?): SessionTokens? {
+        isLoaded = true
+        saved = tokens
+        state.value = tokens?.let { SessionState.SignedIn(it.sessionId) } ?: SessionState.SignedOut
+        return tokens
+    }
+
+    override suspend fun write(tokens: SessionTokens) {
+        publish(tokens)
+    }
+
+    override suspend fun clear() {
+        clearFailure?.let { throw it }
+        publish(null)
+    }
+
+    /** The server refused the session. */
+    fun invalidate() {
+        publish(null)
+        check(invalidated.tryEmit(Unit))
+    }
+
+    override suspend fun replace(expectedRefreshToken: String, tokens: SessionTokens) = error("not used")
+
+    override suspend fun clearIf(expectedRefreshToken: String) = error("not used")
+}
+
+/** Writes down what it is told. Like the real one, it says that the user is forgotten only once it has started. */
+internal class FakeAnalytics : Analytics {
+    val calls = mutableListOf<String>()
+
+    /** One of the services does not let go of the user. */
+    var cannotForget = false
+    private var isStarted = false
+    private val waiting = mutableListOf<() -> Unit>()
+
+    override fun start() {
+        calls += "start"
+        isStarted = true
+        waiting.forEach { it() }
+        waiting.clear()
+    }
+
+    override fun track(event: String, properties: Map<String, Any?>) {
+        calls += "track $event"
+    }
+
+    override fun identify(userId: String) {
+        calls += "identify $userId"
+    }
+
+    override fun reset(onForgotten: () -> Unit) {
+        calls += "reset"
+        if (cannotForget) return
+        if (isStarted) onForgotten() else waiting += onForgotten
+    }
+}
+
+internal class FakeSettings : SettingsRepository {
+    override val settings =
+        MutableStateFlow(AppSettings(AppLanguage.ENGLISH, Appearance.SYSTEM, AppEnvironment.LOCAL))
+
+    override suspend fun setLanguage(language: AppLanguage) {
+        settings.value = settings.value.copy(language = language)
+    }
+
+    override fun refreshLanguage() = Unit
+
+    override suspend fun setAppearance(appearance: Appearance) {
+        settings.value = settings.value.copy(appearance = appearance)
+    }
+
+    override suspend fun setEnvironment(environment: AppEnvironment) {
+        settings.value = settings.value.copy(environment = environment)
+    }
+}
+
+internal class OneDispatcher(dispatcher: CoroutineDispatcher) : DispatcherProvider {
+    override val main = dispatcher
+    override val io = dispatcher
+    override val default = dispatcher
+}
