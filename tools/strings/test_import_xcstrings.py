@@ -73,11 +73,8 @@ class NameTest(unittest.TestCase):
 
     def test_keeps_off_the_names_libraries_give_their_own_strings(self):
         for key in ("Selected", "Not selected", "Tab", "In progress", "Close sheet"):
-            name = key.lower().replace(" ", "_")
-            self.ok_name(key, name + "_" + sha(key))
-
-    def ok_name(self, key, expected):
-        self.assertEqual(expected, s.resource_name(key, set(s.RESERVED)))
+            name = key.lower().replace(" ", "_") + "_" + sha(key)
+            self.assertEqual(name, s.resource_name(key, set(s.RESERVED)))
 
     def test_truncates_with_a_hash_of_the_key(self):
         name = s.resource_name("x" * 300, set())
@@ -223,6 +220,10 @@ class ImportTest(unittest.TestCase):
         self.map.write_text(json.dumps({"a": "x", "b": "x"}), encoding="utf-8")
         self.assertEqual(1, self.run_import({"a": entry()}))
         self.assertIn("x", self.stderr.getvalue())
+
+    def test_a_new_key_does_not_take_a_library_name(self):
+        self.ok({"Selected": entry()})
+        self.assertEqual({"Selected": "selected_" + sha("Selected")}, self.names())
 
     def test_leaves_out_stale_keys_except_those_listed(self):
         self.keep_stale = ["Still used"]
