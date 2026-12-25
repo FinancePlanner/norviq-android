@@ -442,9 +442,10 @@ class OverrideShapeTest(ImportTestCase):
             self.assertIn(self.KEY, self.stderr.getvalue())
 
     def test_a_text_is_a_text_that_says_something(self):
-        for value in ("", 3, None, ["a"], forms("%lld a", ""), forms("%lld a", 3)):
-            self.use(value, value)
-            self.fails({self.KEY: entry()}, self.KEY)
+        # A key without arguments: nothing else would refuse an empty text.
+        for value in ("", 3, None, ["a"], forms("a", ""), forms("a", 3)):
+            self.overrides["overrides"] = {"Here": {"en": value, "pt-PT": value}}
+            self.fails({"Here": entry()}, "none empty")
 
     def test_refuses_a_field_it_does_not_know(self):
         self.overrides["overrides"] = {"Here": {"en": "a", "pt-PT": "b", "drop": [1]}}
