@@ -66,7 +66,7 @@ import org.norviq.core.designsystem.component.StatusChip
 import org.norviq.core.designsystem.component.Trend
 import org.robolectric.annotation.Config
 
-private const val LONGEST = "−1 240 000,00 €"
+private const val JUST_FITS = "−124 580,42 US$"
 private const val TOO_LONG = "−1 240 000,00 US$"
 
 class ComponentTest : ComposeTest() {
@@ -262,7 +262,7 @@ class ComponentTest : ComposeTest() {
         assertFalse(layoutOf("3 categories").didOverflowHeight)
     }
 
-    /** The KDoc of the tile names these: the longest that fits, and one that does not. */
+    /** The KDoc of the tile names these: one that just fits, and one that does not. */
     @Test
     fun tileThatCannotShowItsValueStillSpeaksIt() {
         var fontScale by mutableFloatStateOf(1f)
@@ -270,7 +270,7 @@ class ComponentTest : ComposeTest() {
             // Anew, as on a phone, where another font scale restarts the activity.
             key(fontScale) {
                 Column {
-                    listOf(LONGEST, TOO_LONG).forEach {
+                    listOf(JUST_FITS, TOO_LONG).forEach {
                         MetricTile("Cash", it, Modifier.width(104.dp), valueStyle = MetricValueStyle.COMPACT)
                     }
                 }
@@ -279,7 +279,7 @@ class ComponentTest : ComposeTest() {
         listOf(1f, 1.3f, 2f).forEach {
             fontScale = it
             compose.waitForIdle()
-            assertFalse("at $it", layoutOf(LONGEST).isLineEllipsized(0))
+            assertFalse("at $it", layoutOf(JUST_FITS).isLineEllipsized(0))
             assertTrue("at $it", layoutOf(TOO_LONG).isLineEllipsized(0))
         }
         compose.onNodeWithText(TOO_LONG).assertTextEquals("Cash", TOO_LONG)

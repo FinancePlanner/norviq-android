@@ -14,6 +14,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
@@ -196,6 +197,18 @@ class ProGateTest : ComposeTest() {
         compose.runOnIdle { assertTrue(focused) }
         locked = true
         compose.runOnIdle { assertFalse(focused) }
+    }
+
+    @Test
+    fun contentIsMadeAnewWhenItLocksAndUnlocks() {
+        locked = false
+        val states = mutableListOf<Any>()
+        show { ProGate(locked, onUpgrade = {}) { states += remember { Any() } } }
+        listOf(true, false).forEach {
+            locked = it
+            compose.waitForIdle()
+        }
+        assertEquals(3, states.toSet().size)
     }
 
     /** Two amounts look the same only if nothing of them is drawn. */
