@@ -1,5 +1,6 @@
 package org.norviq.core.network
 
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -340,6 +341,48 @@ class SessionRaceTest {
         assertTrue(second.await() is ApiError.Unauthorized)
         assertEquals(1, api.refreshes.size)
         assertNull(fixture.store.current)
+        assertEquals(1, fixture.invalidations)
+    }
+
+    /** The other order: the second call gets its own 401 while the first is still about to end the session. */
+    @Test
+    fun callersOfARefusedRefreshEndTheSessionOnceInEitherOrder() = fixture.run {
+        val first = heldCall()
+        val refresh = Gate()
+        api.onRefresh = {
+            refresh.pass()
+            status(401)
+        }
+        first.open()
+        refresh.awaitArrival()
+        fixture.time = NOW.plusSeconds(895)
+        val second = call()
+        awaitJoined(reads = 5)
+        val end = Gate()
+        val held = AtomicBoolean()
+        fixture.store.beforeClearIf = { if (held.compareAndSet(false, true)) end.pass() }
+        val answer = Gate()
+        api.onCall = {
+            answer.pass()
+            unauthorized()
+        }
+        refresh.open()
+        end.awaitArrival()
+        answer.awaitArrival()
+        assertEquals(tokens(), fixture.store.current)
+        answer.open()
+
+        assertTrue(second.await() is ApiError.Unauthorized)
+        assertNull(fixture.store.current)
+        assertEquals("One session end", 2, fixture.store.generation)
+        assertEquals(1, fixture.invalidations)
+
+        // The first is as late as it can be: somebody else has signed in by now.
+        fixture.store.write(otherAccount)
+        end.open()
+        assertTrue(first.result.await() is ApiError.Unauthorized)
+        assertEquals(otherAccount, fixture.store.current)
+        assertEquals("One session end and one start", 4, fixture.store.generation)
         assertEquals(1, fixture.invalidations)
     }
 
