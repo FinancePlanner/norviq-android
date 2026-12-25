@@ -15,6 +15,8 @@ private val FIELDS_OF_THE_SDK =
         "build",
         "previous_version",
         "previous_build",
+        // Whether the app was started or came back: a yes or no that says nothing about the person.
+        "from_background",
         // The phone.
         "\$os_name",
         "\$os_version",

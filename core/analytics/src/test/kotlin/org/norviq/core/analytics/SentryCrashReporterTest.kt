@@ -1,6 +1,7 @@
 package org.norviq.core.analytics
 
 import android.content.Context
+import android.content.pm.PackageInfo
 import io.sentry.Breadcrumb
 import io.sentry.EventProcessor
 import io.sentry.Hint
@@ -57,10 +58,12 @@ import org.junit.runner.RunWith
 import org.norviq.core.common.SafeToReport
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 
 private const val INSTALLATION = "0123456789abcdef0123456789abcdef"
 private const val AMOUNT = "1234.56"
 private const val EMAIL = "someone@example.org"
+private const val SHOP = "com.android.vending"
 private val TRACE_ID = Regex("\"trace_id\":\"([0-9a-f]{32})\"")
 
 /** Reports go through Sentry's own client and event processors, and end in [sent] and not on the network. */
@@ -89,7 +92,7 @@ class SentryCrashReporterTest {
     }
 
     /** The one that adds the device, and the ID of the installation where there is no user. */
-    private fun androidEventProcessor(): EventProcessor =
+    private fun androidEventProcessor(options: SentryAndroidOptions = this.options): EventProcessor =
         Class.forName("io.sentry.android.core.DefaultAndroidEventProcessor")
             .getDeclaredConstructor(Context::class.java, BuildInfoProvider::class.java, options.javaClass)
             .apply { isAccessible = true }
@@ -399,6 +402,37 @@ class SentryCrashReporterTest {
         assertNull(clean.user)
         assertAnonymous(clean.contexts)
         assertEquals("https://norviq.org/", clean.breadcrumbs?.single()?.message)
+    }
+
+    /** Sideloaded or not, which shop, which permissions: the SDK says it of every error and every trace. */
+    @Test
+    fun howTheAppWasInstalledAndWhatItMayDoIsNotTold() {
+        val info = shadowOf(context.packageManager).getInternalMutablePackageInfo(context.packageName)
+        info.requestedPermissions = arrayOf("android.permission.POST_NOTIFICATIONS")
+        info.requestedPermissionsFlags = intArrayOf(PackageInfo.REQUESTED_PERMISSION_GRANTED)
+        context.packageManager.setInstallerPackageName(context.packageName, SHOP)
+        // The SDK reads the shop once for each object with options.
+        val processor = androidEventProcessor(SentryAndroidOptions())
+        val event = checkNotNull(processor.process(SentryEvent(), Hint()))
+        val trace = checkNotNull(processor.process(trace("MainActivity"), Hint()))
+        listOf(event, trace).forEach {
+            it.setTag("ours", "kept")
+            assertEquals(setOf("isSideLoaded", "installerStore", "ours"), it.tags?.keys)
+            assertEquals(mapOf("POST_NOTIFICATIONS" to "granted"), it.contexts.app?.permissions)
+        }
+
+        val clean =
+            listOf(
+                checkNotNull(options.beforeSend).execute(event, Hint()),
+                checkNotNull(options.beforeSendTransaction).execute(trace, Hint())
+            )
+
+        clean.map { checkNotNull(it) }.forEach {
+            assertEquals(mapOf("ours" to "kept"), it.tags)
+            val app = checkNotNull(it.contexts.app)
+            assertNull(app.permissions)
+            assertEquals("the rest of the app stays", context.packageName, app.appIdentifier)
+        }
     }
 
     private fun trace(name: String, vararg spans: SentrySpan) =

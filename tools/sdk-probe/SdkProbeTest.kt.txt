@@ -267,6 +267,7 @@ class SdkProbeTest {
             signal.payload.keys.sorted().forEach { say("TelemetryDeck, $label:     $it") }
         }
         assertTrue("signals: $sent", before.isNotEmpty() && after.isNotEmpty())
+        assertFalse("how it was installed", sent.any { signal -> signal.payload.keys.any { "isSideLoaded" in it || "Marketplace" in it } })
         assertEquals("one user each", listOf(1, 1), listOf(before, after).map { all -> all.map { it.clientUser }.toSet().size })
         assertEquals("the same user", emptySet<String>(), before.map { it.clientUser }.toSet() intersect after.map { it.clientUser }.toSet())
         assertEquals("the same session", emptySet<String?>(), before.map { it.sessionID }.toSet() intersect after.map { it.sessionID }.toSet())
@@ -329,6 +330,7 @@ class SdkProbeTest {
             }
         }
         assertEquals("sent: $sent, log: $log", 2, events.size)
+        listOf("isSideLoaded", "installerStore", "permissions").forEach { name -> assertFalse(name, sent.any { name in it }) }
         listOf("1234.56", "abc123", "sell all").forEach { secret -> assertFalse(secret, sent.any { secret in it }) }
         assertTrue(ALICE_UPPER in "${events[0]}")
         assertFalse(ALICE_UPPER in "${events[1]}")

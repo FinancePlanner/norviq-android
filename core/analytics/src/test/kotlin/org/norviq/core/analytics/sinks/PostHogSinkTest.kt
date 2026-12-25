@@ -202,8 +202,15 @@ class PostHogSinkTest {
     }
 
     @Test
-    fun theLifecycleEventsTellTheVersionAndNoMore() {
-        val versions = mapOf("version" to "2", "build" to 2L, "previous_version" to "1", "previous_build" to 1L)
+    fun theLifecycleEventsTellTheVersionAndWhetherTheAppCameBack() {
+        val told =
+            mapOf(
+                "version" to "2",
+                "build" to 2L,
+                "previous_version" to "1",
+                "previous_build" to 1L,
+                "from_background" to true
+            )
 
         listOf(
             "Application Installed",
@@ -211,9 +218,9 @@ class PostHogSinkTest {
             "Application Opened",
             "Application Backgrounded"
         ).forEach {
-            val sent = postHogConfig("dummy").sends(event(it, versions + ("from_background" to true)))
+            val sent = postHogConfig("dummy").sends(event(it, told + ("invented_later" to "x")))
 
-            assertEquals(it, versions, sent?.properties)
+            assertEquals(it, told, sent?.properties)
         }
     }
 

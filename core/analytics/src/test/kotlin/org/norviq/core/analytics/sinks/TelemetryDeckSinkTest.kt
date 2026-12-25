@@ -9,6 +9,7 @@ import com.telemetrydeck.sdk.TelemetryDeckProvider
 import com.telemetrydeck.sdk.TelemetryDeckSignalProcessor
 import com.telemetrydeck.sdk.providers.AccessibilityProvider
 import com.telemetrydeck.sdk.providers.FileUserIdentityProvider
+import com.telemetrydeck.sdk.providers.PlatformContextProvider
 import io.mockk.every
 import io.mockk.mockk
 import java.io.File
@@ -77,6 +78,22 @@ class TelemetryDeckSinkTest {
         assertTrue(providers.isNotEmpty())
         assertTrue(providers.all { it is TelemetryDeckProvider })
         assertFalse(providers.any { it is AccessibilityProvider })
+    }
+
+    /** Asked in their order, as the SDK does. Whoever adds a field must stand before the one that takes it away. */
+    @Test
+    fun howTheAppWasInstalledStaysOnThePhone() {
+        val shop = mapOf(MARKETPLACE to "com.android.vending")
+        val phone = PlatformContextProvider().apply { register(context, client) }.enrich("any", null, shop)
+        assertTrue("$phone", SIDELOADED in phone && MARKETPLACE in phone)
+
+        val sent =
+            (setting("providers") as List<*>).fold(shop) { payload, provider ->
+                (provider as TelemetryDeckProvider).register(context, client)
+                provider.enrich("any", null, payload)
+            }
+
+        assertEquals("nothing else is missing", setOf(SIDELOADED, MARKETPLACE), phone.keys - sent.keys)
     }
 
     @Test
@@ -178,6 +195,8 @@ class TelemetryDeckSinkTest {
     private companion object {
         const val APP_ID = "00000000-0000-4000-8000-000000000000"
         const val SESSIONS = "TelemetryDeck.Retention.totalSessionsCount"
+        const val SIDELOADED = "TelemetryDeck.RunContext.isSideLoaded"
+        const val MARKETPLACE = "TelemetryDeck.RunContext.sourceMarketplace"
         const val PREVIOUS_LENGTH = "TelemetryDeck.Retention.previousSessionSeconds"
     }
 }

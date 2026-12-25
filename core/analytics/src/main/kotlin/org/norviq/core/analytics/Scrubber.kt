@@ -14,9 +14,12 @@ private val TOKEN = Regex("\\beyJ[\\w-]{4,}\\.[\\w-]+(?:\\.[\\w-]*)?")
 private val EMAIL =
     Regex("[^\\s@\"'<>(),;:=\\[\\]{}/]{1,64}(?:@|%(?:25){0,3}40)[\\w-]{1,63}(?:\\.[\\w-]{1,63})+")
 
-/** To the end of the line, for a password can hold a space or a comma. The code of a sign-in cannot. */
+/** To the end of the line, for a password can hold a space or a comma. */
 private val SECRET = Regex("(?i)((?:token|key|secret|password)[ \t]{0,3}=[ \t]{0,3})[^\r\n]+")
-private val CODE = Regex("(?i)(code[ \t]{0,3}=[ \t]{0,3})[^\\s&,;(){}\\[\\]\"'<>]+")
+
+/** The code of a sign-in. Exactly three digits are the status of an HTTP answer, and stay. */
+private const val IN_A_CODE = "[^\\s&,;(){}\\[\\]\"'<>]"
+private val CODE = Regex("(?i)(code[ \t]{0,3}=[ \t]{0,3}[\"']?)(?![0-9]{3}(?!$IN_A_CODE))$IN_A_CODE+")
 
 // These run while the app is crashing. The possessive "*+" keeps them from trying a huge text again and again.
 private val USER_INFO = Regex("://[^\\s/?#@\"'<>]{1,200}@")

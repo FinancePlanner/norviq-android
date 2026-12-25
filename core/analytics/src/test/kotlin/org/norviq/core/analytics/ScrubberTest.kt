@@ -49,6 +49,21 @@ class ScrubberTest {
         assertScrubbed("a=1&code=[removed]&b=2", "a=1&code=123456&b=2")
     }
 
+    /** Three digits are the status of an answer. The code of a sign-in is longer. */
+    @Test
+    fun ofTheCodesOnlyAnHttpStatusSurvives() {
+        val response = "Response{protocol=http/1.1, code=500, message=Server Error, url=https://a.org/s}"
+        assertScrubbed(response, response)
+        listOf("code=404", "code = 404", "statusCode=404&b=2", "(code=404)", "code=\"404\"", "code=404\nclosed")
+            .forEach { assertScrubbed(it, it) }
+
+        listOf("40", "4040", "123456", "404a", "404-1", "404.5", "a404", "4O4").forEach {
+            assertScrubbed("code=[removed]", "code=$it")
+            assertScrubbed("(code=[removed], b=2)", "(code=$it, b=2)")
+            assertScrubbed("code=\"[removed]\"", "code=\"$it\"")
+        }
+    }
+
     @Test
     fun anAuthorizationValueNeverSurvives() {
         assertScrubbed("Authorization [removed]", "Authorization: Bearer abc.def-ghi")

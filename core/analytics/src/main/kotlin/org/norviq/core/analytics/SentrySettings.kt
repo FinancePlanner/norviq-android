@@ -20,9 +20,15 @@ import org.norviq.core.common.SafeToReport
 
 private const val TRACES_SAMPLE_RATE = 0.2
 
+/** Tags of the SDK: whether the app came from a shop, and from which. */
+private val INSTALLATION = setOf("isSideLoaded", "installerStore")
+
 /**
  * What crash reports collect and what is cut from them before they leave the phone. Every switch that collects
  * something is set here, whatever its default is today.
+ *
+ * One is left out: after a crash in the first 2 seconds, the next launch waits up to 5 seconds for that report. The SDK
+ * keeps the setter to itself, and no other report is wanted more.
  */
 internal class SentrySettings(private val dsn: String, private val buildType: String) :
     Sentry.OptionsConfiguration<SentryAndroidOptions> {
@@ -163,9 +169,10 @@ private fun SentryBaseEvent.cleanBase(quotes: Map<String, String>) {
         name = null
         bootTime = null
     }
+    contexts.app?.permissions = null
     request = null
     serverName = null
-    tags = tags?.mapValues { (_, value) -> value.clean(quotes) }
+    tags = tags?.minus(INSTALLATION)?.mapValues { (_, value) -> value.clean(quotes) }
     extras = extras?.cleanValues(quotes)
     breadcrumbs?.forEach { it.clean(quotes) }
 }
