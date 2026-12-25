@@ -24,6 +24,9 @@ style:
 # io.nlopez.compose.rules: its defaults, all on.
 Compose:
   active: true
+  CompositionLocalAllowlist:
+    # The palette of NorviqTheme, which every composable reads through NorviqTheme.colors.
+    allowedCompositionLocals: LocalColors
 
 # tools/detekt-rules
 norviq:

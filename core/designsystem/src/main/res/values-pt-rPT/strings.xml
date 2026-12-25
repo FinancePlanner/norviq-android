@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ds_language">pt-PT</string>
+    <string name="ds_not_available">Indisponível</string>
+    <string name="ds_up">em alta %1$s</string>
+    <string name="ds_down">em baixa %1$s</string>
+    <string name="ds_unchanged">sem alteração %1$s</string>
+    <string name="ds_as_of">Em %1$s</string>
+    <string name="ds_prices_as_of">Preços de %1$s</string>
+    <string name="ds_something_went_wrong">Algo correu mal</string>
+    <string name="ds_try_again">Tentar novamente</string>
+    <string name="ds_loading">A carregar…</string>
+    <string name="ds_upgrade_to_pro">Atualizar para Pro</string>
+</resources>

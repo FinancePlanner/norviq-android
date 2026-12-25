@@ -1,0 +1,49 @@
+package org.norviq.core.designsystem
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import org.junit.Rule
+import org.junit.runner.RunWith
+import org.norviq.core.common.Appearance
+import org.norviq.core.designsystem.theme.NorviqTheme
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/** A test of composables on a small phone, 360dp wide. */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(qualifiers = "w360dp-h800dp-xhdpi")
+// Gradle would run it as a test if it were not abstract.
+@Suppress("AbstractClassCanBeConcreteClass")
+abstract class ComposeTest {
+    @get:Rule
+    val compose = createComposeRule()
+
+    protected fun show(
+        appearance: Appearance = Appearance.LIGHT,
+        fontScale: Float = 1f,
+        content: @Composable () -> Unit
+    ) = show({ appearance to fontScale }, content)
+
+    /** With a theme and a font scale that can change while the content is shown. */
+    protected fun show(variant: () -> Pair<Appearance, Float>, content: @Composable () -> Unit) {
+        compose.setContent {
+            val (appearance, fontScale) = variant()
+            // As the setting does, on every Android version: small text doubles at 2.0, large text grows less.
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) {
+                NorviqTheme(appearance, content)
+            }
+        }
+    }
+
+    protected fun SemanticsNodeInteraction.assertCanBeTapped() =
+        assertHeightIsAtLeast(48.dp).assertWidthIsAtLeast(48.dp)
+}
