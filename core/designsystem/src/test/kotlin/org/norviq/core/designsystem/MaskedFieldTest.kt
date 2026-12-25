@@ -76,8 +76,13 @@ class MaskedFieldTest : ComposeTest() {
     }
 
     @Test
-    fun togglingKeepsTheTextTheCursorAndTheFocus() {
-        showField(KeyboardType.Password)
+    fun togglingKeepsTheTextTheCursorAndTheFocus() = assertTogglingKeepsAll(KeyboardType.Password)
+
+    @Test
+    fun togglingKeepsAllWhenTheKeyboardChangesToo() = assertTogglingKeepsAll(KeyboardType.Unspecified)
+
+    private fun assertTogglingKeepsAll(keyboardType: KeyboardType) {
+        showField(keyboardType)
         field.performClick()
         select(3, 3)
         listOf(false, true, false).forEach {
