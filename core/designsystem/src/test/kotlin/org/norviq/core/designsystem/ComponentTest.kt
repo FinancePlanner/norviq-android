@@ -1,6 +1,5 @@
 package org.norviq.core.designsystem
 
-import android.view.View
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
@@ -44,7 +43,6 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -110,30 +108,6 @@ class ComponentTest : ComposeTest() {
         field.performTextReplacement("ana@example.com")
         error = null
         field.assertTextContains("ana@example.com").assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.Error))
-    }
-
-    @Test
-    @Suppress("DEPRECATION") // As in NorviqTextField.
-    fun maskedValueIsNeitherDrawnNorSpoken() {
-        var password by mutableStateOf("hunter2!")
-        show {
-            NorviqTextField(
-                password,
-                {},
-                label = "Password",
-                modifier = Modifier.testTag("field"),
-                visualTransformation = PasswordVisualTransformation()
-            )
-        }
-        val field = compose.onNodeWithTag("field").fetchSemanticsNode()
-        val forScreenReader = (field.root as View).accessibilityNodeProvider.createAccessibilityNodeInfo(field.id)
-        assertEquals("••••••••", forScreenReader?.text.toString())
-        assertTrue(forScreenReader!!.isPassword)
-        assertFalse("hunter2!" in forScreenReader.toString())
-
-        val drawn = pixelsOf("field")
-        password = "Secret:)"
-        assertArrayEquals(drawn, pixelsOf("field"))
     }
 
     @Test

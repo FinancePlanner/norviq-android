@@ -20,7 +20,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
 import java.time.LocalDate
@@ -92,8 +91,7 @@ class ComponentScreenshotTest : ComposeTest() {
     @Test
     @Suppress("DEPRECATION") // As in NorviqTextField.
     fun textFieldWithIcons() = capture("text_field_icons") {
-        val masked = PasswordVisualTransformation()
-        NorviqTextField("correct horse", {}, "Password", visualTransformation = masked, trailingIcon = { Dot() })
+        NorviqTextField("correct horse", {}, "Password", masked = true, trailingIcon = { Dot() })
         NorviqTextField("AAPL", {}, "Search", leadingIcon = { Dot() })
         NorviqTextField("ana@example.com", {}, "Email", enabled = false)
     }
