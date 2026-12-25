@@ -2,6 +2,7 @@ package org.norviq.core.common.format
 
 import java.time.Instant
 import java.time.LocalDate
+import java.util.TimeZone
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -23,9 +24,17 @@ class AsOfTest {
     }
 
     @Test
-    fun readsNowAsAUtcDay() {
-        assertEquals(LocalDate.parse("2026-11-11"), AsOf.utcDay(Instant.parse("2026-11-11T00:00:00Z")))
-        assertEquals(LocalDate.parse("2026-11-11"), AsOf.utcDay(Instant.parse("2026-11-11T23:59:59Z")))
+    fun readsNowAsAUtcDayInAnyTimeZone() {
+        val before = TimeZone.getDefault()
+        try {
+            listOf("Pacific/Honolulu", "Asia/Tokyo").forEach { zone ->
+                TimeZone.setDefault(TimeZone.getTimeZone(zone))
+                assertEquals(LocalDate.parse("2026-11-11"), AsOf.utcDay(Instant.parse("2026-11-11T00:00:00Z")))
+                assertEquals(LocalDate.parse("2026-11-11"), AsOf.utcDay(Instant.parse("2026-11-11T23:59:59Z")))
+            }
+        } finally {
+            TimeZone.setDefault(before)
+        }
     }
 
     @Test
