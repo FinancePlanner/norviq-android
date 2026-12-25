@@ -41,7 +41,7 @@ QUANTITIES = ("zero", "one", "two", "few", "many", "other")
 
 # What lint says about the imported texts that only the catalog could change. Set on the generated
 # files alone, so the same checks still hold for every other resource.
-IGNORED_LINT = ("PluralsCandidate", "TypographyDashes", "TypographyEllipsis", "Typos")
+IGNORED_LINT = ("UnusedResources", "PluralsCandidate", "TypographyDashes", "TypographyEllipsis", "Typos")
 
 # Names that are taken: :app's, and the unprefixed ones of the libraries on its classpath. A library
 # string of the same name would be replaced by ours, "selected" in what TalkBack says for one.

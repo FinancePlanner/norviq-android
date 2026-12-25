@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Generated. Do not edit. tools/strings/import_xcstrings.py wrote this from norviq-ios b3a0d91,
      financeplan/Localizable.xcstrings and tools/strings/overrides.json. -->
-<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="PluralsCandidate,TypographyDashes,TypographyEllipsis,Typos">
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="UnusedResources,PluralsCandidate,TypographyDashes,TypographyEllipsis,Typos">
     <string name="a_compact_read_on_growth_and_profitability_powered_by_8e9cc4">A compact read on growth and profitability powered by live market analysis data.</string>
     <string name="a_compact_read_on_the_near_term_setup_and_the_longer_630588">A compact read on the near-term setup and the longer-term valuation path.</string>
     <string name="a_current_snapshot_of_valuation_growth_and_profitabil_62385b">A current snapshot of valuation, growth, and profitability before moving into forecasts or peer comparison.</string>
