@@ -1,15 +1,18 @@
-"""Run with: python3 -m unittest discover tools/strings"""
+"""Run from the repository root: python3 -B -m unittest tools/strings/test_import_xcstrings.py"""
 
 import contextlib
 import hashlib
 import io
 import json
+import sys
 import tempfile
 import unittest
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-import import_xcstrings as s
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import import_xcstrings as s  # noqa: E402
 
 
 def sha(key):
@@ -135,7 +138,7 @@ class EscapeTest(unittest.TestCase):
         self.assertEqual("1\\u00A0000\\u202F€", s.escape_android("1\u00a0000\u202f€"))
 
 
-class ImportTest(unittest.TestCase):
+class ImportTestCase(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
@@ -145,11 +148,12 @@ class ImportTest(unittest.TestCase):
         self.catalog = self.folder / "Localizable.xcstrings"
         self.overrides = {"allow": [], "overrides": {}}
         self.keep_stale = []
+        self.overrides_text = None
 
     def run_import(self, strings, *extra, commit="abc1234"):
         self.catalog.write_text(json.dumps({"sourceLanguage": "en", "strings": strings}), encoding="utf-8")
         overrides = self.folder / "overrides.json"
-        overrides.write_text(json.dumps(self.overrides), encoding="utf-8")
+        overrides.write_text(self.overrides_text or json.dumps(self.overrides), encoding="utf-8")
         keep_stale = self.folder / "keep-stale.json"
         keep_stale.write_text(json.dumps(self.keep_stale), encoding="utf-8")
         arguments = ["--xcstrings", str(self.catalog), "--out", str(self.out), "--map", str(self.map), *extra]
@@ -184,6 +188,7 @@ class ImportTest(unittest.TestCase):
     def snapshot(self):
         return [self.file(), self.file("values-pt-rPT"), self.map.read_bytes()]
 
+class ImportTest(ImportTestCase):
     def test_writes_both_languages(self):
         self.ok(FOUR_KEYS)
         self.assertEqual(["arg_of_arg", "good_evening", "under_review", "untranslated"], list(self.resources()))
@@ -325,6 +330,220 @@ class ImportTest(unittest.TestCase):
     def test_writing_needs_the_commit(self):
         self.assertEqual(2, self.run_import(FOUR_KEYS, commit=None))
         self.assertIn("--commit", self.stderr.getvalue())
+
+
+POSITIONS = "%lld position%@ ready"
+TRIAL = "Trial ends in %lld day%@."
+
+
+def forms(one, other):
+    return {"one": one, "other": other}
+
+
+class DroppedArgumentTest(ImportTestCase):
+    """An override leaves out an argument that only English can use, the plural "s" for one."""
+
+    CATALOG = {
+        POSITIONS: entry(en="%1$lld position%2$@ ready", pt="%lld posição anterior %@ pronto"),
+        TRIAL: entry(en="Trial ends in %1$lld day%2$@."),
+    }
+
+    def override(self, drops=(2,), en=None, pt=None):
+        result = {
+            "en": en or forms("%lld position ready", "%lld positions ready"),
+            "pt-PT": pt or forms("%lld posição pronta", "%lld posições prontas"),
+        }
+        if drops is not None:
+            result["drops"] = list(drops)
+        return result
+
+    def use(self, **keywords):
+        self.overrides["overrides"] = {POSITIONS: self.override(**keywords)}
+
+    def test_a_declared_drop_makes_a_plural_without_the_suffix(self):
+        self.overrides["overrides"] = {
+            POSITIONS: self.override(),
+            TRIAL: self.override(
+                en=forms("Trial ends in %lld day.", "Trial ends in %lld days."),
+                pt=forms("O período experimental termina em %lld dia.", "O período experimental termina em %lld dias."),
+            ),
+        }
+        self.ok(self.CATALOG)
+        self.assertEqual(
+            {"one": "%1$d position ready", "other": "%1$d positions ready"}, self.resources()["arg_position_arg_ready"]
+        )
+        self.assertEqual(
+            "Trial ends in %1$d days.", self.resources()["trial_ends_in_arg_day_arg"]["other"]
+        )
+        self.assertEqual(
+            "%1$d posições prontas", self.resources("values-pt-rPT")["arg_position_arg_ready"]["many"]
+        )
+
+    def test_refuses_a_difference_that_is_not_declared(self):
+        self.use(drops=None)
+        self.fails(self.CATALOG, "specifiers differ")
+
+    def test_refuses_a_drop_that_a_text_still_uses(self):
+        for keywords in (
+            {"en": forms("%lld position%@ ready", "%lld positions ready")},
+            {"pt": forms("%lld posição pronta", "%lld posições %@ prontas")},
+        ):
+            self.use(**keywords)
+            self.fails(self.CATALOG, "drops argument 2 and still uses it")
+
+    def test_refuses_to_drop_what_the_key_does_not_have(self):
+        for drops in ([3], [0], ["2"], [True]):
+            self.use(drops=drops)
+            self.fails(self.CATALOG, "drops")
+        self.overrides["overrides"] = {POSITIONS: {**self.override(), "drops": 2}}
+        self.fails(self.CATALOG, "drops")
+
+    def test_still_checks_what_remains_in_every_language_and_quantity(self):
+        self.use(pt=forms("%lld posição pronta", "posições prontas"))
+        self.fails(self.CATALOG, "specifiers differ")
+        self.use(en=forms("%@ position ready", "%lld positions ready"))
+        self.fails(self.CATALOG, "specifiers differ")
+
+    def test_a_caller_still_passes_a_dropped_argument_that_is_not_the_last(self):
+        """What stays keeps its number, so %2$@ is written out and the caller passes something first."""
+        self.overrides["overrides"] = {"v%@ (%@)": {"en": "Build %2$@", "pt-PT": "Compilação %2$@", "drops": [1]}}
+        self.ok({"v%@ (%@)": entry()})
+        self.assertEqual("Build %2$s", self.resources()["v_arg_arg"])
+        self.overrides["overrides"]["v%@ (%@)"]["en"] = "Build %@"
+        self.assertEqual(1, self.run_import({"v%@ (%@)": entry()}))
+        self.assertIn("drops argument 1 and still uses it", self.stderr.getvalue())
+
+    def test_a_string_that_drops_every_argument_is_not_formatted(self):
+        key = "Pro access continues%@."
+        self.overrides["overrides"] = {key: {"en": "100% access continues.", "pt-PT": "Acesso a 100%.", "drops": [1]}}
+        self.ok({key: entry()})
+        self.assertIn('formatted="false">100% access continues.<', self.file())
+
+
+class OverrideShapeTest(ImportTestCase):
+    KEY = "Following ^[%lld pilot](inflect: true)"
+
+    def use(self, en, pt):
+        self.overrides["overrides"] = {self.KEY: {"en": en, "pt-PT": pt}}
+
+    def test_a_plural_needs_other_in_both_languages(self):
+        good = forms("%lld a", "%lld b")
+        for en, pt in (({"one": "%lld a"}, good), (good, {"one": "%lld a"}), ({}, {})):
+            self.use(en, pt)
+            self.fails({self.KEY: entry()}, "other")
+            self.assertIn(self.KEY, self.stderr.getvalue())
+
+    def test_a_plural_has_only_the_quantities_android_knows(self):
+        good = forms("%lld a", "%lld b")
+        bad = {**good, "mny": "%lld c"}
+        for en, pt in ((bad, good), (good, bad)):
+            self.use(en, pt)
+            self.fails({self.KEY: entry()}, "mny")
+            self.assertIn(self.KEY, self.stderr.getvalue())
+
+    def test_a_text_is_a_text_that_says_something(self):
+        for value in ("", 3, None, ["a"], forms("%lld a", ""), forms("%lld a", 3)):
+            self.use(value, value)
+            self.fails({self.KEY: entry()}, self.KEY)
+
+    def test_refuses_a_field_it_does_not_know(self):
+        self.overrides["overrides"] = {"Here": {"en": "a", "pt-PT": "b", "drop": [1]}}
+        self.fails({"Here": entry()}, "drop")
+
+    def test_refuses_a_key_that_is_plural_in_one_language_only(self):
+        def units(language, value):
+            return {"localizations": {language: value}}
+
+        plural_forms = plural({"one": "%lld page", "other": "%lld pages"}, {"one": "%lld", "other": "%lld"})
+        english = plural_forms["localizations"]["en"]
+        portuguese = plural_forms["localizations"]["pt-PT"]
+        for catalog_entry in (
+            units("pt-PT", portuguese),
+            {"localizations": {"en": english, "pt-PT": unit("%lld páginas")}},
+            {"localizations": {"en": unit("%lld pages"), "pt-PT": portuguese}},
+        ):
+            self.fails({"%lld pages": catalog_entry}, "plural")
+
+    def test_an_empty_portuguese_text_is_a_missing_one(self):
+        self.ok({"Empty": entry(pt=""), "%lld pages": plural(forms("%lld page", "%lld pages"), forms("", "%lld p"))})
+        self.assertEqual({}, self.resources("values-pt-rPT"))
+        self.assertIn("Portuguese missing: 2", self.stdout.getvalue())
+        self.assertIn("(2 of the catalog's live keys", self.stdout.getvalue())
+
+
+class AppleWordingTest(ImportTestCase):
+    def test_catches_the_words_in_any_case(self):
+        for text in (
+            "Use face id",
+            "Open on IOS",
+            "Your iPhones",
+            "Runs on iPadOS",
+            "Pay with Apple Pay",
+            "Add to Apple Wallet",
+            "Send by airdrop",
+            "Save it in the Files app",
+            "iCloud+ only",
+        ):
+            self.fails({text: entry()}, "Apple wording")
+
+    def test_leaves_words_that_only_contain_them(self):
+        self.ok({
+            "Curiosity": entry(pt="Curiosidade"),
+            "Syria": entry(pt="Síria, ou Siria"),
+            "Your files appear here": entry(),
+            "BIOS settings": entry(),
+        })
+
+
+class MapTest(ImportTestCase):
+    def refuses_map(self, text, *messages):
+        self.map.write_text(text, encoding="utf-8")
+        self.assertEqual(1, self.run_import({"a": entry(), "b": entry()}))
+        for message in messages:
+            self.assertIn(message, self.stderr.getvalue())
+        self.assertFalse(self.out.exists())
+        self.assertEqual(text, self.map.read_text(encoding="utf-8"))
+
+    def test_refuses_a_name_android_cannot_take(self):
+        for name in ("With Space", "1st", "Upper", "class", "", "x" * 61, "a-b"):
+            self.refuses_map(json.dumps({"a": name}), "key-map.json", "'a'")
+        self.refuses_map(json.dumps({"a": 3}), "key-map.json", "'a'")
+        self.refuses_map(json.dumps(["a"]), "key-map.json")
+
+    def test_names_the_key_whose_name_is_now_reserved(self):
+        for name in ("selected", "app_name", "ds_up"):
+            self.refuses_map(json.dumps({"Gone key": name}), "Gone key", "reserved")
+
+    def test_refuses_the_same_key_twice(self):
+        self.refuses_map('{"a": "a", "a": "b"}', "twice", "'a'")
+
+    def test_refuses_the_same_name_twice(self):
+        self.refuses_map(json.dumps({"a": "x", "b": "x"}), "x", "two keys")
+
+    def test_says_which_file_is_damaged(self):
+        self.refuses_map('{"a": "a",', "key-map.json")
+
+    def test_refuses_an_override_written_twice(self):
+        self.overrides_text = '{"allow": [], "overrides": {"a": {}, "a": {}}}'
+        self.fails({"a": entry()}, "overrides.json")
+
+    def test_does_not_start_a_new_map_over_existing_files(self):
+        self.ok({"Shares": entry()})
+        self.map.unlink()
+        before = self.file()
+        self.assertEqual(1, self.run_import({"SHARES": entry()}))
+        self.assertIn("--new-map", self.stderr.getvalue())
+        self.assertFalse(self.map.exists())
+        self.assertEqual(before, self.file())
+        self.ok({"SHARES": entry()}, "--new-map")
+        self.assertEqual({"SHARES": "shares"}, self.names())
+
+    def test_lists_the_names_no_longer_written(self):
+        self.ok({"Kept": entry(), "Gone": entry()})
+        self.assertIn("names no longer written: 0", self.stdout.getvalue())
+        self.ok({"Kept": entry()})
+        self.assertIn("names no longer written: 1", self.stdout.getvalue())
+        self.assertIn("gone ('Gone')", self.stdout.getvalue())
 
 
 if __name__ == "__main__":

@@ -4,6 +4,7 @@ import android.content.res.Configuration
 import android.content.res.Resources
 import java.util.Locale
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -81,6 +82,18 @@ class ImportedStringsTest {
         assertEquals("1000000 páginas", portuguese.pages(1_000_000))
         assertEquals("Following 1 pilot", english.getQuantityString(R.plurals.following_arg_pilot, 1, 1))
         assertEquals("Segue 3 pilotos", portuguese.getQuantityString(R.plurals.following_arg_pilot, 3, 3))
+    }
+
+    /** A plural without "other" passes lint in English and throws here. */
+    @Test
+    fun everyPluralHasATextForTwo() {
+        val plurals = R.plurals::class.java.fields.map { it.getInt(null) }
+        assertTrue(plurals.size >= 5)
+        for (resources in listOf(english, portuguese)) {
+            for (id in plurals) {
+                assertTrue(resources.getQuantityString(id, 2, 2, 2, 2).isNotBlank())
+            }
+        }
     }
 
     @Test

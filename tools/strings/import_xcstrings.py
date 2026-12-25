@@ -4,6 +4,10 @@
     python3 tools/strings/import_xcstrings.py --xcstrings <path> --commit <sha>   writes the files
     python3 tools/strings/import_xcstrings.py --xcstrings <path> --check          exits 1 if they would change
     --out <res folder> and --map <key-map.json> say where; both default to the ones in this repository
+    --new-map starts a map although the files exist: without the flag a missing map is taken for a mistake
+
+Its tests run from the repository root with
+python3 -B -m unittest tools/strings/test_import_xcstrings.py
 
 The catalog is financeplan/Localizable.xcstrings of the iOS app, and --commit is the commit it is read
 at, which the files name in their header. --check takes it from that header.
@@ -15,7 +19,9 @@ at, which the files name in their header. --check takes it from that header.
 - keep-stale.json lists the keys the catalog marks stale that the iOS source still uses.
 - overrides.json gives the Android text, in both languages, where the iOS one does not work: it names
   something only Apple has, or carries Markdown or inflection that Android would print. "allow" lists
-  the keys whose Apple wording is right on Android too.
+  the keys whose Apple wording is right on Android too. "drops" lists, by number, the arguments of the
+  key that the override leaves out, such as an English plural "s". What stays keeps its number, so a
+  caller still passes something, "" will do, for a dropped argument that comes before one that stays.
 
 The text is fixed in the iOS catalog or in overrides.json, never in the generated files.
 """
@@ -74,7 +80,13 @@ SPECIFIER = re.compile(r"%%|%(?:(?P<number>\d+)\$)?(?P<type>@|lld|\+?(?:\.\d+)?f
 # What any other printf conversion looks like.
 CONVERSION = re.compile(r"%(?:\d+\$)?[-+#0]*\d*(?:\.\d+)?(?:hh|h|ll|l|q|z|j|t)?[@a-zA-Z]")
 MARKUP = re.compile(r"\*\*|\]\(|\^\[")
-APPLE = re.compile(r"Face ID|Touch ID|App Store|iPhone|iPad|iCloud|TestFlight|iOS|Siri|StoreKit")
+# Whole words only: "Curiosidade" holds "ios".
+APPLE = re.compile(
+    r"(?<!\w)(?:Face ID|Touch ID|App Store|iPhones?|iPads?|iPadOS|iCloud|TestFlight|iOS|Siri|StoreKit"
+    r"|Apple Pay|Apple Wallet|AirDrop|Files app)(?!\w)",
+    re.IGNORECASE,
+)
+NAME = re.compile(r"[a-z][a-z0-9_]*")
 HEADER_COMMIT = re.compile(r"from norviq-ios (\S+),")
 
 
@@ -102,6 +114,28 @@ def resource_name(key, taken):
     if len(name) <= MAX_NAME and name not in taken:
         return name
     return next(candidate for candidate in map(suffixed, range(6, 41)) if candidate not in taken)
+
+
+def is_reserved(name):
+    return name in RESERVED or name.startswith(RESERVED_PREFIX)
+
+
+def check_names(names):
+    """Refuses a key-map.json that would give a resource a name it cannot have or must not have."""
+    if not isinstance(names, dict):
+        raise CatalogError("key-map.json is not an object of key: name")
+    errors, owners = [], {}
+    for key, name in names.items():
+        if not (isinstance(name, str) and NAME.fullmatch(name) and len(name) <= MAX_NAME and name not in KEYWORDS):
+            errors.append(f"key-map.json: {key!r} has the name {name!r}, which is not a resource name")
+            continue
+        if is_reserved(name):
+            errors.append(f"key-map.json: {key!r} has the name {name!r}, which is reserved")
+        if name in owners:
+            errors.append(f"key-map.json gives the name {name} to two keys: {owners[name]!r} and {key!r}")
+        owners[name] = key
+    if errors:
+        raise CatalogError("\n".join(errors))
 
 
 def arguments(text):
@@ -170,13 +204,41 @@ def escape_android(text):
     return escaped
 
 
+def check_quantities(forms):
+    unknown = sorted(set(forms) - set(QUANTITIES))
+    if unknown:
+        raise CatalogError(f"not a plural quantity: {', '.join(unknown)}")
+    if "other" not in forms:
+        raise CatalogError('a plural needs "other"')
+
+
+def read_override(override):
+    """(English, Portuguese, the numbers of the arguments left out), each text or plural checked for shape."""
+    if not isinstance(override, dict) or set(override) - {"drops"} != {ENGLISH, PORTUGUESE}:
+        raise CatalogError(f'an override has {ENGLISH} and {PORTUGUESE}, both, and may have "drops": not {override!r}')
+    for language in (ENGLISH, PORTUGUESE):
+        value = override[language]
+        if isinstance(value, dict):
+            check_quantities(value)
+        if not all(isinstance(text, str) and text for text in forms_of(value).values()):
+            raise CatalogError(f"the {language} of an override is a text or a plural of texts, none empty")
+    english, portuguese = override[ENGLISH], override[PORTUGUESE]
+    if isinstance(english, dict) != isinstance(portuguese, dict):
+        raise CatalogError("an override is a plural in both languages or in neither")
+    drops = override.get("drops", [])
+    if not isinstance(drops, list) or any(type(number) is not int for number in drops):
+        raise CatalogError('"drops" is a list of argument numbers')
+    return english, portuguese, set(drops)
+
+
 def read_text(localization):
     """(text or {quantity: text}, whether it is translated, whether it waits for review)."""
     if set(localization) == {"stringUnit"}:
         units = {None: localization["stringUnit"]}
     elif set(localization) == {"variations"} and set(localization["variations"]) == {"plural"}:
         forms = localization["variations"]["plural"]
-        if "other" not in forms or set(forms) - set(QUANTITIES) or any(set(f) != {"stringUnit"} for f in forms.values()):
+        check_quantities(forms)
+        if any(set(form) != {"stringUnit"} for form in forms.values()):
             raise CatalogError("a plural of a shape this script does not know")
         units = {quantity: forms[quantity]["stringUnit"] for quantity in QUANTITIES if quantity in forms}
     else:
@@ -188,17 +250,22 @@ def read_text(localization):
 
 def is_translated(entry):
     localization = entry.get("localizations", {}).get(PORTUGUESE)
-    return localization is not None and read_text(localization)[1]
+    if localization is None:
+        return False
+    value, translated, _ = read_text(localization)
+    return translated and all(forms_of(value).values())
 
 
 def forms_of(value):
     return value if isinstance(value, dict) else {None: value}
 
 
-def check_arguments(value, expected):
-    forms = forms_of(value)
-    for quantity, text in forms.items():
+def check_arguments(value, expected, dropped=frozenset()):
+    for quantity, text in forms_of(value).items():
         taken = arguments(text)
+        still_used = sorted(dropped & taken.keys())
+        if still_used:
+            raise CatalogError(f"drops argument {still_used[0]} and still uses it")
         complete = quantity in (None, "other")
         if not (taken == expected if complete else taken.items() <= expected.items()):
             raise CatalogError("specifiers differ from the English ones")
@@ -230,6 +297,7 @@ def read_entry(key, entry, override, allowed):
         english = read_text(catalog[ENGLISH])[0]
     if PORTUGUESE in catalog:
         value, translated, review = read_text(catalog[PORTUGUESE])
+        translated = translated and all(forms_of(value).values())
         portuguese = value if translated else None
 
     reference = forms_of(english)
@@ -238,19 +306,21 @@ def read_entry(key, entry, override, allowed):
     if override is None and not any(char.isalpha() for char in words):
         return None
 
-    expected = arguments(reference)
+    expected, dropped = arguments(reference), set()
     if override is not None:
-        if set(override) != {ENGLISH, PORTUGUESE}:
-            raise CatalogError(f"an override gives {ENGLISH} and {PORTUGUESE}, both")
-        english, portuguese = override[ENGLISH], override[PORTUGUESE]
-        if isinstance(english, dict) != isinstance(portuguese, dict):
-            raise CatalogError("an override is a plural in both languages or in neither")
+        english, portuguese, dropped = read_override(override)
+        unknown = sorted(dropped - expected.keys())
+        if unknown:
+            raise CatalogError(f"drops argument {unknown[0]}, which the key does not have")
+        expected = {number: kind for number, kind in expected.items() if number not in dropped}
+    elif portuguese is not None and isinstance(english, dict) != isinstance(portuguese, dict):
+        raise CatalogError("a plural in one language and not in the other")
 
     texts = {ENGLISH: english}
     if portuguese is not None:
         texts[PORTUGUESE] = portuguese
     for value in texts.values():
-        check_arguments(value, expected)
+        check_arguments(value, expected, dropped)
         check_wording(value, allowed)
 
     # Lint asks Portuguese for "many", which the catalog does not have: it reads like "other".
@@ -289,10 +359,7 @@ def render(resources, commit):
 def build(catalog, names, overrides, keep_stale, commit):
     """(files by language, the key map, the summary). Raises CatalogError naming every key at fault."""
     strings = catalog["strings"]
-    if len(set(names.values())) != len(names):
-        twice = sorted({name for name in names.values() if list(names.values()).count(name) > 1})
-        raise CatalogError(f"key-map.json gives one name to two keys: {', '.join(twice)}")
-
+    check_names(names)
     stale = {key for key, entry in strings.items() if entry.get("extractionState") == "stale"}
     live = [key for key in sorted(strings) if key not in stale or key in keep_stale]
     errors = [f"keep-stale.json: {key!r} is not in the catalog" for key in keep_stale if key not in strings]
@@ -337,6 +404,8 @@ def build(catalog, names, overrides, keep_stale, commit):
     floats = [key for key in live if any(match.group()[-1] == "f" for match in SPECIFIER.finditer(key))]
     live_untranslated = sum(not is_translated(strings[key]) for key in strings.keys() - stale)
 
+    unwritten = sorted((names[key], key) for key in names.keys() - read.keys())
+
     plurals = sum(isinstance(texts[ENGLISH], dict) for texts, *_ in read.values())
     without_portuguese = sum(PORTUGUESE not in texts for texts, *_ in read.values())
     summary = [
@@ -351,6 +420,8 @@ def build(catalog, names, overrides, keep_stale, commit):
         *(f"    {key!r}" for key in review),
         f"floats: {len(floats)}",
         *(f"    {key!r}{' (left out)' if key in without_letters else ''}" for key in floats),
+        f"names no longer written: {len(unwritten)}",
+        *(f"    {name} ({key!r})" for name, key in unwritten),
     ]
     return files, names, "\n".join(summary)
 
@@ -362,6 +433,7 @@ def main(command_line, overrides=OVERRIDES, keep_stale=KEEP_STALE):
     parser.add_argument("--map", default=MAP, type=Path)
     parser.add_argument("--commit")
     parser.add_argument("--check", action="store_true")
+    parser.add_argument("--new-map", action="store_true")
     options = parser.parse_args(command_line)
 
     paths = {language: options.out / folder / "strings.xml" for language, folder in FOLDERS.items()}
@@ -373,10 +445,24 @@ def main(command_line, overrides=OVERRIDES, keep_stale=KEEP_STALE):
         print("say which iOS commit the catalog is read at, with --commit", file=sys.stderr)
         return 2
 
+    if not options.map.exists() and not options.new_map and any(path.exists() for path in paths.values()):
+        print(f"{options.map} is missing but the files exist: names could move. --new-map to start one", file=sys.stderr)
+        return 1
+
+    def unique(pairs):
+        keys = [key for key, _ in pairs]
+        twice = sorted({key for key in keys if keys.count(key) > 1})
+        if twice:
+            raise CatalogError(f"{', '.join(map(repr, twice))} written twice")
+        return dict(pairs)
+
     def load(path, missing=None):
         if missing is not None and not path.exists():
             return missing
-        return json.loads(path.read_text(encoding="utf-8"))
+        try:
+            return json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=unique)
+        except ValueError as error:
+            raise CatalogError(f"{path.name}: {error}") from error
 
     try:
         files, names, summary = build(

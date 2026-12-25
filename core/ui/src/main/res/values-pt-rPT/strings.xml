@@ -350,7 +350,7 @@
     <string name="edit_valuation">Editar avaliação</string>
     <string name="email">Email</string>
     <string name="email_address">Endereço de e-mail</string>
-    <string name="email_reportingintegration_interactivebrokers_com_to_b09c4f">Envie um email para reportingintegration\@interactivebrokers.com a pedir a ativação do Norviq Web Service e depois cole o token e o ID da consulta que encontra em IBKR Portal → Reporting → Third-party Reports. A sincronização lê o extrato do dia útil anterior e ainda não adiciona essas posições. A Norviq não pode executar ordens nem movimentar dinheiro.</string>
+    <string name="email_reportingintegration_interactivebrokers_com_to_b09c4f">Envie um email para reportingintegration\@interactivebrokers.com a pedir a ativação do Norviq Web Service e depois cole o token e o ID da consulta que encontra em IBKR Portal → Reporting → Third-party Reports. A sincronização lê o extrato do dia útil anterior e ainda não adiciona essas posições. O Norviq não pode executar ordens nem movimentar dinheiro.</string>
     <string name="enable_notification_alerts">Ativar alertas de notificação</string>
     <string name="enable_notifications">Ativar notificações</string>
     <string name="enable_notifications_to_get_alerts_when_your_bull_bas_fb7b29">Ative as notificações para receber alertas quando as suas metas de alta/base/baixa forem atingidas.</string>
