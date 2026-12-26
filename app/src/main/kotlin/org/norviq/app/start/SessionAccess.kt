@@ -78,14 +78,14 @@ internal class SessionAccess @Inject constructor(
         return last?.await() != false
     }
 
-    /** False if the session is still there. Not undone when the screen that asked for it is gone. */
-    suspend fun signOut(): Boolean {
+    /** False if the session is still there. It goes on without the screen that asked for it, and so does its limit. */
+    suspend fun signOut(): Boolean = scope.async {
         val ending = scope.async { attempt("ended") { store.clear() } }
         val hasWorked = withTimeoutOrNull(MAX_WAIT_MILLIS) { ending.await() }
         // Whoever hears that it failed must not be signed out later, when the store is free again.
         if (hasWorked == null) ending.cancel()
-        return hasWorked == true
-    }
+        hasWorked == true
+    }.await()
 
     /** What fails here is the Keystore or the disk, in any way they like. Only the class goes to the log. */
     @Suppress("TooGenericExceptionCaught")

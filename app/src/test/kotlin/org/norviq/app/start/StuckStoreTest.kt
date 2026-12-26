@@ -8,6 +8,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -83,5 +84,39 @@ class StuckStoreTest {
         runCurrent()
         assertEquals("Not signed out after all", sessionOf(ALICE), store.read())
         process.cancelAndJoin()
+    }
+
+    /** The user has left the screen, and thinks no more of it. */
+    @Test
+    fun nobodyIsSignedOutLongAfterTheScreenIsGone() = runTest {
+        val session = FakeSession(sessionOf(ALICE)).apply { readMillis = 70_000 }
+        val access = SessionAccess(session, session, session, backgroundScope)
+        access.read()
+        advanceTimeBy(15_001)
+
+        val screen = launch { access.signOut() }
+        advanceTimeBy(1_000)
+        screen.cancelAndJoin()
+        access.read()
+        advanceTimeBy(100_000)
+
+        assertEquals(sessionOf(ALICE), session.read())
+        assertEquals(SessionState.SignedIn(sessionOf(ALICE).sessionId), session.state.value)
+    }
+
+    /** What was asked for still happens when the store is free in time. */
+    @Test
+    fun signingOutGoesOnWithoutTheScreen() = runTest {
+        val session = FakeSession(sessionOf(ALICE)).apply { readMillis = 20_000 }
+        val access = SessionAccess(session, session, session, backgroundScope)
+        access.read()
+        advanceTimeBy(15_001)
+
+        val screen = launch { access.signOut() }
+        advanceTimeBy(1_000)
+        screen.cancelAndJoin()
+        advanceTimeBy(100_000)
+
+        assertEquals(SessionState.SignedOut, session.state.value)
     }
 }
