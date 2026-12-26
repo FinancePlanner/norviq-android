@@ -8,7 +8,4 @@
 
     <!-- targetSdk 36 is a decision (runtime behaviour); compileSdk moves ahead of it for the libraries. -->
     <issue id="OldTargetApi" severity="ignore" />
-
-    <!-- There is no launcher icon yet. Delete this entry in the change that adds one. -->
-    <issue id="MissingApplicationIcon" severity="ignore" />
 </lint>
