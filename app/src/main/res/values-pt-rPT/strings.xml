@@ -1,7 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_signed_out">Sessão terminada</string>
-    <string name="app_signed_in">Sessão iniciada</string>
+    <string name="app_coming_later">Disponível numa versão futura</string>
+
+    <string name="app_back">Voltar</string>
+    <string name="app_open_settings">abrir as definições</string>
+    <string name="app_version">Versão %1$s</string>
+
+    <string name="app_sign_out_failed_title">A sua sessão continua iniciada</string>
+    <string name="app_sign_out_failed">Não foi possível terminar a sessão e nada foi alterado. Tente novamente.</string>
+
+    <string name="app_open_debug_menu">abrir o menu de testes</string>
+    <string name="app_debug_menu">Menu de testes</string>
+    <string name="app_environment_note">Mudar de ambiente termina a sua sessão.</string>
+    <string name="app_environment_local">Local</string>
+    <string name="app_environment_staging">Pré-produção</string>
+    <string name="app_environment_production">Produção</string>
 
     <string name="app_splash_slow">Está a demorar mais do que o habitual…</string>
 

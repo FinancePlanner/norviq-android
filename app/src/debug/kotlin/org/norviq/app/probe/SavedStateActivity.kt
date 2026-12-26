@@ -26,14 +26,16 @@ import javax.inject.Inject
 import kotlinx.coroutines.launch
 import org.norviq.app.MainViewModel
 import org.norviq.app.ui.NorviqApp
+import org.norviq.app.ui.TabShell
 import org.norviq.core.common.AppEnvironment
 import org.norviq.core.designsystem.theme.NorviqTheme
+import org.norviq.core.navigation.AppDestination
 import org.norviq.core.network.SessionTokens
 import org.norviq.core.network.TokenStore
 
 /**
- * The app as `MainActivity` shows it, with the real session store, but signed-in screens that count what is typed. For
- * `ProcessDeathTest`, and only in debug builds.
+ * The app as `MainActivity` shows it, with the real session store, but with a screen that counts behind every row of a
+ * hub. For `ProcessDeathTest`, and only in debug builds.
  */
 @AndroidEntryPoint
 class SavedStateActivity : ComponentActivity() {
@@ -58,7 +60,7 @@ class SavedStateActivity : ComponentActivity() {
                         onReadAgain = viewModel::readAgain,
                         onSignOut = viewModel::signOut,
                         onClearAppData = viewModel::clearAppData,
-                        signedIn = { Counters() }
+                        signedIn = { TabShell("0", onOpenDebugMenu = null) { destination, _ -> Counters(destination) } }
                     )
                 }
             }
@@ -86,11 +88,14 @@ private fun CommandButton(text: String, onClick: () -> Unit) {
 }
 
 @Composable
-private fun Counters(viewModel: CountingViewModel = viewModel { CountingViewModel(createSavedStateHandle()) }) {
+private fun Counters(
+    destination: AppDestination,
+    viewModel: CountingViewModel = viewModel { CountingViewModel(createSavedStateHandle()) }
+) {
     var onScreen by rememberSaveable { mutableIntStateOf(0) }
     val inViewModel by viewModel.count.collectAsStateWithLifecycle()
     Column {
-        CommandButton("On screen $onScreen") { onScreen++ }
-        CommandButton("In view model $inViewModel", viewModel::add)
+        CommandButton("$destination on screen $onScreen") { onScreen++ }
+        CommandButton("$destination in view model $inViewModel", viewModel::add)
     }
 }

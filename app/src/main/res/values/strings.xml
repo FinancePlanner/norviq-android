@@ -3,9 +3,31 @@
 <resources>
     <string name="app_name" translatable="false">Norviq</string>
 
-    <!-- In place of the screens to come. -->
+    <!-- In place of the screens to come. The second is below the name of the screen. -->
     <string name="app_signed_out">Signed out</string>
-    <string name="app_signed_in">Signed in</string>
+    <string name="app_coming_later">Coming in a later build</string>
+
+    <!-- Spoken for the arrow that leaves a screen. -->
+    <string name="app_back">Back</string>
+    <!-- Spoken for the account at the top of More, after "Double-tap to". -->
+    <string name="app_open_settings">open Settings</string>
+    <!-- At the bottom of More; %1$s is a number such as 0.1.0. -->
+    <string name="app_version">Version %1$s</string>
+
+    <!-- Signing out failed, or changing the environment, which signs out first. The button is "OK". -->
+    <string name="app_sign_out_failed_title">You\'re still signed in</string>
+    <string name="app_sign_out_failed">Signing out didn\'t work, and nothing has changed. Please try again.</string>
+
+    <!-- For testers. A release never shows it. The first one is spoken for the version, after "Double-tap and hold to". -->
+    <string name="app_open_debug_menu">open the debug menu</string>
+    <string name="app_debug_menu">Debug menu</string>
+    <string name="app_environment_note">Changing the environment signs you out.</string>
+    <string name="app_environment_local">Local</string>
+    <string name="app_environment_staging">Staging</string>
+    <string name="app_environment_production">Production</string>
+    <!-- Each language in its own words. -->
+    <string name="app_language_english" translatable="false">English</string>
+    <string name="app_language_portuguese" translatable="false">Português (Portugal)</string>
 
     <!-- When reading the saved sign-in, or signing out after that failed, takes more than two seconds. -->
     <string name="app_splash_slow">This is taking longer than usual…</string>

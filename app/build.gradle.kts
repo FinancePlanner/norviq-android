@@ -5,6 +5,7 @@ plugins {
     alias(libs.plugins.norviq.android.application)
     alias(libs.plugins.norviq.compose)
     alias(libs.plugins.norviq.hilt)
+    alias(libs.plugins.norviq.screenshot)
 }
 
 val localProperties =
@@ -60,13 +61,18 @@ dependencies {
     implementation(projects.core.common)
     implementation(projects.core.datastore)
     implementation(projects.core.designsystem)
+    implementation(projects.core.navigation)
     implementation(projects.core.network)
     implementation(projects.core.ui)
 
     implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.annotation)
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
+    implementation(libs.androidx.lifecycle.viewmodel.navigation3)
+    implementation(libs.androidx.navigation3.runtime)
+    implementation(libs.androidx.navigation3.ui)
     implementation(libs.kotlinx.coroutines.core)
     // Dispatchers.Main.
     runtimeOnly(libs.kotlinx.coroutines.android)

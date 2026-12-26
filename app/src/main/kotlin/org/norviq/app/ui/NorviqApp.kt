@@ -6,9 +6,7 @@ import androidx.compose.animation.core.updateTransition
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -18,7 +16,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.SaveableStateHolder
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.onFocusChanged
@@ -26,11 +23,9 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import org.norviq.app.MainUiState
 import org.norviq.app.Phase
-import org.norviq.app.R
 import org.norviq.core.designsystem.theme.NorviqTheme
 
 /** As on iOS, where the splash fades into what comes next. */
@@ -42,6 +37,7 @@ private data class Shown(val phase: Phase, val sessionId: String?) {
     val key: String get() = "${phase.name} ${sessionId.orEmpty()}"
 }
 
+/** The screens of [signedIn] are told when they are on their way out, to take away any window of their own. */
 @Composable
 internal fun NorviqApp(
     state: MainUiState,
@@ -49,8 +45,8 @@ internal fun NorviqApp(
     onSignOut: () -> Unit,
     onClearAppData: () -> Unit,
     modifier: Modifier = Modifier,
-    // Task 12 puts the tabs here.
-    signedIn: @Composable () -> Unit = { Placeholder(stringResource(R.string.app_signed_in)) }
+    signedOut: @Composable () -> Unit = { SignedOutScreen() },
+    signedIn: @Composable (isLeaving: Boolean) -> Unit
 ) {
     val current = Shown(state.phase, state.sessionId)
     Surface(modifier.fillMaxSize(), color = NorviqTheme.colors.page) {
@@ -73,12 +69,11 @@ internal fun NorviqApp(
                             onClearAppData = onClearAppData
                         )
 
-                    // Stage 1 puts the screen here.
-                    Phase.SIGNED_OUT -> Placeholder(stringResource(R.string.app_signed_out))
+                    Phase.SIGNED_OUT -> signedOut()
 
                     Phase.SIGNED_IN ->
                         sessions.SaveableStateProvider(shown.sessionId.orEmpty()) {
-                            SessionScope(shown.sessionId.orEmpty(), signedIn)
+                            SessionScope(shown.sessionId.orEmpty()) { signedIn(isLeaving) }
                         }
                 }
             }
@@ -138,12 +133,5 @@ private fun Screen(isLeaving: Boolean, content: @Composable () -> Unit) {
             .then(if (isLeaving) Modifier.clearAndSetSemantics {} else Modifier)
     ) {
         content()
-    }
-}
-
-@Composable
-private fun Placeholder(text: String) {
-    Box(Modifier.fillMaxSize().safeDrawingPadding(), contentAlignment = Alignment.Center) {
-        Text(text, style = NorviqTheme.typography.title3)
     }
 }

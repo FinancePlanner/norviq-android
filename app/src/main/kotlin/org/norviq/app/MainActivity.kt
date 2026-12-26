@@ -22,8 +22,11 @@ import javax.inject.Inject
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import org.norviq.app.start.AppStart
+import org.norviq.app.ui.DebugActions
 import org.norviq.app.ui.NorviqApp
 import org.norviq.app.ui.PageBehindSystemBars
+import org.norviq.app.ui.SignedInScreen
+import org.norviq.app.ui.SignedOutScreen
 import org.norviq.core.common.AppLanguage
 import org.norviq.core.datastore.SettingsRepository
 import org.norviq.core.designsystem.theme.NorviqTheme
@@ -32,6 +35,7 @@ import org.norviq.core.designsystem.theme.NorviqTheme
 class MainActivity : ComponentActivity() {
     @Inject internal lateinit var start: AppStart
     private val viewModel: MainViewModel by viewModels()
+    private val debug: DebugViewModel by viewModels()
 
     /** The one this activity was made in. */
     private lateinit var language: AppLanguage
@@ -65,7 +69,16 @@ class MainActivity : ComponentActivity() {
                     state = state,
                     onReadAgain = viewModel::readAgain,
                     onSignOut = viewModel::signOut,
-                    onClearAppData = viewModel::clearAppData
+                    onClearAppData = viewModel::clearAppData,
+                    signedOut = { SignedOutScreen(signInTitle = debug.signInTitle, onSignIn = debug::signIn) },
+                    signedIn = { isLeaving ->
+                        SignedInScreen(
+                            state = state,
+                            isLeaving = isLeaving,
+                            debug = debug.actions(viewModel),
+                            onDismissSignOutFailure = viewModel::onDismissSignOutFailure
+                        )
+                    }
                 )
             }
             LaunchedEffect(Unit) {
@@ -82,4 +95,17 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+}
+
+/** Null where there is no menu. */
+internal fun DebugViewModel.actions(main: MainViewModel): DebugActions? = if (!hasMenu) {
+    null
+} else {
+    DebugActions(
+        environments = environments,
+        onEnvironment = main::changeEnvironment,
+        onLanguage = ::setLanguage,
+        onAppearance = ::setAppearance,
+        onSignOut = { main.signOut(main.state.value.sessionId) }
+    )
 }

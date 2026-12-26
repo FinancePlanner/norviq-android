@@ -5,7 +5,6 @@ import android.content.res.Configuration
 import android.os.Build
 import android.os.LocaleList
 import android.os.ParcelFileDescriptor
-import android.os.SystemClock
 import android.view.Surface
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Column
@@ -40,8 +39,6 @@ import org.norviq.core.designsystem.component.AsOfText
 import org.norviq.core.designsystem.theme.NorviqTheme
 import org.norviq.core.ui.R as Strings
 
-private const val WAIT_MILLIS = 20_000L
-
 /** The app in one language on a phone in another: these run on a phone in English. */
 @OptIn(ExperimentalTestApi::class, ExperimentalMaterial3Api::class)
 class AppLanguageTest {
@@ -68,26 +65,8 @@ class AppLanguageTest {
     private fun shell(command: String) =
         ParcelFileDescriptor.AutoCloseInputStream(device.executeShellCommand(command)).use { it.readBytes() }
 
-    private fun configuration(app: ActivityScenario<MainActivity>): Configuration {
-        lateinit var found: Configuration
-        app.onActivity { found = it.resources.configuration }
-        return found
-    }
-
-    /**
-     * Until the activity is one that [isDone]. The Compose rule waits for the next frame of every activity it sees, for
-     * ever if that one is made anew meanwhile. So it is not asked before the new one is there.
-     */
-    private fun await(app: ActivityScenario<MainActivity>, isDone: Configuration.() -> Boolean) {
-        val end = SystemClock.uptimeMillis() + WAIT_MILLIS
-        while (!configuration(app).isDone()) {
-            check(SystemClock.uptimeMillis() < end) { "Still ${configuration(app)}" }
-            SystemClock.sleep(50)
-        }
-    }
-
     private fun awaitText(app: ActivityScenario<MainActivity>, language: AppLanguage, text: String) {
-        await(app) { AppLanguage.fromTag(locales[0].toLanguageTag()) == language }
+        app.await { AppLanguage.fromTag(locales[0].toLanguageTag()) == language }
         compose.waitUntilExactlyOneExists(hasText(text), WAIT_MILLIS)
     }
 
@@ -125,7 +104,7 @@ class AppLanguageTest {
     fun aChoiceChangesEveryTextAtOnceAndSurvivesARotation() = launchApp().use { app ->
         // Android itself brings back the rotation of an earlier run when it returns from the home screen.
         device.setRotation(Surface.ROTATION_0)
-        await(app) { orientation == Configuration.ORIENTATION_PORTRAIT }
+        app.await { orientation == Configuration.ORIENTATION_PORTRAIT }
         awaitText(app, ENGLISH, "Signed out")
 
         choose(PORTUGUESE_PT)
@@ -133,7 +112,7 @@ class AppLanguageTest {
         assertAllPortuguese(app)
 
         device.setRotation(Surface.ROTATION_90)
-        await(app) { orientation == Configuration.ORIENTATION_LANDSCAPE }
+        app.await { orientation == Configuration.ORIENTATION_LANDSCAPE }
         awaitText(app, PORTUGUESE_PT, "Sessão terminada")
         assertAllPortuguese(app)
     }
@@ -146,7 +125,7 @@ class AppLanguageTest {
 
         shell("settings put system font_scale 1.3")
 
-        await(app) { fontScale == 1.3f }
+        app.await { fontScale == 1.3f }
         awaitText(app, PORTUGUESE_PT, "Sessão terminada")
     }
 

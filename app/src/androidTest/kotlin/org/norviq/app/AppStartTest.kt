@@ -23,8 +23,6 @@ import org.norviq.core.common.AppEnvironment
 import org.norviq.core.common.AppLanguage
 import org.norviq.core.network.SessionTokens
 
-private const val WAIT_MILLIS = 20_000L
-
 /** What only a phone can show: the main thread, the Keystore, and the app as it starts. */
 @OptIn(ExperimentalTestApi::class)
 class AppStartTest {
@@ -55,7 +53,7 @@ class AppStartTest {
             compose.waitUntilExactlyOneExists(hasText("Signed out"), WAIT_MILLIS)
 
             runBlocking { graph.tokenStore().write(session) }
-            compose.waitUntilExactlyOneExists(hasText("Signed in"), WAIT_MILLIS)
+            compose.waitUntilExactlyOneExists(hasText("Coming in a later build"), WAIT_MILLIS)
             assertEquals(session, runBlocking { graph.tokenStore().read() })
             val saved = File(app.filesDir, "session/session.bin")
             assertTrue("${saved.length()} bytes", saved.length() > 0)
