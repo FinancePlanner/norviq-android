@@ -12,7 +12,7 @@
         android:translateY="20.54">
         <path
             android:pathData="M200.7,75.6 A135,135 0 0 1 196.2,333.8 M117.3,332.4 A135,135 0 0 1 121.8,74.2"
-            android:strokeWidth="6"
+            android:strokeWidth="10"
             android:strokeColor="#FF000000" />
         <path
             android:fillColor="#FF000000"

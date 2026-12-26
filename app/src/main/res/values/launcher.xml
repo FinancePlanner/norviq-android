@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="app_launcher_background">#0A101A</color>
+    <!-- Below the icon. Testers can have all three builds on one phone. -->
+    <string name="app_launcher_name" translatable="false">Norviq</string>
 </resources>
