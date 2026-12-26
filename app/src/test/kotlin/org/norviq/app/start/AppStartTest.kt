@@ -120,4 +120,17 @@ class AppStartTest {
 
         assertEquals(listOf("start", "track App Launched"), analytics.calls)
     }
+
+    /** After 15 seconds the user can go on. Under whom the services would report is as open as before. */
+    @Test
+    fun analyticsWaitForAStuckStoreToo() = runTest {
+        val start = appStart(FakeSession(sessionOf(ALICE)).apply { readMillis = 60_000 })
+        start.onCreate()
+        start.onFirstFrame()
+        advanceTimeBy(59_999)
+        assertEquals(emptyList<String>(), analytics.calls)
+        advanceTimeBy(2)
+
+        assertEquals(listOf("identify $ALICE", "start", "track App Launched"), analytics.calls)
+    }
 }

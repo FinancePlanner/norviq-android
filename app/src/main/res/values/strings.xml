@@ -7,7 +7,7 @@
     <string name="app_signed_out">Signed out</string>
     <string name="app_signed_in">Signed in</string>
 
-    <!-- Under the logo, when reading the saved sign-in takes more than two seconds. -->
+    <!-- When reading the saved sign-in, or signing out after that failed, takes more than two seconds. -->
     <string name="app_splash_slow">This is taking longer than usual…</string>
 
     <!-- The saved sign-in could not be opened. -->
@@ -19,4 +19,12 @@
     <!-- Signing out failed as well. The button below it is app_clear_data. -->
     <string name="app_store_error_sign_out_failed">Signing out didn\'t work either. You can clear the app\'s data: this removes your sign-in and your settings from this phone and closes the app. Your account and its data are not affected. Then open Norviq again and sign in.</string>
     <string name="app_clear_data">Clear app data</string>
+
+    <!-- The question after pressing app_clear_data. The other button is "Cancel". -->
+    <string name="app_clear_data_title">Clear app data?</string>
+    <string name="app_clear_data_explanation">This removes your sign-in and your settings from this phone and closes the app. Your account and its data are not affected.</string>
+    <string name="app_clear_data_confirm">Clear data</string>
+
+    <!-- Android refused, which it does without a reason. -->
+    <string name="app_clear_data_failed">Android didn\'t clear the app\'s data. You can do it in your phone\'s settings: find Norviq in the list of apps and clear its storage.</string>
 </resources>

@@ -10,6 +10,12 @@
     <string name="app_try_again">Tentar novamente</string>
     <string name="app_sign_out">Terminar sessão</string>
 
-    <string name="app_store_error_sign_out_failed">Também não foi possível terminar a sessão. Pode limpar os dados da aplicação: remove deste telemóvel a sua sessão e as suas definições e fecha a aplicação. A sua conta e os respetivos dados não são afetados. Depois, abra novamente o Norviq e inicie sessão.</string>
+    <string name="app_store_error_sign_out_failed">Também não foi possível terminar a sessão. Pode limpar os dados da aplicação: isto remove deste telemóvel a sua sessão e as suas definições e fecha a aplicação. A sua conta e os respetivos dados não são afetados. Depois, abra novamente o Norviq e inicie sessão.</string>
     <string name="app_clear_data">Limpar dados da aplicação</string>
+
+    <string name="app_clear_data_title">Limpar os dados da aplicação?</string>
+    <string name="app_clear_data_explanation">Isto remove deste telemóvel a sua sessão e as suas definições e fecha a aplicação. A sua conta e os respetivos dados não são afetados.</string>
+    <string name="app_clear_data_confirm">Limpar dados</string>
+
+    <string name="app_clear_data_failed">O Android não limpou os dados da aplicação. Pode fazê-lo nas definições do telemóvel: procure o Norviq na lista de aplicações e limpe o respetivo armazenamento.</string>
 </resources>

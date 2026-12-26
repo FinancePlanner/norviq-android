@@ -20,17 +20,20 @@ class StoreErrorScreenTest {
     val compose = createComposeRule()
     private val pressed = mutableListOf<String>()
 
-    private fun show(isWorking: Boolean = false, signOutFailed: Boolean = false) = compose.setContent {
-        NorviqTheme {
-            StoreErrorScreen(
-                isWorking = isWorking,
-                signOutFailed = signOutFailed,
-                onReadAgain = { pressed += "again" },
-                onSignOut = { pressed += "sign out" },
-                onClearAppData = { pressed += "clear" }
-            )
+    private fun show(isWorking: Boolean = false, signOutFailed: Boolean = false, clearFailed: Boolean = false) =
+        compose.setContent {
+            NorviqTheme {
+                StoreErrorScreen(
+                    isWorking = isWorking,
+                    signOutFailed = signOutFailed,
+                    clearFailed = clearFailed,
+                    isLeaving = false,
+                    onReadAgain = { pressed += "again" },
+                    onSignOut = { pressed += "sign out" },
+                    onClearAppData = { pressed += "clear" }
+                )
+            }
         }
-    }
 
     private fun press(text: String) = compose.onNodeWithText(text).performScrollTo().assertIsEnabled().performClick()
 
@@ -52,9 +55,49 @@ class StoreErrorScreenTest {
             substring = true
         ).performScrollTo().assertIsDisplayed()
         press("Clear app data")
+        compose.onNodeWithText("Clear data").performClick()
         press("Sign out")
 
         assertEquals(listOf("clear", "sign out"), pressed)
+    }
+
+    @Test
+    fun asksBeforeItClearsTheData() {
+        show(signOutFailed = true)
+
+        press("Clear app data")
+        compose.onNodeWithText("Clear app data?").assertIsDisplayed()
+        assertEquals("Not yet", emptyList<String>(), pressed)
+
+        compose.onNodeWithText("Cancel").performClick()
+        compose.onNodeWithText("Clear app data?").assertDoesNotExist()
+        assertEquals(emptyList<String>(), pressed)
+
+        press("Clear app data")
+        compose.onNodeWithText("Clear data").performClick()
+        compose.onNodeWithText("Clear app data?").assertDoesNotExist()
+        assertEquals(listOf("clear"), pressed)
+    }
+
+    @Test
+    fun saysSoWhenAndroidRefusesToClearTheData() {
+        show(signOutFailed = true, clearFailed = true)
+
+        compose.onNodeWithText("Android didn't clear the app's data.", substring = true).performScrollTo()
+            .assertIsDisplayed()
+        compose.onNodeWithText("Clear app data").performScrollTo().assertIsEnabled()
+    }
+
+    /** Behind a read that is stuck, trying again and signing out take 15 seconds to give up. */
+    @Test
+    fun saysSoWhenItsWorkTakesLong() {
+        compose.mainClock.autoAdvance = false
+        show(isWorking = true)
+        compose.mainClock.advanceTimeBy(1_900)
+        compose.onNodeWithText("This is taking longer than usual…").assertDoesNotExist()
+
+        compose.mainClock.advanceTimeBy(200)
+        compose.onNodeWithText("This is taking longer than usual…").assertExists()
     }
 
     @Test

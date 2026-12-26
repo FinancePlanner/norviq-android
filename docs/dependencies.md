@@ -33,6 +33,7 @@ Every library and Gradle plugin declared in `gradle/libs.versions.toml`, plus th
 | `androidx.datastore:datastore-preferences` | 1.3.0 | Apache-2.0 | The Android Open Source Project | Settings storage |
 | `androidx.lifecycle:lifecycle-process` | 2.11.1 | Apache-2.0 | The Android Open Source Project | The app's lifecycle, in a test of the TelemetryDeck sink. It ships anyway, with that SDK |
 | `androidx.lifecycle:lifecycle-runtime-compose` | 2.11.1 | Apache-2.0 | The Android Open Source Project | Lifecycle-aware state collection |
+| `androidx.lifecycle:lifecycle-viewmodel-compose` | 2.11.1 | Apache-2.0 | The Android Open Source Project | View models that live as long as one session |
 | `androidx.lifecycle:lifecycle-viewmodel-navigation3` | 2.11.1 | Apache-2.0 | The Android Open Source Project | View models scoped to a navigation entry |
 | `androidx.navigation3:navigation3-runtime` | 1.2.2 | Apache-2.0 | The Android Open Source Project | Navigation 3 back stack and entries |
 | `androidx.navigation3:navigation3-ui` | 1.2.2 | Apache-2.0 | The Android Open Source Project | Navigation 3 display |

@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.norviq.app.start.AppData
 import org.norviq.app.start.Reading
@@ -32,27 +33,34 @@ internal class MainViewModel @Inject constructor(
     splash: SplashTime,
     private val appData: AppData
 ) : ViewModel() {
-    private data class SigningOut(val isRunning: Boolean = false, val hasFailed: Boolean = false)
+    /** What the user has tried on [Phase.STORE_ERROR], apart from reading again. */
+    private data class WayOut(
+        val isSigningOut: Boolean = false,
+        val signOutFailed: Boolean = false,
+        val clearFailed: Boolean = false
+    )
 
     private val splashIsOver = MutableStateFlow(buildType == "debug" && saved.get<Boolean>(SKIP_SPLASH) == true)
-    private val signingOut = MutableStateFlow(SigningOut())
+    private val wayOut = MutableStateFlow(WayOut())
 
     val state: StateFlow<MainUiState> =
-        combine(splashIsOver, session.state, session.reading, signingOut, settings.settings) {
+        combine(splashIsOver, session.state, session.reading, wayOut, settings.settings) {
                 splashIsOver,
                 session,
                 reading,
-                signingOut,
+                wayOut,
                 settings
             ->
-            val phase = if (splashIsOver) phaseOf(session, reading) else Phase.SPLASH
+            val phase = if (splashIsOver) phaseOf(session, reading, wayOut) else Phase.SPLASH
             MainUiState(
                 phase = phase,
                 appearance = settings.appearance,
                 language = settings.language,
                 isSlow = splashIsOver && phase == Phase.SPLASH,
-                isWorking = phase == Phase.STORE_ERROR && (reading.isRunning || signingOut.isRunning),
-                signOutFailed = signingOut.hasFailed
+                isWorking = phase == Phase.STORE_ERROR && (reading.isRunning || wayOut.isSigningOut),
+                signOutFailed = wayOut.signOutFailed,
+                clearFailed = wayOut.clearFailed,
+                sessionId = (session as? SessionState.SignedIn)?.sessionId.takeIf { phase == Phase.SIGNED_IN }
             )
         }.stateIn(
             viewModelScope,
@@ -67,23 +75,34 @@ internal class MainViewModel @Inject constructor(
         }
     }
 
-    private fun phaseOf(session: SessionState, reading: Reading) = when (session) {
-        is SessionState.SignedIn -> Phase.SIGNED_IN
+    private fun phaseOf(session: SessionState, reading: Reading, wayOut: WayOut) = when (session) {
+        // The read has ended after all, while the user is waiting to be signed out.
+        is SessionState.SignedIn -> if (wayOut.isSigningOut) Phase.STORE_ERROR else Phase.SIGNED_IN
+
         SessionState.SignedOut -> Phase.SIGNED_OUT
+
         SessionState.Unknown -> if (reading.hasFailed) Phase.STORE_ERROR else Phase.SPLASH
     }
 
     fun readAgain() = session.read()
 
-    /** Works without the Keystore, so it is also the way out when the session cannot be opened. */
+    /**
+     * The way out when the session cannot be opened, for it works without the Keystore. Only then: the button can be
+     * pressed a last time just as the session is there after all.
+     */
     fun signOut() {
-        if (signingOut.value.isRunning) return
-        signingOut.value = SigningOut(isRunning = true)
-        viewModelScope.launch { signingOut.value = SigningOut(hasFailed = !session.signOut()) }
+        if (state.value.phase != Phase.STORE_ERROR || wayOut.value.isSigningOut) return
+        wayOut.update { it.copy(isSigningOut = true) }
+        viewModelScope.launch {
+            val hasWorked = session.signOut()
+            wayOut.update { it.copy(isSigningOut = false, signOutFailed = !hasWorked) }
+        }
     }
 
-    /** For a session file that can be neither read nor replaced. Android ends the app. */
+    /** For a session file that can be neither read nor replaced. Android ends the app, or refuses. */
     fun clearAppData() {
-        appData.clear()
+        if (state.value.phase != Phase.STORE_ERROR) return
+        val hasWorked = appData.clear()
+        wayOut.update { it.copy(clearFailed = !hasWorked) }
     }
 }

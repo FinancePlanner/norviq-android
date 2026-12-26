@@ -2,9 +2,13 @@ package org.norviq.app
 
 import java.util.Base64
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import org.norviq.core.analytics.Analytics
 import org.norviq.core.common.AppEnvironment
 import org.norviq.core.common.AppLanguage
@@ -27,7 +31,10 @@ internal fun sessionOf(userId: String?, sessionId: String = "session of $userId"
     return SessionTokens(token, "refresh", null, sessionId, AppEnvironment.LOCAL)
 }
 
-/** A store that publishes and announces in the order `EncryptedTokenStore` and `SessionGuard` do. */
+/**
+ * A store that publishes and announces in the order `EncryptedTokenStore` and `SessionGuard` do. As there, a read that
+ * does not come back holds up everybody else, and cannot be cancelled.
+ */
 internal class FakeSession(private var saved: SessionTokens? = null) :
     TokenStore,
     SessionMonitor,
@@ -39,12 +46,16 @@ internal class FakeSession(private var saved: SessionTokens? = null) :
     var readFailure: Exception? = null
     var clearFailure: Exception? = null
     var readMillis = 0L
+    var clearMillis = 0L
     private var isLoaded = false
+    private val lock = Mutex()
 
-    override suspend fun read(): SessionTokens? {
+    override suspend fun read(): SessionTokens? = if (isLoaded) saved else lock.withLock { load() }
+
+    private suspend fun load(): SessionTokens? {
         if (isLoaded) return saved
         reads++
-        delay(readMillis)
+        withContext(NonCancellable) { delay(readMillis) }
         readFailure?.let { throw it }
         return publish(saved)
     }
@@ -60,14 +71,22 @@ internal class FakeSession(private var saved: SessionTokens? = null) :
         publish(tokens)
     }
 
-    override suspend fun clear() {
+    override suspend fun clear() = lock.withLock {
+        delay(clearMillis)
         clearFailure?.let { throw it }
         publish(null)
+        Unit
     }
 
     /** The server refused the session. */
     fun invalidate() {
         publish(null)
+        check(invalidated.tryEmit(Unit))
+    }
+
+    /** The same, but the news of it has not come through [state]. */
+    fun invalidateWithoutPublishing() {
+        saved = null
         check(invalidated.tryEmit(Unit))
     }
 
