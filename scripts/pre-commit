@@ -22,8 +22,11 @@ if [ -n "$partly_staged" ]; then
 fi
 
 # Keeps the JDK, the SDK and every cache on the SSD when the commit comes from a plain shell.
-# shellcheck source=scripts/env.sh
-source scripts/env.sh
+# Without that disk, JAVA_HOME and ANDROID_HOME are those of the shell.
+if [ -d "${NORVIQ_TOOLCHAIN:-/Volumes/PortableSSD/Android}" ]; then
+    # shellcheck source=scripts/env.sh
+    source scripts/env.sh
+fi
 
 status=0
 ./gradlew spotlessApply detekt -q || status=$?

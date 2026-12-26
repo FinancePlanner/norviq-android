@@ -34,7 +34,10 @@ jobs:
           NORVIQ_SENTRY_DSN: ${{ secrets.NORVIQ_SENTRY_DSN }}
           NORVIQ_POSTHOG_KEY: ${{ secrets.NORVIQ_POSTHOG_KEY }}
           NORVIQ_TELEMETRYDECK_APP_ID: ${{ secrets.NORVIQ_TELEMETRYDECK_APP_ID }}
-        run: ./gradlew bundleRelease
+        run: |
+          # A blank key switches its service off without a word, and nobody would hear of a crash.
+          : "${NORVIQ_SENTRY_DSN:?is missing in the environment play-internal}"
+          ./gradlew bundleRelease
       - name: Sign
         env:
           UPLOAD_KEYSTORE: ${{ secrets.UPLOAD_KEYSTORE_BASE64 }}

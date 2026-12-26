@@ -17,10 +17,6 @@ jobs:
   check:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
-    env:
-      # Leaves out the comparison of the screens with their pictures, which are drawn on a Mac: one of them comes out
-      # otherwise on Linux. docs/CONTRIBUTING.md, "Pictures of the screens".
-      NORVIQ_VERIFY_PICTURES: "false"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -41,11 +37,15 @@ jobs:
       - name: Install the Android SDK
         run: scripts/install-sdk.sh
       - name: Check
+        id: check
         run: scripts/ci.sh
-      # Also after a failure, or a run that ended on a refused download would begin with nothing again. What it has may be
-      # incomplete, so it gets another key, and the next run that passes saves all of it.
+      # Also after a run that ended on a refused download, or the next one would begin with nothing again. What it has is
+      # incomplete, so it gets another key, and the next run that passes saves all of it. Not after any other failure:
+      # this is 1.5 GB, and GitHub drops the oldest when 10 GB are full.
       - name: Keep what was downloaded
-        if: ${{ !cancelled() && steps.gradle.outputs.cache-hit != 'true' }}
+        if: >-
+          steps.gradle.outputs.cache-hit != 'true' &&
+          (success() || (failure() && steps.check.outputs.download-refused == 'true'))
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -71,7 +71,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        api-level: ["26", "37.0"]
+        # minSdk, and compileSdk with compileSdkMinor. They move with those in gradle/libs.versions.toml.
+        api-level: ["26", "37.2"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -89,6 +90,8 @@ jobs:
           restore-keys: gradle-
       - name: Install the Android SDK
         run: scripts/install-sdk.sh
+      - name: Build the tests
+        run: scripts/ci.sh device-build
       - name: Let the emulator use the processor's virtualization
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules

@@ -3,6 +3,7 @@
 #
 #   scripts/ci.sh                  the parts strings, tokens and gradle
 #   scripts/ci.sh strings tokens   only these
+#   scripts/ci.sh device-build     builds what the next one installs, before the emulator wants its memory
 #   scripts/ci.sh devices          the tests that need Android, on the emulator that runs, or on the one that
 #                                  ANDROID_SERIAL names
 #
@@ -73,8 +74,13 @@ check_tokens() {
     return "$status"
 }
 
-# What a server says that is busy or out of order for a moment. Maven Central answers 429 to whoever downloads a lot.
-BUSY="(status|response) code:? (429|5[0-9][0-9])|[Tt]imed out|Connection reset|Remote host terminated"
+# Whether a download was refused, by a server that is busy or out of order for a moment. Maven Central answers 429 to
+# whoever downloads a lot. The words of Gradle or its wrapper about a download have to stand right before the reason:
+# a test or adb can time out too.
+was_refused() {
+    grep -A 4 -E "Could not (GET|HEAD|download|get resource) |^Downloading https?://" "$1" |
+        grep -E "(status|response) code:? (429|5[0-9][0-9])|[Tt]imed out|Connection reset|Remote host terminated" >/dev/null
+}
 
 gradle() {
     local try log="$scratch/gradle.log" from=()
@@ -83,21 +89,24 @@ gradle() {
     for try in 1 2 3 4; do
         ./gradlew --continue "${from[@]+"${from[@]}"}" "$@" 2>&1 | tee "$log"
         [ "${PIPESTATUS[0]}" -eq 0 ] && return 0
+        was_refused "$log" || return 1
         # Only a download is tried again, never a test: one that fails now and then is broken.
-        if ! grep -qE "$BUSY" "$log" || grep -q "There were failing tests" "$log"; then return 1; fi
-        [ "$try" -eq 4 ] && return 1
+        if [ "$try" -eq 4 ] || grep -q "There were failing tests" "$log"; then
+            # For ci.yml, which then keeps what was downloaded.
+            [ -n "${GITHUB_OUTPUT:-}" ] && echo "download-refused=true" >>"$GITHUB_OUTPUT"
+            return 1
+        fi
         echo "A DOWNLOAD FAILED. Trying again in $((try * 2)) minutes; what is done stays done."
         sleep "$((try * 120))"
     done
 }
 
 check_gradle() {
-    local pictures=(verifyRoborazziDebug)
-    if [ "${NORVIQ_VERIFY_PICTURES:-true}" != true ]; then
-        echo "LEFT OUT: comparing the screens with their pictures. NORVIQ_VERIFY_PICTURES is not true."
-        pictures=(-x verifyRoborazziDebug)
-    fi
-    gradle check assembleBeta assembleRelease "${pictures[@]}"
+    gradle check verifyRoborazziDebug assembleBeta assembleRelease && scripts/check-markers.sh
+}
+
+build_device_tests() {
+    gradle assembleDebug assembleDebugAndroidTest
 }
 
 check_devices() {
@@ -109,8 +118,9 @@ run() {
         strings) check_strings ;;
         tokens) check_tokens ;;
         gradle) check_gradle ;;
+        device-build) build_device_tests ;;
         devices) check_devices ;;
-        *) echo "There is no part \"$1\". There are strings, tokens, gradle and devices." >&2 && return 1 ;;
+        *) echo "There is no part \"$1\". There are strings, tokens, gradle, device-build and devices." >&2 && return 1 ;;
     esac
 }
 
@@ -121,7 +131,7 @@ for part in "$@"; do
     started=$SECONDS
     result=passed
     run "$part" || { result=FAILED && failed=1; }
-    printf '%-8s %s in %d s\n' "$part" "$result" "$((SECONDS - started))" >>"$scratch/summary"
+    printf '%-12s %s in %d s\n' "$part" "$result" "$((SECONDS - started))" >>"$scratch/summary"
 done
 echo "== Summary"
 cat "$scratch/summary"
