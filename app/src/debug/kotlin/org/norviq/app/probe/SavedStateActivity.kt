@@ -22,7 +22,6 @@ import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dagger.hilt.android.AndroidEntryPoint
-import java.util.UUID
 import javax.inject.Inject
 import kotlinx.coroutines.launch
 import org.norviq.app.MainViewModel
@@ -48,7 +47,10 @@ class SavedStateActivity : ComponentActivity() {
             NorviqTheme(state.appearance) {
                 Column(Modifier.safeDrawingPadding()) {
                     Row {
-                        CommandButton("New session") { lifecycleScope.launch { store.write(newSession()) } }
+                        // A real sign-in has a new ID every time. These come back, to show what was left of the last.
+                        listOf("Session A", "Session B").forEach { id ->
+                            CommandButton(id) { lifecycleScope.launch { store.write(session(id)) } }
+                        }
                         CommandButton("End session") { lifecycleScope.launch { store.clear() } }
                     }
                     NorviqApp(
@@ -63,8 +65,7 @@ class SavedStateActivity : ComponentActivity() {
         }
     }
 
-    private fun newSession() =
-        SessionTokens("made-up", "made-up", null, UUID.randomUUID().toString(), AppEnvironment.LOCAL)
+    private fun session(id: String) = SessionTokens("made-up", "made-up", null, id, AppEnvironment.LOCAL)
 }
 
 private class CountingViewModel(private val saved: SavedStateHandle) : ViewModel() {

@@ -42,7 +42,7 @@ class ProcessDeathTest {
 
     @Test
     fun aSessionGoesOnWhereItWas() {
-        press("New session")
+        press("Session A")
         count(3)
 
         dieInTheBackground()
@@ -53,7 +53,7 @@ class ProcessDeathTest {
 
     @Test
     fun nothingComesBackAfterSigningOut() {
-        press("New session")
+        press("Session A")
         count(3)
         // What is saved now has to go too.
         goHome()
@@ -65,16 +65,16 @@ class ProcessDeathTest {
         dieInTheBackground()
         open()
         await("Signed out")
-        press("New session")
+        press("Session A")
 
         await("On screen 0", "In view model 0")
     }
 
     @Test
     fun theNextSessionKeepsItsOwnStateOnly() {
-        press("New session")
+        press("Session A")
         count(3)
-        press("New session")
+        press("Session B")
         await("On screen 0", "In view model 0")
         count(1)
 
@@ -82,18 +82,20 @@ class ProcessDeathTest {
         open()
 
         await("On screen 1", "In view model 1")
+        press("Session A")
+        await("On screen 0", "In view model 0")
     }
 
     @Test
     fun nothingComesBackFromASessionThatEndedWhileTheAppWasNotRunning() {
-        press("New session")
+        press("Session A")
         count(3)
         dieInTheBackground()
         runBlocking { graph.tokenStore().clear() }
 
         open()
         await("Signed out")
-        press("New session")
+        press("Session A")
 
         await("On screen 0", "In view model 0")
     }

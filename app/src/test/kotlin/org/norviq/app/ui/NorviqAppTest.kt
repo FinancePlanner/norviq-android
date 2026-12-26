@@ -365,4 +365,15 @@ class NorviqAppTest {
         assertFalse("Nor can it come back", isFocused)
         finishTheFade()
     }
+
+    @Test
+    fun theScreenThatFadesInCanHaveTheFocusAtOnce() {
+        fadeHalfwayTo(signedInAs("Alice"))
+        compose.runOnUiThread { focus.requestFocus() }
+        compose.waitForIdle()
+        assertTrue(isFocused)
+
+        finishTheFade()
+        assertTrue("And keeps it", isFocused)
+    }
 }
