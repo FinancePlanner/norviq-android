@@ -49,6 +49,9 @@ import org.norviq.core.navigation.AppDestination
 import org.norviq.core.navigation.AppTab
 import org.norviq.core.navigation.HubAccount
 import org.norviq.core.navigation.MoreHubModel
+import org.norviq.core.navigation.NavigationTarget
+import org.norviq.core.navigation.NorviqRoute.Destination
+import org.norviq.core.navigation.TabStacks
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
@@ -365,6 +368,24 @@ class ShellTest {
         row("Tax strategy").performScrollTo().performClick()
 
         assertCounted(AppDestination.TAX, 0, 0)
+    }
+
+    /** A link leads to another screen of a tab that is not open. */
+    @Test
+    fun whatATargetReplacesIsCleared() {
+        var stacks by mutableStateOf(TabStacks().tap(AppTab.PLAN).push(Destination(AppDestination.TAX)))
+        compose.setContent {
+            NorviqTheme { rememberEntries(stacks) { if (it is Destination) Counting(it.destination) }.last().Content() }
+        }
+        count(AppDestination.TAX)
+        stacks = stacks.tap(AppTab.MORE)
+        compose.waitForIdle()
+        assertEquals(emptyList<AppDestination>(), cleared)
+
+        stacks = stacks.open(NavigationTarget(AppTab.PLAN, listOf(AppDestination.GOALS)))
+
+        assertCounted(AppDestination.GOALS, 0, 0)
+        assertEquals(listOf(AppDestination.TAX), cleared)
     }
 
     /** Their view models are in the activity here, and have no part in this. */

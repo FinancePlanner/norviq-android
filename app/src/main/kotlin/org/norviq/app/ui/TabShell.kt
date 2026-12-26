@@ -21,7 +21,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -119,13 +118,14 @@ internal fun TabShell(
 private fun fade(): ContentTransform = fadeIn(tween(FADE_MILLIS)) togetherWith fadeOut(tween(FADE_MILLIS))
 
 /**
- * The entries to show, the open screen last. Those of the other tabs are kept too, or their screens would lose their
- * view models and what they have saved.
+ * The entries to show, the open screen last. Those of the other tabs are made too, so that a screen that goes while its
+ * tab is not open takes its view models with it.
  */
 @Composable
-private fun rememberEntries(stacks: TabStacks, screen: @Composable (NorviqRoute) -> Unit): List<NavEntry<NorviqRoute>> {
-    // An entry is made once and stays. It has to call the latest one, not the one it was made with.
-    val currentScreen by rememberUpdatedState(screen)
+internal fun rememberEntries(
+    stacks: TabStacks,
+    screen: @Composable (NorviqRoute) -> Unit
+): List<NavEntry<NorviqRoute>> {
     val decorators =
         listOf(
             rememberSaveableStateHolderNavEntryDecorator<NorviqRoute>(),
@@ -138,7 +138,7 @@ private fun rememberEntries(stacks: TabStacks, screen: @Composable (NorviqRoute)
                     // The key Navigation 3 would choose is the same for one destination in two tabs.
                     NavEntry(route, contentKey = "${tab.name} ${route.key}") {
                         // The back gesture shows it above the one before, which must not show through.
-                        Box(Modifier.fillMaxSize().background(NorviqTheme.colors.page)) { currentScreen(it) }
+                        Box(Modifier.fillMaxSize().background(NorviqTheme.colors.page)) { screen(it) }
                     }
                 }
             }
