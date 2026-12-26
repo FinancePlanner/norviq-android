@@ -1,4 +1,5 @@
 import com.android.build.api.dsl.LibraryExtension
+import com.android.build.api.variant.LibraryAndroidComponentsExtension
 import org.gradle.api.Plugin
 import org.gradle.api.Project
 import org.gradle.kotlin.dsl.apply
@@ -27,6 +28,11 @@ class AndroidLibraryConventionPlugin : Plugin<Project> {
                 lint.targetSdk = libs.intVersion("targetSdk")
                 testOptions.targetSdk = libs.intVersion("targetSdk")
                 configureLibraryBuildTypes()
+            }
+            // Without tests of its own, a module would install an app on the device that crashes at once.
+            val hasDeviceTests = file("src/androidTest").exists()
+            extensions.configure<LibraryAndroidComponentsExtension> {
+                beforeVariants { it.androidTest.enable = it.androidTest.enable && hasDeviceTests }
             }
         }
     }
