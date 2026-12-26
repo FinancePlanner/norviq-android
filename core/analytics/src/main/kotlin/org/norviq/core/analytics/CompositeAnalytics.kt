@@ -56,14 +56,14 @@ internal class CompositeAnalytics(
     override fun identify(userId: String) {
         val id = userId.asUserId() ?: return log("identify: not a UUID")
         synchronized(lock) {
-            crashReporter.setUser(id)
+            tellCrashReporter(id)
             call(Call.Identify { if (it.accepts.identity) it.identify(id) })
         }
     }
 
     override fun reset(onForgotten: () -> Unit) {
         synchronized(lock) {
-            val reset = Call.Reset(if (crashReporter.setUser(null)) onForgotten else ({}))
+            val reset = Call.Reset(if (tellCrashReporter(null)) onForgotten else ({}))
             val calls = waiting
             if (calls == null) {
                 send(reset)
@@ -72,6 +72,13 @@ internal class CompositeAnalytics(
                 signedOut = reset
             }
         }
+    }
+
+    /** False if that did not work. The other services are told all the same. */
+    private fun tellCrashReporter(userId: String?): Boolean {
+        var hasWorked = false
+        attempt("crash reporter", log) { hasWorked = crashReporter.setUser(userId) }
+        return hasWorked
     }
 
     private fun call(call: Call): Unit = synchronized(lock) {

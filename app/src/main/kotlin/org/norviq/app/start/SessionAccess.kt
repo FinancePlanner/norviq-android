@@ -25,7 +25,10 @@ import org.norviq.core.network.TokenStore
 /** Nobody waits longer than this for the store. A Keystore that hangs may do so until the phone is restarted. */
 private const val MAX_WAIT_MILLIS = 15_000L
 
-/** How far the app is with reading the saved session. [hasFailed] stays until a read works. */
+/**
+ * How far the app is with reading the saved session. [hasFailed] also stands for a read that took too long, and stays
+ * until the next one. Once the session is known, however late, it no longer matters.
+ */
 internal data class Reading(val isRunning: Boolean, val hasFailed: Boolean)
 
 /** The saved session, as the app starts with it and as the screens follow it. */

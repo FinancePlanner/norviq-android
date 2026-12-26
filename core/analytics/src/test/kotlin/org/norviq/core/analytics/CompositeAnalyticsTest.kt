@@ -186,19 +186,21 @@ class CompositeAnalyticsTest {
 
     @Test
     fun resetSaysNothingIfTheCrashReporterStillKnowsTheUser() {
-        val failing =
-            object : CrashReporter by crashReporter {
-                override fun setUser(userId: String?) = false
-            }
-        val analytics = CompositeAnalytics(listOf(sink), failing, StandardTestDispatcher(scheduler), log::add)
-        val forgotten = mutableListOf<String>()
+        listOf<() -> Boolean>({ false }, { error("no") }).forEach { answer ->
+            val failing =
+                object : CrashReporter by crashReporter {
+                    override fun setUser(userId: String?) = answer()
+                }
+            val analytics = CompositeAnalytics(listOf(sink), failing, StandardTestDispatcher(scheduler), log::add)
+            val forgotten = mutableListOf<String>()
 
-        analytics.reset { forgotten += "before the start" }
-        analytics.start()
-        analytics.reset { forgotten += "after" }
-        runBackground()
+            analytics.reset { forgotten += "before the start" }
+            analytics.start()
+            analytics.reset { forgotten += "after" }
+            runBackground()
 
-        assertEquals(emptyList<String>(), forgotten)
+            assertEquals(emptyList<String>(), forgotten)
+        }
     }
 
     @Test
@@ -328,7 +330,7 @@ class CompositeAnalyticsTest {
     fun aFailingCrashReporterDoesNotKeepTheOthersFromForgettingTheUser() {
         val failing =
             object : CrashReporter by crashReporter {
-                override fun setUser(userId: String?) = false
+                override fun setUser(userId: String?) = error("no")
             }
         val analytics = CompositeAnalytics(listOf(sink), failing, StandardTestDispatcher(scheduler), log::add)
 
