@@ -5,6 +5,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -135,7 +136,10 @@ private fun rememberEntries(stacks: TabStacks, screen: @Composable (NorviqRoute)
             key(tab.name) {
                 rememberDecoratedNavEntries(stacks[tab], decorators) { route ->
                     // The key Navigation 3 would choose is the same for one destination in two tabs.
-                    NavEntry(route, contentKey = "${tab.name} ${route.key}") { currentScreen(it) }
+                    NavEntry(route, contentKey = "${tab.name} ${route.key}") {
+                        // The back gesture shows it above the one before, which must not show through.
+                        Box(Modifier.fillMaxSize().background(NorviqTheme.colors.page)) { currentScreen(it) }
+                    }
                 }
             }
         }
