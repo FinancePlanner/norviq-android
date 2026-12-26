@@ -135,6 +135,8 @@ internal class MainViewModel @Inject constructor(
     private fun endSession(sessionId: String?, follow: (suspend () -> Unit)? = null) {
         val now = state.value
         if (!now.phase.canEnd || now.sessionId != sessionId) return
+        // Pressed twice before the screen could show that it is working.
+        if (wayOut.value.signingOutIn != null) return
         val ending = session.signOut(follow)
         wayOut.update { it.copy(signingOutIn = now.phase) }
         viewModelScope.launch {

@@ -122,9 +122,13 @@ internal class SessionAccess @Inject constructor(
         val mine = Ending(monitor.state.value)
         val other = ending.getAndUpdate { it ?: mine }
         scope.launch {
-            val result = if (other == null) endAnd(follow) else other.resultWithout(follow)
-            if (other == null) ending.value = null
-            mine.result.complete(result)
+            var result = SignOut.FAILED
+            try {
+                result = if (other == null) endAnd(follow) else other.resultWithout(follow)
+            } finally {
+                if (other == null) ending.value = null
+                mine.result.complete(result)
+            }
         }
         return mine.result
     }

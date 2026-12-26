@@ -5,9 +5,13 @@ import androidx.lifecycle.ViewModelStore
 import app.cash.turbine.test
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -28,6 +32,7 @@ import org.norviq.app.Phase.SIGNED_OUT
 import org.norviq.app.Phase.SPLASH
 import org.norviq.app.start.AppData
 import org.norviq.app.start.SessionAccess
+import org.norviq.app.start.SignOut
 import org.norviq.app.start.SplashTime
 import org.norviq.core.common.AppEnvironment.LOCAL
 import org.norviq.core.common.AppEnvironment.STAGING
@@ -122,6 +127,32 @@ class SessionEndingTest {
         assertEquals(SIGNED_OUT, second.state.value.phase)
         assertTrue(second.state.value.environmentFailed)
         assertFalse("It has not chosen any", first.state.value.environmentFailed)
+    }
+
+    @Test
+    fun pressingTwiceIsPressingOnce() = scope.runTest {
+        val screen = screenOn(accessTo(FakeSession(sessionOf(ALICE)).apply { clearMillis = 1_000 }))
+        runCurrent()
+        screen.changeEnvironment(STAGING, "session of $ALICE")
+        screen.changeEnvironment(STAGING, "session of $ALICE")
+        advanceTimeBy(1_001)
+
+        assertEquals(STAGING, environment)
+        assertFalse(screen.state.value.environmentFailed)
+        assertFalse(screen.state.value.isWorking)
+    }
+
+    @Test
+    fun nobodyWaitsForeverWhenTheWorkIsCutOff() = scope.runTest {
+        val session = FakeSession(sessionOf(ALICE)).apply { clearMillis = 1_000 }
+        val work = CoroutineScope(coroutineContext + Job())
+        val access = SessionAccess(session, session, session, work)
+        val result = access.signOut()
+        runCurrent()
+        work.cancel()
+
+        assertEquals(SignOut.FAILED, result.await())
+        assertFalse(access.current.first().isEnding)
     }
 
     /** Signing out is what both want, and it has worked. */
