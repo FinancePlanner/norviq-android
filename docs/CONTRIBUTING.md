@@ -4,15 +4,15 @@ Work on a branch, never on `main`. [CLAUDE.md](../CLAUDE.md) has the rules of th
 
 ## Checks
 
-`scripts/ci.sh` has every check. CI only prepares a machine and calls it. One check is switched off
-there: [the pictures](#pictures-of-the-screens). There is no GitHub repository yet, so the workflows have
-never run; the script has, on the Mac and in a Linux container.
+`scripts/ci.sh` has every check. CI only prepares a machine and calls it. There is no GitHub repository
+yet, so the workflows have never run; the script has, on the Mac and in a Linux container.
 
 | Part | What it finds |
 | --- | --- |
 | `strings` | Texts that somebody edited by hand, or that the importer would write otherwise |
 | `tokens` | Colors and sizes that are not those of the web app, or not what the generator writes |
-| `gradle` | Everything on `check`: formatting, detekt, Android Lint, unit tests, coverage, pictures, unused dependencies, resource names, module boundaries, and Java that Android 8.0 does not have. Then the beta and the release build |
+| `gradle` | Everything on `check`: formatting, detekt, Android Lint, unit tests, coverage, pictures, unused dependencies, resource names, module boundaries, and Java that Android 8.0 does not have. Then the beta and the release build, and [what R8 must not drop](#what-r8-must-not-drop) |
+| `device-build` | Nothing: it builds what `devices` installs |
 | `devices` | Runs only when asked for: the tests that need an emulator |
 
 A new check goes on `check` in `build-logic`, or into `scripts/ci.sh` when it is no Gradle task. Never
@@ -28,12 +28,20 @@ into the workflow alone.
 
 ## Tests on an emulator
 
-CI runs them after a merge to `main`, on Android 8.0 and on the latest. Here, build first and start the
-emulator afterwards, for both want much memory:
+CI runs them after a merge to `main`, on Android 8.0 and on the latest. Here, the emulator has to be made
+once. On a Mac with an Intel processor, write `x86_64` for `arm64-v8a`:
 
 ```sh
 source scripts/env.sh
-./gradlew assembleDebugAndroidTest
+scripts/install-sdk.sh emulator "system-images;android-26;default;arm64-v8a"
+avdmanager create avd --name norviq_api26 --package "system-images;android-26;default;arm64-v8a" --device pixel
+```
+
+Build first and start the emulator afterwards, for both want much memory:
+
+```sh
+source scripts/env.sh
+scripts/ci.sh device-build
 emulator -avd norviq_api26 -no-window -no-audio -no-boot-anim -no-snapshot -port 5580 &
 adb -s emulator-5580 wait-for-device
 ANDROID_SERIAL=emulator-5580 scripts/ci.sh devices
@@ -52,15 +60,21 @@ change is meant, record them again, look at each one that changed, and commit it
 git status --short '*.png'
 ```
 
-Record them on the Mac. **Where CI should record them is an open question of the owner's.** On Linux, 86
-of the 90 match (2026-12-26). `pro_gate_api30_light_x1.png` differs at the edge of its round corners, by
-what no eye sees, and its test stops there, so nobody knows about the three others of `pro_gate_api30`.
-So `ci.yml` sets `NORVIQ_VERIFY_PICTURES` to `false`, which leaves the whole comparison out there. The
-tests that draw still run. On the Mac nothing is left out:
+Record them on the Mac. Linux draws the same, and CI compares them there. The one exception is
+`proGateWithoutBlur`, whose pictures of Android 11 differ at the edge of round corners, by what no eye
+sees: on Linux that test is skipped, and says why.
 
-```sh
-./gradlew verifyRoborazziDebug
-```
+## What R8 must not drop
+
+A release is smaller than what the tests run, and R8 says nothing about what it takes for unused.
+`scripts/check-markers.sh` looks into the beta and release app for `@NoAuth`, `@MfaCapable` and
+`@UnauthorizedIsAnswer`. Today it proves that the rules in `core/network/consumer-rules.pro` reach the app:
+without them all three are gone. It cannot prove more, for no API method carries one yet.
+
+**The first task of stage 1, with its first API interface:** see the script say "and on a method" for the
+markers that the interface uses. From then on it also wants each used marker on a method in the app,
+readable at run time. Then sign in with the beta on an emulator. Only that proves that the call goes out as
+it should.
 
 ## Dependencies
 

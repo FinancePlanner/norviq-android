@@ -1,5 +1,6 @@
 # Copy to local.properties (never committed) and adjust to your machine.
-sdk.dir=/Volumes/PortableSSD/Android/sdk
+# As it is, the Android SDK is where ANDROID_HOME says. Android Studio, which may not know that, wants the folder:
+# sdk.dir=/Volumes/PortableSSD/Android/sdk
 
 # Keys of the services, blank or left out to keep them off. Debug builds never start them. The environment, which CI
 # uses, wins over this file. Never commit a real one.

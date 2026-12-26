@@ -42,9 +42,8 @@ machine, port 8080. The keys of the crash and analytics services are optional:
 scripts/ci.sh
 ```
 
-CI runs the same script, without comparing the
-[pictures of the screens](docs/CONTRIBUTING.md#pictures-of-the-screens), and also the tests on an
-emulator. The top of the script says how to run a part of it. While working, this is faster:
+CI runs the same script, and also the tests on an emulator. The top of the script says how to run a part
+of it. While working, this is faster:
 
 ```sh
 ./gradlew :app:testDebugUnitTest detekt spotlessApply
