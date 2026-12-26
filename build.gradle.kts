@@ -14,5 +14,6 @@ plugins {
     alias(libs.plugins.kover) apply false
     alias(libs.plugins.dependency.analysis) apply false
     alias(libs.plugins.roborazzi) apply false
+    alias(libs.plugins.animalsniffer) apply false
     alias(libs.plugins.norviq.root.quality)
 }

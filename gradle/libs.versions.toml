@@ -54,6 +54,9 @@ mockk = "1.14.12"
 turbine = "1.2.1"
 roborazzi = "1.79.0"
 robolectric = "4.18.1"
+# The builds of Android that this Robolectric runs. After an upgrade a test names the jar it misses.
+robolectricAndroidSdk30 = "11-robolectric-6757853-i7"
+robolectricAndroidSdk36 = "16-robolectric-13921718-2-i7"
 
 # Quality
 spotless = "8.12.0"
@@ -65,6 +68,9 @@ detekt = "2.0.0-alpha.6"
 composeRulesDetekt = "0.6.8"
 kover = "0.9.11"
 dependencyAnalysis = "3.21.0"
+animalSnifferPlugin = "2.0.1"
+animalSniffer = "1.30.0"
+gummyBears = "0.17.0"
 
 [libraries]
 # AndroidX
@@ -126,6 +132,8 @@ junit4 = { module = "junit:junit", version.ref = "junit4" }
 mockk = { module = "io.mockk:mockk", version.ref = "mockk" }
 turbine = { module = "app.cash.turbine:turbine", version.ref = "turbine" }
 robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }
+robolectric-android-sdk30 = { module = "org.robolectric:android-all-instrumented", version.ref = "robolectricAndroidSdk30" }
+robolectric-android-sdk36 = { module = "org.robolectric:android-all-instrumented", version.ref = "robolectricAndroidSdk36" }
 roborazzi = { module = "io.github.takahirom.roborazzi:roborazzi", version.ref = "roborazzi" }
 roborazzi-compose = { module = "io.github.takahirom.roborazzi:roborazzi-compose", version.ref = "roborazzi" }
 roborazzi-junit-rule = { module = "io.github.takahirom.roborazzi:roborazzi-junit-rule", version.ref = "roborazzi" }
@@ -137,6 +145,10 @@ detekt-core = { module = "dev.detekt:detekt-core", version.ref = "detekt" }
 detekt-test = { module = "dev.detekt:detekt-test", version.ref = "detekt" }
 detekt-test-utils = { module = "dev.detekt:detekt-test-utils", version.ref = "detekt" }
 compose-rules-detekt = { module = "io.nlopez.compose.rules:detekt", version.ref = "composeRulesDetekt" }
+# What Android has at minSdk: the number at the end is the API level, and moves with it.
+gummy-bears = { module = "com.toasttab.android:gummy-bears-api-26", version.ref = "gummyBears" }
+# The version is set in build-logic; this entry lets Renovate see it.
+animal-sniffer = { module = "org.codehaus.mojo:animal-sniffer", version.ref = "animalSniffer" }
 
 # Gradle plugins compiled against by build-logic
 android-gradle-plugin = { module = "com.android.tools.build:gradle", version.ref = "androidGradlePlugin" }
@@ -148,6 +160,7 @@ spotless-gradle-plugin = { module = "com.diffplug.spotless:spotless-plugin-gradl
 detekt-gradle-plugin = { module = "dev.detekt:detekt-gradle-plugin", version.ref = "detekt" }
 kover-gradle-plugin = { module = "org.jetbrains.kotlinx:kover-gradle-plugin", version.ref = "kover" }
 roborazzi-gradle-plugin = { module = "io.github.takahirom.roborazzi:roborazzi-gradle-plugin", version.ref = "roborazzi" }
+animalsniffer-gradle-plugin = { module = "ru.vyarus:gradle-animalsniffer-plugin", version.ref = "animalSnifferPlugin" }
 dependency-analysis-gradle-plugin = { module = "com.autonomousapps:dependency-analysis-gradle-plugin", version.ref = "dependencyAnalysis" }
 
 [plugins]
@@ -166,6 +179,7 @@ spotless = { id = "com.diffplug.spotless", version.ref = "spotless" }
 detekt = { id = "dev.detekt", version.ref = "detekt" }
 kover = { id = "org.jetbrains.kotlinx.kover", version.ref = "kover" }
 dependency-analysis = { id = "com.autonomousapps.dependency-analysis", version.ref = "dependencyAnalysis" }
+animalsniffer = { id = "ru.vyarus.animalsniffer", version.ref = "animalSnifferPlugin" }
 
 # Convention plugins (build-logic)
 norviq-android-application = { id = "norviq.android.application" }

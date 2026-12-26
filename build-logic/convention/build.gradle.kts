@@ -19,6 +19,7 @@ dependencies {
     compileOnly(libs.kover.gradle.plugin)
     compileOnly(libs.dependency.analysis.gradle.plugin)
     compileOnly(libs.roborazzi.gradle.plugin)
+    compileOnly(libs.animalsniffer.gradle.plugin)
 
     testImplementation(libs.junit4)
 }

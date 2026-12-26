@@ -2,7 +2,7 @@
 
 Every library and Gradle plugin declared in `gradle/libs.versions.toml`, plus the one plugin in
 `settings.gradle.kts`. License and publisher come from each artifact's published POM, read on
-2026-12-24. A new or upgraded entry changes this table in the same commit.
+2026-12-24, and on 2026-12-26 for the entries added then. A new or upgraded entry changes this table in the same commit.
 
 **Owner approval: pending.** No scanner vetted this list; the owner approves it by hand.
 
@@ -68,6 +68,7 @@ Every library and Gradle plugin declared in `gradle/libs.versions.toml`, plus th
 | `io.mockk:mockk` | 1.14.12 | Apache-2.0 | Oleksii Pylypenko, Mattia Tommasone | Mocks, tests |
 | `app.cash.turbine:turbine` | 1.2.1 | Apache-2.0 | CashApp | Flow tests |
 | `org.robolectric:robolectric` | 4.18.1 | MIT | Brett Chabot, Michael Hoisie, Christian Williams | Android framework on the JVM, tests |
+| `org.robolectric:android-all-instrumented` | 11-robolectric-6757853-i7, 16-robolectric-13921718-2-i7 | Apache-2.0 | The Android Open Source Project | The builds of Android that Robolectric runs, one for each SDK the tests ask for |
 | `io.github.takahirom.roborazzi:roborazzi` | 1.79.0 | Apache-2.0 | takahirom | Screenshot tests |
 | `io.github.takahirom.roborazzi:roborazzi-compose` | 1.79.0 | Apache-2.0 | takahirom | Screenshot tests of composables |
 | `io.github.takahirom.roborazzi:roborazzi-junit-rule` | 1.79.0 | Apache-2.0 | takahirom | JUnit rule for screenshot tests |
@@ -76,6 +77,8 @@ Every library and Gradle plugin declared in `gradle/libs.versions.toml`, plus th
 | `dev.detekt:detekt-core` | 2.0.0-alpha.6 [3] | Apache-2.0 | detekt Developers | Reads `detekt.yml` in a test of our own rules |
 | `dev.detekt:detekt-test` | 2.0.0-alpha.6 [3] | Apache-2.0 | detekt Developers | Tests of our own rules |
 | `dev.detekt:detekt-test-utils` | 2.0.0-alpha.6 [3] | Apache-2.0 | detekt Developers | Tests of our own rules |
+| `com.toasttab.android:gummy-bears-api-26` | 0.17.0 | Apache-2.0 | Toast Open Source | What Android 8.0 has of Java, and what D8 adds to it, for the check of the plain JVM modules. Its name follows `minSdk` |
+| `org.codehaus.mojo:animal-sniffer` | 1.30.0 | MIT | Kohsuke Kawaguchi, Stephen Connolly | Compares classes with that list, run by its Gradle plugin |
 | `io.nlopez.compose.rules:detekt` | 0.6.8 | Apache-2.0 | Nacho Lopez | Compose rules for detekt |
 
 ## What the analytics and crash SDKs add to the app
@@ -133,6 +136,7 @@ of one of them, and before merging it:
 | `dev.detekt` | 2.0.0-alpha.6 [3] | Apache-2.0 | detekt Developers | Static analysis gate |
 | `org.jetbrains.kotlinx.kover` | 0.9.11 | Apache-2.0 | JetBrains Team | Coverage gate |
 | `com.autonomousapps.dependency-analysis` | 3.21.0 | Apache-2.0 | Tony Robalik | Unused and misplaced dependency gate |
+| `ru.vyarus.animalsniffer` | 2.0.1 | MIT | Vyacheslav Rusakov | Finds Java that Android 8.0 lacks in plain JVM modules, where Android Lint does not look |
 | `org.gradle.toolchains.foojay-resolver-convention` | 1.0.0 | Apache-2.0 (from its GitHub repository; the POM names none) | Gradle (from its GitHub repository) | Finds a JDK 21 toolchain |
 
 ## Checksums
@@ -152,5 +156,34 @@ change pulls in.
 
 Gradle neither records nor checks a POM or module file it has already parsed into its shared cache, so
 the command can miss one that a new machine then fails on. To see those, run it once with an empty
-`GRADLE_USER_HOME` on the SSD, set after sourcing `env.sh`. Copying only `caches/modules-2/files-2.1`,
-`wrapper` and `robolectric` into it saves the downloads.
+`GRADLE_USER_HOME` on the SSD, set after sourcing `env.sh`. Copying only `caches/modules-2/files-2.1` and
+`wrapper` into it saves the downloads.
+
+Robolectric would download its builds of Android by itself, past these checksums. Here they are
+dependencies, and Robolectric runs offline: `Robolectric.kt` in `build-logic`.
+
+### When Maven Central answers 429
+
+`org.robolectric:nativeruntime-dist-compat` is one file of 165 MB, and Maven Central refuses it (429) for
+hours to an address that has downloaded much. With an empty Gradle home, take that one file from the
+Gradle home of the SSD:
+
+```sh
+source scripts/env.sh
+export NORVIQ_LOCAL_MAVEN=/Volumes/PortableSSD/Android/local-maven
+folder="$NORVIQ_LOCAL_MAVEN/org/robolectric/nativeruntime-dist-compat/1.0.20"
+mkdir -p "$folder"
+cp "$GRADLE_USER_HOME"/caches/modules-2/files-2.1/org.robolectric/nativeruntime-dist-compat/1.0.20/*/* "$folder"
+shasum "$folder"/*.jar
+```
+
+The hash must be the one Maven Central publishes, at
+<https://repo1.maven.org/maven2/org/robolectric/nativeruntime-dist-compat/1.0.20/nativeruntime-dist-compat-1.0.20.jar.sha1>.
+Then add the init script to the build. It takes that file from the folder and everything else from the
+network, and Gradle checks its checksum as always:
+
+```sh
+./gradlew -I gradle/local-nativeruntime.init.gradle.kts :core:datastore:testDebugUnitTest
+```
+
+`scripts/ci.sh` adds it by itself when `NORVIQ_LOCAL_MAVEN` is set.

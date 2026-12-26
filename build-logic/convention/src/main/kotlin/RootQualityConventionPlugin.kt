@@ -8,6 +8,7 @@ import org.gradle.kotlin.dsl.register
 import org.gradle.kotlin.dsl.withType
 import org.norviq.buildlogic.configureDependencyHealth
 import org.norviq.buildlogic.configureMergedCoverage
+import org.norviq.buildlogic.configureRobolectricAndroid
 import org.norviq.buildlogic.configureRootDetekt
 import org.norviq.buildlogic.configureRootSpotless
 
@@ -24,6 +25,7 @@ class RootQualityConventionPlugin : Plugin<Project> {
             configureRootSpotless()
             configureRootDetekt()
             configureMergedCoverage()
+            configureRobolectricAndroid()
 
             apply(plugin = "com.autonomousapps.dependency-analysis")
             extensions.configure<DependencyAnalysisExtension> { configureDependencyHealth() }

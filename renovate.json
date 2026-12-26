@@ -21,6 +21,16 @@
       "description": "compose-rules is built against one detekt alpha, so the two move together.",
       "groupName": "detekt",
       "matchPackageNames": ["dev.detekt*", "io.nlopez.compose.rules*"]
+    },
+    {
+      "description": "Robolectric runs exact builds of Android and names the one it misses.",
+      "enabled": false,
+      "matchPackageNames": ["org.robolectric:android-all-instrumented"]
+    },
+    {
+      "description": "Its name ends with an API level, which is minSdk and no version to update.",
+      "groupName": "Animal Sniffer",
+      "matchPackageNames": ["com.toasttab.android:gummy-bears*", "org.codehaus.mojo:animal-sniffer", "ru.vyarus*"]
     }
   ]
 }
