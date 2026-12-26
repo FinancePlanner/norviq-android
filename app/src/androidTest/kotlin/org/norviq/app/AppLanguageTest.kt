@@ -5,6 +5,7 @@ import android.content.res.Configuration
 import android.os.Build
 import android.os.LocaleList
 import android.os.ParcelFileDescriptor
+import android.os.SystemClock
 import android.view.Surface
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Column
@@ -73,6 +74,23 @@ class AppLanguageTest {
         return found
     }
 
+    /**
+     * Until the activity is one that [isDone]. The Compose rule waits for the next frame of every activity it sees, for
+     * ever if that one is made anew meanwhile. So it is not asked before the new one is there.
+     */
+    private fun await(app: ActivityScenario<MainActivity>, isDone: Configuration.() -> Boolean) {
+        val end = SystemClock.uptimeMillis() + WAIT_MILLIS
+        while (!configuration(app).isDone()) {
+            check(SystemClock.uptimeMillis() < end) { "Still ${configuration(app)}" }
+            SystemClock.sleep(50)
+        }
+    }
+
+    private fun awaitText(app: ActivityScenario<MainActivity>, language: AppLanguage, text: String) {
+        await(app) { AppLanguage.fromTag(locales[0].toLanguageTag()) == language }
+        compose.waitUntilExactlyOneExists(hasText(text), WAIT_MILLIS)
+    }
+
     /** Every place a text can come from, put into the app's own activity. */
     @Composable
     private fun Everything() = NorviqTheme {
@@ -105,15 +123,18 @@ class AppLanguageTest {
 
     @Test
     fun aChoiceChangesEveryTextAtOnceAndSurvivesARotation() = launchApp().use { app ->
-        compose.waitUntilExactlyOneExists(hasText("Signed out"), WAIT_MILLIS)
+        // Android itself brings back the rotation of an earlier run when it returns from the home screen.
+        device.setRotation(Surface.ROTATION_0)
+        await(app) { orientation == Configuration.ORIENTATION_PORTRAIT }
+        awaitText(app, ENGLISH, "Signed out")
 
         choose(PORTUGUESE_PT)
-        compose.waitUntilExactlyOneExists(hasText("Sessão terminada"), WAIT_MILLIS)
+        awaitText(app, PORTUGUESE_PT, "Sessão terminada")
         assertAllPortuguese(app)
 
         device.setRotation(Surface.ROTATION_90)
-        compose.waitUntil(WAIT_MILLIS) { configuration(app).orientation == Configuration.ORIENTATION_LANDSCAPE }
-        compose.waitUntilExactlyOneExists(hasText("Sessão terminada"), WAIT_MILLIS)
+        await(app) { orientation == Configuration.ORIENTATION_LANDSCAPE }
+        awaitText(app, PORTUGUESE_PT, "Sessão terminada")
         assertAllPortuguese(app)
     }
 
@@ -121,34 +142,34 @@ class AppLanguageTest {
     @Test
     fun aLargerFontStillReachesTheApp() = launchApp().use { app ->
         choose(PORTUGUESE_PT)
-        compose.waitUntilExactlyOneExists(hasText("Sessão terminada"), WAIT_MILLIS)
+        awaitText(app, PORTUGUESE_PT, "Sessão terminada")
 
         shell("settings put system font_scale 1.3")
 
-        compose.waitUntil(WAIT_MILLIS) { configuration(app).fontScale == 1.3f }
-        compose.waitUntilExactlyOneExists(hasText("Sessão terminada"), WAIT_MILLIS)
+        await(app) { fontScale == 1.3f }
+        awaitText(app, PORTUGUESE_PT, "Sessão terminada")
     }
 
     @Test
     fun aChangeInAndroidsSettingsIsTakenOver() {
         assumeTrue(Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
         val android = checkNotNull(org.norviq.app.app.getSystemService(LocaleManager::class.java))
-        launchApp().use {
+        launchApp().use { app ->
             choose(PORTUGUESE_PT)
-            compose.waitUntilExactlyOneExists(hasText("Sessão terminada"), WAIT_MILLIS)
+            awaitText(app, PORTUGUESE_PT, "Sessão terminada")
             assertEquals("pt-PT", android.applicationLocales.toLanguageTags())
 
             android.applicationLocales = LocaleList.forLanguageTags("en")
-            compose.waitUntilExactlyOneExists(hasText("Signed out"), WAIT_MILLIS)
+            awaitText(app, ENGLISH, "Signed out")
             assertEquals(ENGLISH, settings.settings.value.language)
 
             android.applicationLocales = LocaleList.forLanguageTags("pt-PT")
-            compose.waitUntilExactlyOneExists(hasText("Sessão terminada"), WAIT_MILLIS)
+            awaitText(app, PORTUGUESE_PT, "Sessão terminada")
             assertEquals(PORTUGUESE_PT, settings.settings.value.language)
 
             // "System default".
             android.applicationLocales = LocaleList.getEmptyLocaleList()
-            compose.waitUntilExactlyOneExists(hasText("Signed out"), WAIT_MILLIS)
+            awaitText(app, ENGLISH, "Signed out")
             assertEquals(ENGLISH, settings.settings.value.language)
         }
     }
