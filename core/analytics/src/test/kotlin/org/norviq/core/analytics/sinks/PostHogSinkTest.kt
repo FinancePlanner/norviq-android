@@ -23,6 +23,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeFalse
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.norviq.core.analytics.ALICE
@@ -378,6 +379,7 @@ class PostHogSinkTest {
         val sink = sinkWithRealPreferences()
         val folder = checkNotNull(savedPreferences.parentFile).apply { mkdirs() }
         assertTrue(folder.setWritable(false))
+        assumeFalse("Root writes there all the same", folder.canWrite())
         try {
             assertThrows(IllegalStateException::class.java) { sink.reset() }
         } finally {
