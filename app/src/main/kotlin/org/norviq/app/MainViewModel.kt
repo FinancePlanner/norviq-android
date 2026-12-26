@@ -37,7 +37,7 @@ internal class MainViewModel @Inject constructor(
 ) : ViewModel() {
     /** What the user has tried to get out of the session. */
     private data class WayOut(
-        /** Where they are being signed out. */
+        /** Where they are being signed out, on this screen's word. */
         val signingOutIn: Phase? = null,
         val signOutFailed: Boolean = false,
         val environmentFailed: Boolean = false,
@@ -48,14 +48,14 @@ internal class MainViewModel @Inject constructor(
     private val wayOut = MutableStateFlow(WayOut())
 
     val state: StateFlow<MainUiState> =
-        combine(splashIsOver, session.state, session.reading, wayOut, settings.settings) {
+        combine(splashIsOver, session.current, session.reading, wayOut, settings.settings) {
                 splashIsOver,
                 session,
                 reading,
                 wayOut,
                 settings
             ->
-            val phase = if (splashIsOver) phaseOf(session, reading, wayOut) else Phase.SPLASH
+            val phase = if (splashIsOver) phaseOf(session.state, reading, wayOut) else Phase.SPLASH
             MainUiState(
                 phase = phase,
                 appearance = settings.appearance,
@@ -63,11 +63,13 @@ internal class MainViewModel @Inject constructor(
                 environment = settings.environment,
                 isSlow = splashIsOver && phase == Phase.SPLASH,
                 isWorking =
-                    phase == wayOut.signingOutIn || (phase == Phase.STORE_ERROR && reading.isRunning),
+                    phase == wayOut.signingOutIn ||
+                        (session.isEnding && phase.canEnd) ||
+                        (phase == Phase.STORE_ERROR && reading.isRunning),
                 signOutFailed = wayOut.signOutFailed,
                 clearFailed = wayOut.clearFailed,
                 environmentFailed = wayOut.environmentFailed,
-                sessionId = (session as? SessionState.SignedIn)?.sessionId.takeIf { phase == Phase.SIGNED_IN }
+                sessionId = (session.state as? SessionState.SignedIn)?.sessionId.takeIf { phase == Phase.SIGNED_IN }
             )
         }.stateIn(
             viewModelScope,
@@ -86,7 +88,7 @@ internal class MainViewModel @Inject constructor(
     /** That signing out has failed is told to whoever it happened to, not to who comes next. */
     private suspend fun forgetFailuresOfTheLastSession() {
         var last: String? = null
-        session.state.collect { now ->
+        session.current.collect { (now) ->
             val current = (now as? SessionState.SignedIn)?.sessionId
             if (now == SessionState.SignedOut || (last != null && current != last)) {
                 wayOut.update { it.copy(signOutFailed = false, clearFailed = false) }
@@ -104,6 +106,9 @@ internal class MainViewModel @Inject constructor(
 
         SessionState.Unknown -> if (reading.hasFailed) Phase.STORE_ERROR else Phase.SPLASH
     }
+
+    /** Whether there is, or may be, a session to end. */
+    private val Phase.canEnd get() = this == Phase.SIGNED_IN || this == Phase.STORE_ERROR
 
     fun readAgain() = session.read()
 
@@ -129,11 +134,11 @@ internal class MainViewModel @Inject constructor(
 
     private fun endSession(sessionId: String?, follow: suspend () -> Unit = {}) {
         val now = state.value
-        val canEnd = now.phase == Phase.STORE_ERROR || now.phase == Phase.SIGNED_IN
-        if (!canEnd || now.sessionId != sessionId || wayOut.value.signingOutIn != null) return
+        if (!now.phase.canEnd || now.sessionId != sessionId) return
+        val ending = session.signOut(follow) ?: return
         wayOut.update { it.copy(signingOutIn = now.phase) }
         viewModelScope.launch {
-            val result = session.signOut(follow)
+            val result = ending.await()
             wayOut.update {
                 it.copy(
                     signingOutIn = null,

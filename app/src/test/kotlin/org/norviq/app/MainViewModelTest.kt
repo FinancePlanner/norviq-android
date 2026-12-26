@@ -26,7 +26,6 @@ import kotlinx.coroutines.withContext
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -669,9 +668,10 @@ class MainViewModelTest {
         assertNull("The session has ended", session.read())
         assertEquals(SIGNED_IN, viewModel.phase)
         assertTrue(viewModel.state.value.isWorking)
-        val another = viewModel(access, buildType = "beta", skipSplash = true)
+        val another = viewModel(access, skipSplash = true)
         advanceTimeBy(1)
-        assertNotEquals("A screen that is opened meanwhile", SIGNED_OUT, another.phase)
+        assertEquals("A screen that is opened meanwhile", SIGNED_IN, another.phase)
+        assertTrue(another.state.value.isWorking)
 
         advanceTimeBy(5)
         assertEquals(SIGNED_OUT, viewModel.phase)

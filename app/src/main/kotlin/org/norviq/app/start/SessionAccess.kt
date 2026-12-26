@@ -32,6 +32,9 @@ private const val MAX_WAIT_MILLIS = 15_000L
  */
 internal data class Reading(val isRunning: Boolean, val hasFailed: Boolean)
 
+/** Who is signed in, and whether that is about to end. Together, so that no screen sees the one without the other. */
+internal data class CurrentSession(val state: SessionState, val isEnding: Boolean)
+
 /** How signing out went, and what had to be done after it. */
 internal enum class SignOut {
     /** As far as anybody knows. A store that is slow can still end the session later. */
@@ -57,11 +60,7 @@ internal class SessionAccess @Inject constructor(
     @Volatile
     private var last: Deferred<Boolean>? = null
 
-    /** The sign-out that is under way, or the last one. */
-    @Volatile
-    private var signOut: Deferred<SignOut>? = null
-
-    /** What the state was when that began, until it is over. */
+    /** While a sign-out is under way, whichever screen has asked for it: what the state was when it began. */
     private val before = MutableStateFlow<SessionState?>(null)
 
     /**
@@ -70,18 +69,22 @@ internal class SessionAccess @Inject constructor(
      *
      * Nobody is signed out before what follows a sign-out is over. Until then there must be no screen to sign in on.
      */
-    val state: Flow<SessionState> =
+    val current: Flow<CurrentSession> =
         combine(
             merge(
                 monitor.state,
                 events.invalidated.map { if (store.read() == null) SessionState.SignedOut else monitor.state.value }
             ),
             before
-        ) { now, _ -> before.value.takeIf { now == SessionState.SignedOut } ?: now }
+        ) { now, _ ->
+            // As it is at this moment: what this is combined from can come in late, and in any order.
+            val before = before.value
+            CurrentSession(before.takeIf { now == SessionState.SignedOut } ?: now, isEnding = before != null)
+        }
 
     /**
      * Reads the session, once at every start of the app, and again when the user asks. Never two at a time: after one
-     * that took too long, asking again is waiting for the same one again. Whenever it ends, [state] knows.
+     * that took too long, asking again is waiting for the same one again. Whenever it ends, [current] knows.
      */
     fun read() {
         val before = progress.value
@@ -103,25 +106,24 @@ internal class SessionAccess @Inject constructor(
 
     /**
      * Ends the session, and then does what is to [follow] while nobody can sign in. All of it goes on without the
-     * screen that asked for it, and each part has its limit. Whoever asks while it is under way waits for the same one.
+     * screen that asked for it, and each part has its limit.
+     *
+     * There is one at a time, and [current] shows it from the moment this returns. Null is for whoever asks before
+     * that is over: what they wanted to follow is not going to happen.
      */
-    suspend fun signOut(follow: suspend () -> Unit = {}): SignOut {
-        val current =
-            signOut?.takeIf { it.isActive } ?: scope.async { endAnd(follow) }.also { signOut = it }
-        return current.await()
+    fun signOut(follow: suspend () -> Unit = {}): Deferred<SignOut>? {
+        if (!before.compareAndSet(null, monitor.state.value)) return null
+        return scope.async { endAnd(follow) }
     }
 
-    private suspend fun endAnd(follow: suspend () -> Unit): SignOut {
-        before.value = monitor.state.value
-        return try {
-            when {
-                !isDoneInTime("ended") { store.clear() } -> SignOut.FAILED
-                !isDoneInTime("followed up", follow) -> SignOut.FOLLOW_UP_FAILED
-                else -> SignOut.DONE
-            }
-        } finally {
-            before.value = null
+    private suspend fun endAnd(follow: suspend () -> Unit): SignOut = try {
+        when {
+            !isDoneInTime("ended") { store.clear() } -> SignOut.FAILED
+            !isDoneInTime("followed up", follow) -> SignOut.FOLLOW_UP_FAILED
+            else -> SignOut.DONE
         }
+    } finally {
+        before.value = null
     }
 
     /** After the limit it is called off. What the disk is busy with by then can still happen later. */
