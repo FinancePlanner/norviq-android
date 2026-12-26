@@ -1,8 +1,12 @@
 package org.norviq.app.ui
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -107,5 +111,39 @@ class StoreErrorScreenTest {
         listOf("Try again", "Sign out", "Clear app data").forEach {
             compose.onNodeWithText(it).assertIsNotEnabled()
         }
+    }
+
+    /** Android ended the process while the question was there. The next one knows nothing of a failed sign-out. */
+    @Test
+    fun theQuestionDoesNotComeBackByItselfInTheNextProcess() {
+        val process = StateRestorationTester(compose)
+        var signOutFailed by mutableStateOf(true)
+        process.setContent {
+            NorviqTheme {
+                StoreErrorScreen(
+                    isWorking = false,
+                    signOutFailed = signOutFailed,
+                    clearFailed = false,
+                    isLeaving = false,
+                    onReadAgain = {},
+                    onSignOut = {},
+                    onClearAppData = { pressed += "clear" }
+                )
+            }
+        }
+        press("Clear app data")
+        // Turning the phone does not answer it.
+        process.emulateSavedInstanceStateRestore()
+        compose.onNodeWithText("Clear app data?").assertIsDisplayed()
+
+        compose.runOnUiThread { signOutFailed = false }
+        process.emulateSavedInstanceStateRestore()
+        compose.onNodeWithText("Clear app data?").assertDoesNotExist()
+
+        compose.runOnUiThread { signOutFailed = true }
+        compose.waitForIdle()
+        compose.onNodeWithText("Clear app data?").assertDoesNotExist()
+        press("Clear app data")
+        compose.onNodeWithText("Clear app data?").assertIsDisplayed()
     }
 }

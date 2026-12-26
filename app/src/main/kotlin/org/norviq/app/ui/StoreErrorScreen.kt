@@ -11,6 +11,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -49,7 +50,11 @@ internal fun StoreErrorScreen(
     modifier: Modifier = Modifier
 ) {
     val spacing = NorviqTheme.spacing
+    // Every process begins without a failed sign-out, but can be given the question of the last one.
     var asksToClear by rememberSaveable { mutableStateOf(false) }
+    if (!signOutFailed && asksToClear) {
+        SideEffect { asksToClear = false }
+    }
     val isSlow by produceState(false, isWorking) {
         value = false
         if (isWorking) {
@@ -88,7 +93,7 @@ internal fun StoreErrorScreen(
             Notice(stringResource(R.string.app_clear_data_failed))
         }
     }
-    if (asksToClear && !isLeaving) {
+    if (asksToClear && signOutFailed && !isLeaving) {
         ClearDataDialog(
             onConfirm = {
                 asksToClear = false
