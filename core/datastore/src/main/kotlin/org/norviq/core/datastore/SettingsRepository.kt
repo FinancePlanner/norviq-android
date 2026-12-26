@@ -95,18 +95,31 @@ internal class DataStoreSettingsRepository(
         emptyPreferences()
     }
 
-    /** The language was chosen before the phone got Android 13. It moves there, once. */
+    /**
+     * The language was chosen before the phone got Android 13. It moves there, once. If it cannot be deleted here, that
+     * is left to the next choice or the next launch.
+     */
     private suspend fun handOver(before: Preferences): Preferences {
         val chosen = AppLanguage.entries.firstOrNull { it.tag == before[LANGUAGE] }
         if (chosen != null && languages.choice == null) languages.choice = Locale.forLanguageTag(chosen.tag)
-        return store.edit { it -= LANGUAGE }
+        return try {
+            store.edit { it -= LANGUAGE }
+        } catch (e: IOException) {
+            log("Language not handed over: ${e.javaClass.name}")
+            before.toMutablePreferences().apply { this -= LANGUAGE }
+        }
     }
 
     /** In turn, so that the last choice saved is also the last published. */
     private suspend fun save(key: Preferences.Key<String>, value: String) = lock.withLock {
         // DataStore finishes a write whose caller has been cancelled, so it has to be published as well.
         withContext(NonCancellable) {
-            saved = store.edit { it[key] = value }
+            saved =
+                store.edit {
+                    it[key] = value
+                    // One that could not be handed over would come back over Android's.
+                    if (languages.keepsAChoice) it -= LANGUAGE
+                }
             current.value = settingsFrom(saved)
         }
     }

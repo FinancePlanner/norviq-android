@@ -301,6 +301,37 @@ class SettingsRepositoryTest {
         assertEquals(ENGLISH, start(languages = android).languageNow)
     }
 
+    /** The disk is full, for example. */
+    @Test
+    fun aHandoverThatCannotBeSavedLosesNothingAndIsMadeUpFor() {
+        val before = start()
+        run {
+            before.setLanguage(PORTUGUESE_PT)
+            before.setAppearance(Appearance.DARK)
+            before.setEnvironment(STAGING)
+        }
+
+        val android = android13("en-US")
+        onWrite = { throw IOException("/data/user/0 is full") }
+        val repository = start(languages = android)
+        assertEquals(AppSettings(PORTUGUESE_PT, Appearance.DARK, STAGING), repository.settings.value)
+        assertEquals("pt-PT", android.choice?.toLanguageTag())
+        assertEquals(listOf("Language not handed over: java.io.IOException"), log)
+
+        // From here on the language in the file is out of date.
+        onWrite = {}
+        run {
+            repository.setLanguage(ENGLISH)
+            repository.setAppearance(Appearance.LIGHT)
+        }
+        val chosen = AppSettings(ENGLISH, Appearance.LIGHT, STAGING)
+        assertEquals(chosen, repository.settings.value)
+        assertEquals(chosen, start(languages = android).settings.value)
+        android.choice = null
+        android.phone = Locale.forLanguageTag("en-US")
+        assertEquals("And it is no longer there", ENGLISH, start(languages = android).languageNow)
+    }
+
     @Test
     fun aLanguageSetInAndroidWinsOverTheOneFromBefore() {
         val before = start()
