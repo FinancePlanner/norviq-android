@@ -365,16 +365,23 @@ class ShellTest {
         }
     }
 
-    /** The hub is still in the stack then, but below the screen that the first tap has opened. */
+    /**
+     * The hub is still in the stack then, but below the screen that the first press has opened. A finger does not get
+     * through to it, but a screen reader does.
+     */
     @Test
-    fun ofTwoRowsTappedAtOnceTheFirstOneOpens() {
+    fun ofTwoRowsPressedAtOnceTheFirstOneOpens() {
         showShell()
         tab("Plan").performClick()
         assertTitle("Plan")
-        val goals = centreOf(row("Goals"))
-        val retirement = centreOf(row("Retirement"))
+        val press = { title: String ->
+            {
+                row(title).performSemanticsAction(SemanticsActions.OnClick)
+                Unit
+            }
+        }
 
-        quickly(48, { touch(goals) }, { touch(retirement) })
+        quickly(48, press("Goals"), press("Retirement"))
 
         assertTitle("Goals")
         back()
