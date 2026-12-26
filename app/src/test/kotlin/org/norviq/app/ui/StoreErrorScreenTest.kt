@@ -1,8 +1,9 @@
 package org.norviq.app.ui
 
-import androidx.compose.runtime.getValue
+import android.app.Dialog
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -17,6 +18,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.norviq.core.designsystem.theme.NorviqTheme
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.shadows.ShadowDialog
 
 @RunWith(RobolectricTestRunner::class)
 class StoreErrorScreenTest {
@@ -117,12 +119,14 @@ class StoreErrorScreenTest {
     @Test
     fun theQuestionDoesNotComeBackByItselfInTheNextProcess() {
         val process = StateRestorationTester(compose)
-        var signOutFailed by mutableStateOf(true)
+        var failedAtTheStart = true
+        lateinit var signOutFailed: MutableState<Boolean>
         process.setContent {
+            signOutFailed = remember { mutableStateOf(failedAtTheStart) }
             NorviqTheme {
                 StoreErrorScreen(
                     isWorking = false,
-                    signOutFailed = signOutFailed,
+                    signOutFailed = signOutFailed.value,
                     clearFailed = false,
                     isLeaving = false,
                     onReadAgain = {},
@@ -136,11 +140,14 @@ class StoreErrorScreenTest {
         process.emulateSavedInstanceStateRestore()
         compose.onNodeWithText("Clear app data?").assertIsDisplayed()
 
-        compose.runOnUiThread { signOutFailed = false }
+        failedAtTheStart = false
+        ShadowDialog.reset()
         process.emulateSavedInstanceStateRestore()
-        compose.onNodeWithText("Clear app data?").assertDoesNotExist()
+        assertEquals("Not for a moment either", emptyList<Dialog>(), ShadowDialog.getShownDialogs())
+        compose.onNodeWithText("We can't open your session").assertExists()
+        compose.onNodeWithText("Clear app data").assertDoesNotExist()
 
-        compose.runOnUiThread { signOutFailed = true }
+        compose.runOnUiThread { signOutFailed.value = true }
         compose.waitForIdle()
         compose.onNodeWithText("Clear app data?").assertDoesNotExist()
         press("Clear app data")
