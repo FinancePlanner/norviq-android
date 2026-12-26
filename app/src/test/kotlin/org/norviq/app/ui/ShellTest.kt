@@ -50,6 +50,7 @@ import org.norviq.core.navigation.AppTab
 import org.norviq.core.navigation.HubAccount
 import org.norviq.core.navigation.MoreHubModel
 import org.norviq.core.navigation.NavigationTarget
+import org.norviq.core.navigation.NorviqRoute
 import org.norviq.core.navigation.NorviqRoute.Destination
 import org.norviq.core.navigation.TabStacks
 import org.robolectric.RobolectricTestRunner
@@ -386,6 +387,22 @@ class ShellTest {
 
         assertCounted(AppDestination.GOALS, 0, 0)
         assertEquals(listOf(AppDestination.TAX), cleared)
+    }
+
+    /** An entry is made once and stays, while the shell can be given another lambda. */
+    @Test
+    fun aScreenThatStaysFollowsTheLatestLambda() {
+        val before: @Composable (NorviqRoute) -> Unit = { Text("before") }
+        val after: @Composable (NorviqRoute) -> Unit = { Text("after") }
+        var isLater by mutableStateOf(false)
+        compose.setContent {
+            NorviqTheme { rememberEntries(TabStacks(), if (isLater) after else before).last().Content() }
+        }
+        compose.onNodeWithText("before").assertExists()
+
+        isLater = true
+
+        compose.onNodeWithText("after").assertExists()
     }
 
     /** Their view models are in the activity here, and have no part in this. */

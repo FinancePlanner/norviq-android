@@ -21,6 +21,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -126,6 +127,8 @@ internal fun rememberEntries(
     stacks: TabStacks,
     screen: @Composable (NorviqRoute) -> Unit
 ): List<NavEntry<NorviqRoute>> {
+    // An entry is made once and stays. It has to call the latest one, not the one it was made with.
+    val currentScreen by rememberUpdatedState(screen)
     val decorators =
         listOf(
             rememberSaveableStateHolderNavEntryDecorator<NorviqRoute>(),
@@ -138,7 +141,7 @@ internal fun rememberEntries(
                     // The key Navigation 3 would choose is the same for one destination in two tabs.
                     NavEntry(route, contentKey = "${tab.name} ${route.key}") {
                         // The back gesture shows it above the one before, which must not show through.
-                        Box(Modifier.fillMaxSize().background(NorviqTheme.colors.page)) { screen(it) }
+                        Box(Modifier.fillMaxSize().background(NorviqTheme.colors.page)) { currentScreen(it) }
                     }
                 }
             }
