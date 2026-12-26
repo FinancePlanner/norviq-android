@@ -14,14 +14,17 @@
     <!-- At the bottom of More; %1$s is a number such as 0.1.0. -->
     <string name="app_version">Version %1$s</string>
 
-    <!-- Signing out failed, or changing the environment, which signs out first. The button is "OK". -->
-    <string name="app_sign_out_failed_title">You\'re still signed in</string>
-    <string name="app_sign_out_failed">Signing out didn\'t work, and nothing has changed. Please try again.</string>
+    <!-- Signing out failed, also before a change of the environment, or took too long and can still work. The button is "OK". -->
+    <string name="app_sign_out_failed_title">You may still be signed in</string>
+    <string name="app_sign_out_failed">Signing out is taking too long or didn\'t work. Please try again.</string>
 
     <!-- For testers. A release never shows it. The first one is spoken for the version, after "Double-tap and hold to". -->
     <string name="app_open_debug_menu">open the debug menu</string>
     <string name="app_debug_menu">Debug menu</string>
     <string name="app_environment_note">Changing the environment signs you out.</string>
+    <!-- On the signed-out screen; %1$s is one of the three below. -->
+    <string name="app_environment">Environment: %1$s</string>
+    <string name="app_environment_failed">You\'re signed out, but changing the environment is taking too long or didn\'t work.</string>
     <string name="app_environment_local">Local</string>
     <string name="app_environment_staging">Staging</string>
     <string name="app_environment_production">Production</string>

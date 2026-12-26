@@ -7,12 +7,14 @@
     <string name="app_open_settings">abrir as definições</string>
     <string name="app_version">Versão %1$s</string>
 
-    <string name="app_sign_out_failed_title">A sua sessão continua iniciada</string>
-    <string name="app_sign_out_failed">Não foi possível terminar a sessão e nada foi alterado. Tente novamente.</string>
+    <string name="app_sign_out_failed_title">A sua sessão pode ainda estar iniciada</string>
+    <string name="app_sign_out_failed">Terminar a sessão está a demorar demasiado ou não resultou. Tente novamente.</string>
 
     <string name="app_open_debug_menu">abrir o menu de testes</string>
     <string name="app_debug_menu">Menu de testes</string>
     <string name="app_environment_note">Mudar de ambiente termina a sua sessão.</string>
+    <string name="app_environment">Ambiente: %1$s</string>
+    <string name="app_environment_failed">A sua sessão terminou, mas mudar de ambiente está a demorar demasiado ou não resultou.</string>
     <string name="app_environment_local">Local</string>
     <string name="app_environment_staging">Pré-produção</string>
     <string name="app_environment_production">Produção</string>

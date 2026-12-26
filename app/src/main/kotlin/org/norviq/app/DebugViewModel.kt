@@ -7,6 +7,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import java.io.IOException
 import java.util.Optional
 import javax.inject.Inject
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import org.norviq.app.start.DebugSignIn
@@ -36,7 +37,19 @@ internal class DebugViewModel @Inject constructor(
 
     fun signIn() {
         if (debugSignIn == null || signingIn?.isActive == true) return
-        signingIn = viewModelScope.launch { debugSignIn.signIn() }
+        signingIn = viewModelScope.launch { signIn(debugSignIn) }
+    }
+
+    /** What fails here is the Keystore or the disk, in any way they like. Only the class goes to the log. */
+    @Suppress("TooGenericExceptionCaught")
+    private suspend fun signIn(debugSignIn: DebugSignIn) {
+        try {
+            debugSignIn.signIn()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w("Session", "Not signed in: ${e.javaClass.name}")
+        }
     }
 
     fun setLanguage(language: AppLanguage) = save { settings.setLanguage(language) }

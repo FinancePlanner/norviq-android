@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
@@ -31,11 +32,21 @@ private const val MAX_WAIT_MILLIS = 15_000L
  */
 internal data class Reading(val isRunning: Boolean, val hasFailed: Boolean)
 
+/** How signing out went, and what had to be done after it. */
+internal enum class SignOut {
+    /** As far as anybody knows. A store that is slow can still end the session later. */
+    FAILED,
+    DONE,
+
+    /** Signed out, but what had to be done after it has failed or took too long. */
+    FOLLOW_UP_FAILED
+}
+
 /** The saved session, as the app starts with it and as the screens follow it. */
 @Singleton
 internal class SessionAccess @Inject constructor(
     private val store: TokenStore,
-    monitor: SessionMonitor,
+    private val monitor: SessionMonitor,
     events: SessionEvents,
     @param:AppScope private val scope: CoroutineScope
 ) {
@@ -46,15 +57,27 @@ internal class SessionAccess @Inject constructor(
     @Volatile
     private var last: Deferred<Boolean>? = null
 
+    /** The sign-out that is under way, or the last one. */
+    @Volatile
+    private var signOut: Deferred<SignOut>? = null
+
+    /** What the state was when that began, until it is over. */
+    private val before = MutableStateFlow<SessionState?>(null)
+
     /**
      * Who is signed in. [SessionMonitor] knows it all. The end of a session is also announced, and then the store has
      * the last word: the announcement can come late, when somebody else is in already.
+     *
+     * Nobody is signed out before what follows a sign-out is over. Until then there must be no screen to sign in on.
      */
     val state: Flow<SessionState> =
-        merge(
-            monitor.state,
-            events.invalidated.map { if (store.read() == null) SessionState.SignedOut else monitor.state.value }
-        )
+        combine(
+            merge(
+                monitor.state,
+                events.invalidated.map { if (store.read() == null) SessionState.SignedOut else monitor.state.value }
+            ),
+            before
+        ) { now, _ -> before.value.takeIf { now == SessionState.SignedOut } ?: now }
 
     /**
      * Reads the session, once at every start of the app, and again when the user asks. Never two at a time: after one
@@ -79,17 +102,38 @@ internal class SessionAccess @Inject constructor(
     }
 
     /**
-     * False if the session is still there. Otherwise it has ended, and [afterwards] has been called. Both go on without
-     * the screen that asked for them, and so does the limit.
+     * Ends the session, and then does what is to [follow] while nobody can sign in. All of it goes on without the
+     * screen that asked for it, and each part has its limit. Whoever asks while it is under way waits for the same one.
      */
-    suspend fun signOut(afterwards: suspend () -> Unit = {}): Boolean = scope.async {
-        val ending = scope.async { attempt("ended") { store.clear() } }
-        val hasWorked = withTimeoutOrNull(MAX_WAIT_MILLIS) { ending.await() }
-        // Whoever hears that it failed must not be signed out later, when the store is free again.
-        if (hasWorked == null) ending.cancel()
-        if (hasWorked == true) attempt("followed up", afterwards)
-        hasWorked == true
-    }.await()
+    suspend fun signOut(follow: suspend () -> Unit = {}): SignOut {
+        val current =
+            signOut?.takeIf { it.isActive } ?: scope.async { endAnd(follow) }.also { signOut = it }
+        return current.await()
+    }
+
+    private suspend fun endAnd(follow: suspend () -> Unit): SignOut {
+        before.value = monitor.state.value
+        return try {
+            when {
+                !isDoneInTime("ended") { store.clear() } -> SignOut.FAILED
+                !isDoneInTime("followed up", follow) -> SignOut.FOLLOW_UP_FAILED
+                else -> SignOut.DONE
+            }
+        } finally {
+            before.value = null
+        }
+    }
+
+    /** After the limit it is called off. What the disk is busy with by then can still happen later. */
+    private suspend fun isDoneInTime(what: String, block: suspend () -> Unit): Boolean {
+        val work = scope.async { attempt(what, block) }
+        val hasWorked = withTimeoutOrNull(MAX_WAIT_MILLIS) { work.await() }
+        if (hasWorked == null) {
+            Log.w("Session", "Not $what: no answer")
+            work.cancel()
+        }
+        return hasWorked == true
+    }
 
     /** What fails here is the Keystore or the disk, in any way they like. Only the class goes to the log. */
     @Suppress("TooGenericExceptionCaught")

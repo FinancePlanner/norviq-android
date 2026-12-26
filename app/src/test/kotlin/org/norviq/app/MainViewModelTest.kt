@@ -5,8 +5,15 @@ import androidx.lifecycle.ViewModelStore
 import app.cash.turbine.test
 import java.io.IOException
 import java.security.ProviderException
+import java.util.Optional
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -15,9 +22,12 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withContext
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -565,7 +575,7 @@ class MainViewModelTest {
         var signedInMeanwhile: Any? = "never changed"
         settings.beforeEnvironment = { signedInMeanwhile = session.read() }
 
-        viewModel.changeEnvironment(STAGING)
+        viewModel.changeEnvironment(STAGING, "session of $ALICE")
         advanceTimeBy(999)
         assertEquals(LOCAL, environment)
         advanceTimeBy(2)
@@ -581,7 +591,7 @@ class MainViewModelTest {
         val session = FakeSession(sessionOf(ALICE)).apply { clearFailure = IOException("busy") }
         val viewModel = signedIn(session)
 
-        viewModel.changeEnvironment(STAGING)
+        viewModel.changeEnvironment(STAGING, "session of $ALICE")
         runCurrent()
 
         assertEquals(LOCAL, environment)
@@ -595,7 +605,7 @@ class MainViewModelTest {
         val session = FakeSession(sessionOf(ALICE)).apply { clearMillis = 20_000 }
         val viewModel = signedIn(session)
 
-        viewModel.changeEnvironment(STAGING)
+        viewModel.changeEnvironment(STAGING, "session of $ALICE")
         advanceTimeBy(60_000)
 
         assertEquals(LOCAL, environment)
@@ -607,7 +617,7 @@ class MainViewModelTest {
     fun choosingTheSameEnvironmentEndsNothing() = scope.runTest {
         val viewModel = signedIn(FakeSession(sessionOf(ALICE)))
 
-        viewModel.changeEnvironment(LOCAL)
+        viewModel.changeEnvironment(LOCAL, "session of $ALICE")
         runCurrent()
 
         assertEquals(SIGNED_IN, viewModel.phase)
@@ -622,7 +632,7 @@ class MainViewModelTest {
         val viewModel = viewModel(access, skipSplash = true).also { screen.put("main", it) }
         runCurrent()
 
-        viewModel.changeEnvironment(STAGING)
+        viewModel.changeEnvironment(STAGING, "session of $ALICE")
         runCurrent()
         screen.clear()
         advanceTimeBy(1_001)
@@ -636,10 +646,111 @@ class MainViewModelTest {
         val viewModel = signedIn(FakeSession(sessionOf(ALICE)))
         settings.failure = IOException("disk full")
 
-        viewModel.changeEnvironment(STAGING)
+        viewModel.changeEnvironment(STAGING, "session of $ALICE")
         runCurrent()
 
         assertEquals(SIGNED_OUT, viewModel.phase)
         assertEquals(LOCAL, viewModel.state.value.environment)
+        assertTrue(viewModel.state.value.environmentFailed)
+        assertFalse(viewModel.state.value.signOutFailed)
+    }
+
+    /** Until then a sign-in would get tokens of the environment that is on its way out. */
+    @Test
+    fun nobodyCanSignInBeforeTheEnvironmentHasChanged() = scope.runTest {
+        val session = FakeSession(sessionOf(ALICE))
+        val access = SessionAccess(session, session, session, backgroundScope).also { it.read() }
+        val viewModel = viewModel(access, skipSplash = true)
+        runCurrent()
+        settings.beforeEnvironment = { delay(5_000) }
+
+        viewModel.changeEnvironment(STAGING, "session of $ALICE")
+        advanceTimeBy(4_999)
+        assertNull("The session has ended", session.read())
+        assertEquals(SIGNED_IN, viewModel.phase)
+        assertTrue(viewModel.state.value.isWorking)
+        val another = viewModel(access, buildType = "beta", skipSplash = true)
+        advanceTimeBy(1)
+        assertNotEquals("A screen that is opened meanwhile", SIGNED_OUT, another.phase)
+
+        advanceTimeBy(5)
+        assertEquals(SIGNED_OUT, viewModel.phase)
+        assertEquals(STAGING, viewModel.state.value.environment)
+        assertFalse(viewModel.state.value.isWorking)
+    }
+
+    @Test
+    fun anEnvironmentThatIsNeverSavedDoesNotKeepTheUserWaiting() = scope.runTest {
+        val session = FakeSession(sessionOf(ALICE))
+        val viewModel = signedIn(session)
+        settings.beforeEnvironment = { withContext(NonCancellable) { awaitCancellation() } }
+
+        viewModel.changeEnvironment(STAGING, "session of $ALICE")
+        advanceTimeBy(14_999)
+        assertEquals(SIGNED_IN, viewModel.phase)
+        advanceTimeBy(2)
+
+        assertEquals(SIGNED_OUT, viewModel.phase)
+        assertFalse(viewModel.state.value.isWorking)
+        assertEquals(LOCAL, viewModel.state.value.environment)
+        assertTrue("And is told", viewModel.state.value.environmentFailed)
+        session.write(sessionOf(BOB))
+        runCurrent()
+        assertEquals(SIGNED_IN, viewModel.phase)
+        assertFalse("Bob is not", viewModel.state.value.environmentFailed)
+    }
+
+    /** The process ends between the two steps. The next one has the old environment and nobody signed in to it. */
+    @Test
+    fun aChangeThatIsCutShortLeavesNoSessionBehind() = scope.runTest {
+        val session = FakeSession(sessionOf(ALICE))
+        val process = CoroutineScope(backgroundScope.coroutineContext + Job())
+        val access = SessionAccess(session, session, session, process).also { it.read() }
+        val viewModel = viewModel(access, skipSplash = true)
+        runCurrent()
+        settings.beforeEnvironment = { delay(5_000) }
+        viewModel.changeEnvironment(STAGING, "session of $ALICE")
+        advanceTimeBy(1_000)
+        assertNull(session.read())
+
+        process.cancel()
+        advanceTimeBy(60_000)
+
+        val next = start(session, skipSplash = true)
+        runCurrent()
+        assertEquals(SIGNED_OUT, next.phase)
+        assertEquals(LOCAL, next.state.value.environment)
+    }
+
+    private fun debugMenu(buildType: String = "debug") = DebugViewModel(buildType, settings, Optional.empty())
+
+    /** The menu of Alice is still being pressed when Bob is in. */
+    @Test
+    fun whatIsPressedInTheMenuIsForItsOwnSession() = scope.runTest {
+        val session = FakeSession(sessionOf(ALICE))
+        val viewModel = signedIn(session)
+        val hers = checkNotNull(debugMenu().actions(viewModel, viewModel.state.value.sessionId))
+        session.clear()
+        session.write(sessionOf(BOB))
+        runCurrent()
+
+        hers.onSignOut()
+        hers.onEnvironment(STAGING)
+        runCurrent()
+        assertEquals(sessionOf(BOB), session.read())
+        assertEquals(LOCAL, environment)
+
+        checkNotNull(debugMenu().actions(viewModel, viewModel.state.value.sessionId)).onSignOut()
+        runCurrent()
+        assertNull(session.read())
+    }
+
+    @Test
+    fun onlyDebugAndBetaHaveAMenu() = scope.runTest {
+        val viewModel = signedIn(FakeSession(sessionOf(ALICE)))
+
+        assertNotNull(debugMenu("debug").actions(viewModel, "any"))
+        assertNotNull(debugMenu("beta").actions(viewModel, "any"))
+        assertNull(debugMenu("release").actions(viewModel, "any"))
     }
 }

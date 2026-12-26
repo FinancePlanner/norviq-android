@@ -122,6 +122,18 @@ class ShellScreenshotTest {
     }
 
     @Test
+    @Config(qualifiers = PHONE)
+    fun signedOut() {
+        captureSignedOut(Look.LIGHT_EN)
+        captureSignedOut(Look.DARK_PT)
+        captureSignedOut(Look.LARGE_PT)
+    }
+
+    private fun captureSignedOut(look: Look) = capture("signed_out", look) {
+        SignedOutScreen(environment = AppEnvironment.STAGING, environmentFailed = look != Look.LIGHT_EN)
+    }
+
+    @Test
     @Config(qualifiers = "w360dp-h1000dp-xhdpi")
     fun debugMenu() {
         captureDebugMenu(Look.LIGHT_EN)

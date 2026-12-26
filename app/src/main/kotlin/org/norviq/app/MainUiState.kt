@@ -18,6 +18,8 @@ internal data class MainUiState(
     val isWorking: Boolean = false,
     /** On [Phase.STORE_ERROR], what is left then is to clear the app's data. */
     val signOutFailed: Boolean = false,
+    /** Signing out has worked, but the new environment could not be saved. */
+    val environmentFailed: Boolean = false,
     /** Android refused to clear the app's data. */
     val clearFailed: Boolean = false,
     /** With [Phase.SIGNED_IN]: another one is another user, or the same one anew. */

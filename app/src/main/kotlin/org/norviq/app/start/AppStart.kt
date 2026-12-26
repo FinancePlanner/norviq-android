@@ -9,7 +9,6 @@ import kotlinx.coroutines.launch
 import org.norviq.app.di.AppScope
 import org.norviq.core.analytics.Analytics
 import org.norviq.core.analytics.CrashReporter
-import org.norviq.core.datastore.SettingsRepository
 
 /**
  * What happens when the app starts, in this order: crash reports, then the settings and the saved session off the main
@@ -19,7 +18,7 @@ import org.norviq.core.datastore.SettingsRepository
 @Singleton
 internal class AppStart @Inject constructor(
     private val crashReporter: CrashReporter,
-    private val settings: Lazy<SettingsRepository>,
+    private val environment: Lazy<SessionEnvironment>,
     private val session: Lazy<SessionAccess>,
     private val identity: Lazy<SessionIdentity>,
     private val analytics: Lazy<Analytics>,
@@ -30,8 +29,8 @@ internal class AppStart @Inject constructor(
     /** The first thing `Application.onCreate` does. */
     fun onCreate() {
         crashReporter.start()
-        // The first screen needs them, and waits for what is left of this read.
-        scope.launch { settings.get() }
+        // Reads the settings as well. The first screen needs them, and waits for what is left of that.
+        scope.launch { environment.get().follow() }
         session.get().read()
         scope.launch { identity.get().follow() }
     }

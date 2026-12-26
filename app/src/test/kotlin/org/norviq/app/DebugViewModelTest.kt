@@ -1,6 +1,7 @@
 package org.norviq.app
 
 import java.io.IOException
+import java.security.GeneralSecurityException
 import java.util.Optional
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -13,6 +14,7 @@ import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -23,6 +25,7 @@ import org.norviq.core.common.AppEnvironment.STAGING
 import org.norviq.core.common.AppLanguage
 import org.norviq.core.common.Appearance
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.shadows.ShadowLog
 
 private const val TITLE = 1
 
@@ -33,6 +36,7 @@ class DebugViewModelTest {
     private val dispatcher = StandardTestDispatcher()
     private val settings = FakeSettings()
     private var signIns = 0
+    private var signInFailure: Exception? = null
 
     @Before
     fun replaceMain() = Dispatchers.setMain(dispatcher)
@@ -45,6 +49,7 @@ class DebugViewModelTest {
 
         override suspend fun signIn() {
             signIns++
+            signInFailure?.let { throw it }
             delay(1_000)
         }
     }
@@ -76,6 +81,22 @@ class DebugViewModelTest {
         runCurrent()
 
         assertEquals(1, signIns)
+    }
+
+    /** The Keystore or the disk can fail in many ways. */
+    @Test
+    fun aSignInThatCannotBeSavedDoesNotEndTheApp() = runTest(dispatcher) {
+        signInFailure = GeneralSecurityException("the message stays out of the log")
+        val viewModel = viewModel("debug")
+
+        viewModel.signIn()
+        runCurrent()
+
+        assertTrue(ShadowLog.getLogs().any { it.msg == "Not signed in: java.security.GeneralSecurityException" })
+        signInFailure = null
+        viewModel.signIn()
+        runCurrent()
+        assertEquals("It can be tried again", 2, signIns)
     }
 
     /** What a build cannot use would end the session and then come out as production. */

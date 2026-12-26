@@ -15,7 +15,6 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -75,7 +74,7 @@ class StuckStoreTest {
         val signOut = async { access.signOut() }
         advanceTimeBy(15_001)
         assertTrue("It does not wait for the Keystore", signOut.isCompleted)
-        assertFalse(signOut.await())
+        assertEquals(SignOut.FAILED, signOut.await())
 
         answer.countDown()
         withContext(io) {

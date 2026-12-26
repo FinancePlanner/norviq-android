@@ -31,7 +31,7 @@ import org.norviq.core.designsystem.theme.NorviqTheme
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-private const val FAILED = "You're still signed in"
+private const val FAILED = "You may still be signed in"
 
 /** The windows above the tabs, and the way out. */
 @RunWith(RobolectricTestRunner::class)
@@ -160,6 +160,23 @@ class SignedInScreenTest {
         compose.waitForIdle()
         assertEquals("Hers, not his", 1, compose.onAllNodes(hasText(FAILED)).fetchSemanticsNodes().size)
         compose.mainClock.autoAdvance = true
+    }
+
+    @Test
+    fun testersSeeTheEnvironmentAndThatChangingItHasFailed() {
+        var environment by mutableStateOf<AppEnvironment?>(null)
+        var hasFailed by mutableStateOf(true)
+        compose.setContent { NorviqTheme { SignedOutScreen(environment = environment, environmentFailed = hasFailed) } }
+        val failure = compose.onNodeWithText("changing the environment is taking too long", substring = true)
+        failure.assertDoesNotExist()
+        compose.onNodeWithText("Environment", substring = true).assertDoesNotExist()
+
+        environment = AppEnvironment.STAGING
+        compose.onNodeWithText("Environment: Staging").assertExists()
+        failure.assertExists()
+
+        hasFailed = false
+        failure.assertDoesNotExist()
     }
 
     @Test

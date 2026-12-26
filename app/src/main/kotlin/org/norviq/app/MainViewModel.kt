@@ -15,6 +15,7 @@ import kotlinx.coroutines.launch
 import org.norviq.app.start.AppData
 import org.norviq.app.start.Reading
 import org.norviq.app.start.SessionAccess
+import org.norviq.app.start.SignOut
 import org.norviq.app.start.SplashTime
 import org.norviq.core.common.AppEnvironment
 import org.norviq.core.common.BuildType
@@ -39,6 +40,7 @@ internal class MainViewModel @Inject constructor(
         /** Where they are being signed out. */
         val signingOutIn: Phase? = null,
         val signOutFailed: Boolean = false,
+        val environmentFailed: Boolean = false,
         val clearFailed: Boolean = false
     )
 
@@ -64,6 +66,7 @@ internal class MainViewModel @Inject constructor(
                     phase == wayOut.signingOutIn || (phase == Phase.STORE_ERROR && reading.isRunning),
                 signOutFailed = wayOut.signOutFailed,
                 clearFailed = wayOut.clearFailed,
+                environmentFailed = wayOut.environmentFailed,
                 sessionId = (session as? SessionState.SignedIn)?.sessionId.takeIf { phase == Phase.SIGNED_IN }
             )
         }.stateIn(
@@ -88,6 +91,7 @@ internal class MainViewModel @Inject constructor(
             if (now == SessionState.SignedOut || (last != null && current != last)) {
                 wayOut.update { it.copy(signOutFailed = false, clearFailed = false) }
             }
+            if (current != null && current != last) wayOut.update { it.copy(environmentFailed = false) }
             last = current
         }
     }
@@ -112,22 +116,31 @@ internal class MainViewModel @Inject constructor(
 
     fun onDismissSignOutFailure() = wayOut.update { it.copy(signOutFailed = false) }
 
-    /** Signs out first, for the tokens belong to the environment they are from. It stays if that fails. */
-    fun changeEnvironment(environment: AppEnvironment) {
+    /**
+     * Ends the session [sessionId] first, for the tokens belong to the environment they are from. The environment stays
+     * if that fails, and also if the process ends in between: then nobody is signed in, and the old one is shown.
+     */
+    fun changeEnvironment(environment: AppEnvironment, sessionId: String?) {
         val now = state.value
         if (now.phase == Phase.SIGNED_IN && environment != now.environment) {
-            endSession(now.sessionId) { settings.setEnvironment(environment) }
+            endSession(sessionId) { settings.setEnvironment(environment) }
         }
     }
 
-    private fun endSession(sessionId: String?, afterwards: suspend () -> Unit = {}) {
+    private fun endSession(sessionId: String?, follow: suspend () -> Unit = {}) {
         val now = state.value
         val canEnd = now.phase == Phase.STORE_ERROR || now.phase == Phase.SIGNED_IN
         if (!canEnd || now.sessionId != sessionId || wayOut.value.signingOutIn != null) return
         wayOut.update { it.copy(signingOutIn = now.phase) }
         viewModelScope.launch {
-            val hasWorked = session.signOut(afterwards)
-            wayOut.update { it.copy(signingOutIn = null, signOutFailed = !hasWorked) }
+            val result = session.signOut(follow)
+            wayOut.update {
+                it.copy(
+                    signingOutIn = null,
+                    signOutFailed = result == SignOut.FAILED,
+                    environmentFailed = result == SignOut.FOLLOW_UP_FAILED
+                )
+            }
         }
     }
 

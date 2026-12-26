@@ -70,12 +70,19 @@ class MainActivity : ComponentActivity() {
                     onReadAgain = viewModel::readAgain,
                     onSignOut = viewModel::signOut,
                     onClearAppData = viewModel::clearAppData,
-                    signedOut = { SignedOutScreen(signInTitle = debug.signInTitle, onSignIn = debug::signIn) },
+                    signedOut = {
+                        SignedOutScreen(
+                            environment = state.environment.takeIf { debug.hasMenu },
+                            environmentFailed = state.environmentFailed,
+                            signInTitle = debug.signInTitle,
+                            onSignIn = debug::signIn
+                        )
+                    },
                     signedIn = { isLeaving ->
                         SignedInScreen(
                             state = state,
                             isLeaving = isLeaving,
-                            debug = debug.actions(viewModel),
+                            debug = debug.actions(viewModel, state.sessionId),
                             onDismissSignOutFailure = viewModel::onDismissSignOutFailure
                         )
                     }
@@ -97,15 +104,15 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-/** Null where there is no menu. */
-internal fun DebugViewModel.actions(main: MainViewModel): DebugActions? = if (!hasMenu) {
+/** For the menu that the session [sessionId] is shown. Null where there is no menu. */
+internal fun DebugViewModel.actions(main: MainViewModel, sessionId: String?): DebugActions? = if (!hasMenu) {
     null
 } else {
     DebugActions(
         environments = environments,
-        onEnvironment = main::changeEnvironment,
+        onEnvironment = { main.changeEnvironment(it, sessionId) },
         onLanguage = ::setLanguage,
         onAppearance = ::setAppearance,
-        onSignOut = { main.signOut(main.state.value.sessionId) }
+        onSignOut = { main.signOut(sessionId) }
     )
 }

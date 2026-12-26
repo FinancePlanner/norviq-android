@@ -98,7 +98,7 @@ internal fun DebugMenuContent(state: MainUiState, actions: DebugActions, modifie
     }
 }
 
-private val AppEnvironment.title: Int
+internal val AppEnvironment.title: Int
     get() = when (this) {
         AppEnvironment.LOCAL -> R.string.app_environment_local
         AppEnvironment.STAGING -> R.string.app_environment_staging

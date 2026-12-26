@@ -7,15 +7,18 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.runBlocking
@@ -111,6 +114,22 @@ class TabShellTest {
         awaitTitle("Markets")
     }
 
+    /** The second tap comes while the screen is still fading out. */
+    @Test
+    fun twoQuickTapsOnTheArrowGoBackOnce() {
+        open("Plan", "Tax strategy")
+        awaitTitle("Tax strategy")
+
+        compose.onNodeWithContentDescription("Back").performTouchInput {
+            click()
+            advanceEventTime(60)
+            click()
+        }
+
+        awaitTitle("Plan")
+        tab("Plan").assertIsSelected()
+    }
+
     @Test
     fun marketBriefIsOnToday() {
         open("More", "Market brief")
@@ -195,8 +214,9 @@ class TabShellTest {
         choose("Staging")
 
         awaitText("Signed out")
-        compose.waitUntil(WAIT_MILLIS) { settings.settings.value.environment == AppEnvironment.STAGING }
+        assertEquals("Before anybody can sign in", AppEnvironment.STAGING, settings.settings.value.environment)
         assertNull(session())
+        compose.onNodeWithText("Environment: Staging").assertExists()
         compose.onNodeWithText("Enter shell").performClick()
         awaitTitle("Today")
         assertEquals(AppEnvironment.STAGING, session()?.environment)

@@ -60,7 +60,7 @@ class AppStartTest {
         val note = IdentityNote(File(folder.root, "note"))
         return AppStart(
             crashReporter = crashReporter,
-            settings = made("settings") { FakeSettings() },
+            environment = made("settings") { SessionEnvironment(session, session, FakeSettings()) },
             session = made("session") { SessionAccess(session, session, session, backgroundScope) },
             identity = made("identity") { SessionIdentity(analytics, session, session, note, dispatchers) },
             analytics = made("analytics") { analytics },
