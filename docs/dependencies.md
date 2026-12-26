@@ -23,6 +23,7 @@ Every library and Gradle plugin declared in `gradle/libs.versions.toml`, plus th
 | Coordinate | Version | License | Publisher | Purpose |
 | --- | --- | --- | --- | --- |
 | `androidx.activity:activity-compose` | 1.13.0 | Apache-2.0 | The Android Open Source Project | `ComponentActivity.setContent`, back handling |
+| `androidx.annotation:annotation` | 1.11.0 | Apache-2.0 | The Android Open Source Project | `@StringRes` in the navigation models. Compose brings it anyway |
 | `androidx.compose:compose-bom` | 2026.11.01 | Apache-2.0 | The Android Open Source Project (from its group; the POM names nobody) | Pins every Compose artifact to one tested set |
 | `androidx.compose.material3:material3` | 1.5.0 | Apache-2.0 | The Android Open Source Project | Material 3 components |
 | `androidx.compose.ui:ui` | 1.13.0 | Apache-2.0 | The Android Open Source Project | Compose UI core |

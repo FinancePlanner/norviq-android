@@ -15,6 +15,7 @@ targetSdk = "36"
 
 # AndroidX
 activityCompose = "1.13.0"
+annotation = "1.11.0"
 composeBom = "2026.11.01"
 datastore = "1.3.0"
 lifecycle = "2.11.1"
@@ -68,6 +69,7 @@ dependencyAnalysis = "3.21.0"
 [libraries]
 # AndroidX
 androidx-activity-compose = { module = "androidx.activity:activity-compose", version.ref = "activityCompose" }
+androidx-annotation = { module = "androidx.annotation:annotation", version.ref = "annotation" }
 androidx-compose-bom = { module = "androidx.compose:compose-bom", version.ref = "composeBom" }
 androidx-compose-material3 = { module = "androidx.compose.material3:material3" }
 androidx-compose-ui = { module = "androidx.compose.ui:ui" }
