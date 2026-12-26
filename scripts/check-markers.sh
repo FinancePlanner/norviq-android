@@ -38,7 +38,7 @@ for build in release beta; do
         if [ -z "$name" ] || ! grep -qF "Class descriptor  : 'L$name;'" "$scratch/$build.txt"; then
             echo "$build: @$marker is gone. See core/network/consumer-rules.pro." >&2
             status=1
-        elif ! grep -rqE --include='*.kt' "@$marker\b" ./*/src/main ./*/*/src/main; then
+        elif ! git grep -qwF --untracked "@$marker" -- '*/src/main/*.kt'; then
             echo "$build: @$marker is there. No method carries it yet."
         elif grep -qF "VISIBILITY_RUNTIME L$name;" "$scratch/$build.txt"; then
             echo "$build: @$marker is there, and on a method."
