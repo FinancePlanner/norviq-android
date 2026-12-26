@@ -746,11 +746,13 @@ class MainViewModelTest {
     }
 
     @Test
-    fun onlyDebugAndBetaHaveAMenu() = scope.runTest {
+    fun onlyDebugAndBetaHaveAMenuAndShowTheEnvironment() = scope.runTest {
         val viewModel = signedIn(FakeSession(sessionOf(ALICE)))
 
         assertNotNull(debugMenu("debug").actions(viewModel, "any"))
         assertNotNull(debugMenu("beta").actions(viewModel, "any"))
         assertNull(debugMenu("release").actions(viewModel, "any"))
+        val shown = listOf("debug", "beta", "release").map { debugMenu(it).environmentToShow(viewModel.state.value) }
+        assertEquals(listOf(LOCAL, LOCAL, null), shown)
     }
 }

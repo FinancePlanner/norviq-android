@@ -365,6 +365,22 @@ class ShellTest {
         }
     }
 
+    /** The hub is still in the stack then, but below the screen that the first tap has opened. */
+    @Test
+    fun ofTwoRowsTappedAtOnceTheFirstOneOpens() {
+        showShell()
+        tab("Plan").performClick()
+        assertTitle("Plan")
+        val goals = centreOf(row("Goals"))
+        val retirement = centreOf(row("Retirement"))
+
+        quickly(48, { touch(goals) }, { touch(retirement) })
+
+        assertTitle("Goals")
+        back()
+        assertTitle("Plan")
+    }
+
     @Test
     fun theMenuDoesNotOpenFromATabThatWasLeft() {
         var opened = 0

@@ -27,6 +27,7 @@ import org.norviq.app.ui.NorviqApp
 import org.norviq.app.ui.PageBehindSystemBars
 import org.norviq.app.ui.SignedInScreen
 import org.norviq.app.ui.SignedOutScreen
+import org.norviq.core.common.AppEnvironment
 import org.norviq.core.common.AppLanguage
 import org.norviq.core.datastore.SettingsRepository
 import org.norviq.core.designsystem.theme.NorviqTheme
@@ -72,7 +73,7 @@ class MainActivity : ComponentActivity() {
                     onClearAppData = viewModel::clearAppData,
                     signedOut = {
                         SignedOutScreen(
-                            environment = state.environment.takeIf { debug.hasMenu },
+                            environment = debug.environmentToShow(state),
                             environmentFailed = state.environmentFailed,
                             signInTitle = debug.signInTitle,
                             onSignIn = debug::signIn
@@ -116,3 +117,7 @@ internal fun DebugViewModel.actions(main: MainViewModel, sessionId: String?): De
         onSignOut = { main.signOut(sessionId) }
     )
 }
+
+/** On the signed-out screen, where the menu is out of reach. Null in a release. */
+internal fun DebugViewModel.environmentToShow(state: MainUiState): AppEnvironment? =
+    state.environment.takeIf { hasMenu }
