@@ -15,9 +15,6 @@ import org.jetbrains.kotlin.psi.KtStringTemplateExpression
 import org.jetbrains.kotlin.psi.KtWhenExpression
 import org.jetbrains.kotlin.psi.psiUtil.parents
 
-/** Arguments that are text shown to the user, whoever takes them. */
-internal val TEXT_ARGUMENTS = setOf("text", "label", "title", "contentDescription")
-
 /** The source set in a path such as `app/src/main/kotlin/`. */
 private val SOURCE_SET = Regex("""[/\\]src[/\\]([^/\\]+)[/\\](?:kotlin|java)(?=[/\\])""")
 
@@ -60,6 +57,8 @@ internal fun KtStringTemplateExpression.hasLetter(): Boolean = entries.any { ent
     }
 }
 
-internal fun KtCallExpression.isInPreview(): Boolean = parents.filterIsInstance<KtNamedFunction>().any { function ->
-    function.annotationEntries.any { "Preview" in it.shortName?.asString().orEmpty() }
-}
+internal fun KtCallExpression.isInPreview(): Boolean =
+    parents.filterIsInstance<KtNamedFunction>().any { it.isPreview() }
+
+internal fun KtNamedFunction.isPreview(): Boolean =
+    annotationEntries.any { "Preview" in it.shortName?.asString().orEmpty() }

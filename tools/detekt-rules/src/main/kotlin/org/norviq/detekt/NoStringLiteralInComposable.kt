@@ -70,6 +70,9 @@ class NoStringLiteralInComposable(config: Config) :
     private companion object {
         const val TEXT = "Text"
 
+        /** Arguments that are text shown to the user, whoever takes them. */
+        val TEXT_ARGUMENTS = setOf("text", "label", "title", "contentDescription")
+
         /** Calls that take a composable lambda and are made from code that is not composable itself. */
         val COMPOSABLE_LAMBDA_CALLS =
             setOf("setContent", "entry", "item", "items", "itemsIndexed", "stickyHeader")

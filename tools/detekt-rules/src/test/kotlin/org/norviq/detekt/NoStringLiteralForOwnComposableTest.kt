@@ -45,10 +45,34 @@ class NoStringLiteralForOwnComposableTest {
     }
 
     @Test
-    fun `leaves to the other rule what that one reports`() {
-        val call = """OurScreen(title = "Hello")"""
-        assertEquals(emptyList<String>(), findings(call))
-        assertEquals(1, NoStringLiteralInComposable(Config.empty).lint("@Composable fun Screen() { $call }").size)
+    fun `flags a text by any name`() {
+        assertEquals(listOf("\"Hello\""), findings("""OurScreen(title = "Hello")"""))
+    }
+
+    /** Where the other rule, which goes by the code around a call, does not look. */
+    @Test
+    fun `flags a call in any lambda`() {
+        val property = """val page: @Composable () -> Unit = { OurScreen(title = "Hello") }"""
+        val argument =
+            """
+            fun register(page: @Composable () -> Unit) {}
+            fun start() = register { OurScreen(title = "Hello") }
+            """
+        listOf(property, argument).forEach { extra ->
+            assertEquals(extra, emptyList<Any>(), NoStringLiteralInComposable(Config.empty).lint(extra))
+            assertEquals(extra, listOf("\"Hello\""), findings("", extra))
+        }
+    }
+
+    @Test
+    fun `flags a text that a composable shows unless told otherwise`() {
+        val extra =
+            """
+            @Composable fun Page(on: Boolean, title: String = if (on) "Hello" else "—", testTag: String = "page") {}
+            @Preview @Composable fun PagePreview(title: String = "Hello") {}
+            fun log(what: String = "shown") {}
+            """
+        assertEquals(listOf("\"Hello\""), findings("", extra))
     }
 
     @Test

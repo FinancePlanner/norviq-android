@@ -12,6 +12,10 @@ import ru.vyarus.gradle.plugin.animalsniffer.AnimalSnifferExtension
  * nothing about a module without a `minSdk`. The signatures list what Android has at that level, and what D8 rewrites
  * for older ones.
  *
+ * It looks up the class that a call names. A method that one of our own classes inherits from Java is called by the
+ * name of ours, and missed: with `class OurStream : ByteArrayInputStream(...)`, `OurStream().readNBytes(1)` passes,
+ * and `ByteArrayInputStream(...).readNBytes(1)` does not.
+ *
  * Test fixtures are checked too, for device tests run them. Tests are not, nor are the tools, which no phone runs.
  */
 internal fun Project.configureAndroidApiCheck() {
