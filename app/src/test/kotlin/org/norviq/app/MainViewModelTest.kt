@@ -34,6 +34,9 @@ import org.norviq.app.start.IdentityNote
 import org.norviq.app.start.SessionAccess
 import org.norviq.app.start.SessionIdentity
 import org.norviq.app.start.SplashTime
+import org.norviq.core.common.AppEnvironment
+import org.norviq.core.common.AppEnvironment.LOCAL
+import org.norviq.core.common.AppEnvironment.STAGING
 import org.norviq.core.common.AppLanguage
 import org.norviq.core.common.Appearance
 import org.robolectric.RobolectricTestRunner
@@ -85,11 +88,14 @@ class MainViewModelTest {
     @Test
     fun withoutASessionTheSplashEndsAfterTwoSeconds() = scope.runTest {
         start(FakeSession()).state.test {
-            assertEquals(MainUiState(SPLASH, Appearance.SYSTEM, AppLanguage.ENGLISH), awaitItem())
+            assertEquals(MainUiState(SPLASH, Appearance.SYSTEM, AppLanguage.ENGLISH, AppEnvironment.LOCAL), awaitItem())
             advanceTimeBy(1_999)
             expectNoEvents()
             advanceTimeBy(2)
-            assertEquals(MainUiState(SIGNED_OUT, Appearance.SYSTEM, AppLanguage.ENGLISH), awaitItem())
+            assertEquals(
+                MainUiState(SIGNED_OUT, Appearance.SYSTEM, AppLanguage.ENGLISH, AppEnvironment.LOCAL),
+                awaitItem()
+            )
         }
     }
 
@@ -445,6 +451,195 @@ class MainViewModelTest {
         settings.setLanguage(AppLanguage.PORTUGUESE_PT)
         runCurrent()
 
-        assertEquals(MainUiState(SIGNED_OUT, Appearance.DARK, AppLanguage.PORTUGUESE_PT), viewModel.state.value)
+        assertEquals(
+            MainUiState(SIGNED_OUT, Appearance.DARK, AppLanguage.PORTUGUESE_PT, AppEnvironment.LOCAL),
+            viewModel.state.value
+        )
+    }
+
+    /** Alice, on the first screen of hers. */
+    private fun TestScope.signedIn(session: FakeSession): MainViewModel {
+        val viewModel = start(session, skipSplash = true)
+        runCurrent()
+        assertEquals(SIGNED_IN, viewModel.phase)
+        return viewModel
+    }
+
+    private val environment get() = settings.settings.value.environment
+
+    @Test
+    fun aSignedInUserCanSignOut() = scope.runTest {
+        val session = FakeSession(sessionOf(ALICE)).apply { clearMillis = 1_000 }
+        val viewModel = signedIn(session)
+
+        viewModel.signOut(viewModel.state.value.sessionId)
+        runCurrent()
+        assertEquals("Until it has worked", SIGNED_IN, viewModel.phase)
+        assertTrue(viewModel.state.value.isWorking)
+        advanceTimeBy(1_001)
+
+        assertEquals(SIGNED_OUT, viewModel.phase)
+        assertFalse(viewModel.state.value.isWorking)
+        assertFalse(viewModel.state.value.signOutFailed)
+        assertNull(session.read())
+    }
+
+    /** The button of a screen that is on its way out can be pressed a last time. */
+    @Test
+    fun aSignOutIsForTheSessionItWasPressedIn() = scope.runTest {
+        val session = FakeSession(sessionOf(ALICE))
+        val viewModel = signedIn(session)
+        session.clear()
+        session.write(sessionOf(BOB))
+        runCurrent()
+
+        viewModel.signOut("session of $ALICE")
+        runCurrent()
+
+        assertEquals(SIGNED_IN, viewModel.phase)
+        assertEquals(sessionOf(BOB), session.read())
+    }
+
+    @Test
+    fun aSignOutThatFailsKeepsTheSessionAndIsToldOnce() = scope.runTest {
+        val session = FakeSession(sessionOf(ALICE)).apply { clearFailure = IOException("busy") }
+        val viewModel = signedIn(session)
+
+        viewModel.signOut(viewModel.state.value.sessionId)
+        runCurrent()
+        assertEquals(SIGNED_IN, viewModel.phase)
+        assertTrue(viewModel.state.value.signOutFailed)
+        assertFalse(viewModel.state.value.isWorking)
+
+        viewModel.onDismissSignOutFailure()
+        runCurrent()
+        assertFalse(viewModel.state.value.signOutFailed)
+    }
+
+    /** Pressed on the error screen, and by the time it fails the session has been read after all. */
+    @Test
+    fun whoIsInAfterAllHearsThatSigningOutHasFailed() = scope.runTest {
+        val session =
+            stuck(readMillis = 20_000).apply {
+                clearMillis = 1_000
+                clearFailure = IOException("busy")
+            }
+        val viewModel = start(session)
+        advanceTimeBy(15_001)
+        assertEquals(STORE_ERROR, viewModel.phase)
+
+        viewModel.signOut()
+        advanceTimeBy(6_001)
+
+        assertEquals(SIGNED_IN, viewModel.phase)
+        assertTrue(viewModel.state.value.signOutFailed)
+    }
+
+    @Test
+    fun theNextUserDoesNotHearOfIt() = scope.runTest {
+        val session = FakeSession(sessionOf(ALICE)).apply { clearFailure = IOException("busy") }
+        val viewModel = signedIn(session)
+        viewModel.signOut(viewModel.state.value.sessionId)
+        runCurrent()
+        assertTrue(viewModel.state.value.signOutFailed)
+
+        session.invalidate()
+        runCurrent()
+        session.write(sessionOf(BOB))
+        runCurrent()
+        assertFalse(viewModel.state.value.signOutFailed)
+
+        viewModel.signOut(viewModel.state.value.sessionId)
+        runCurrent()
+        assertTrue(viewModel.state.value.signOutFailed)
+        session.write(sessionOf(ALICE))
+        runCurrent()
+        assertFalse("Straight from one to the next", viewModel.state.value.signOutFailed)
+    }
+
+    /** Tokens go to the environment they are from and to no other, so nobody may be signed in while it changes. */
+    @Test
+    fun theEnvironmentChangesOnceTheSessionHasEnded() = scope.runTest {
+        val session = FakeSession(sessionOf(ALICE)).apply { clearMillis = 1_000 }
+        val viewModel = signedIn(session)
+        var signedInMeanwhile: Any? = "never changed"
+        settings.beforeEnvironment = { signedInMeanwhile = session.read() }
+
+        viewModel.changeEnvironment(STAGING)
+        advanceTimeBy(999)
+        assertEquals(LOCAL, environment)
+        advanceTimeBy(2)
+
+        assertEquals(STAGING, environment)
+        assertNull(signedInMeanwhile)
+        assertEquals(SIGNED_OUT, viewModel.phase)
+        assertEquals(STAGING, viewModel.state.value.environment)
+    }
+
+    @Test
+    fun theEnvironmentStaysIfTheSessionDoes() = scope.runTest {
+        val session = FakeSession(sessionOf(ALICE)).apply { clearFailure = IOException("busy") }
+        val viewModel = signedIn(session)
+
+        viewModel.changeEnvironment(STAGING)
+        runCurrent()
+
+        assertEquals(LOCAL, environment)
+        assertEquals(SIGNED_IN, viewModel.phase)
+        assertTrue(viewModel.state.value.signOutFailed)
+    }
+
+    /** A store that does not answer: it is called off, and nothing happens later either. */
+    @Test
+    fun theEnvironmentStaysIfTheSessionTakesTooLongToEnd() = scope.runTest {
+        val session = FakeSession(sessionOf(ALICE)).apply { clearMillis = 20_000 }
+        val viewModel = signedIn(session)
+
+        viewModel.changeEnvironment(STAGING)
+        advanceTimeBy(60_000)
+
+        assertEquals(LOCAL, environment)
+        assertTrue(viewModel.state.value.signOutFailed)
+        assertEquals(sessionOf(ALICE), session.read())
+    }
+
+    @Test
+    fun choosingTheSameEnvironmentEndsNothing() = scope.runTest {
+        val viewModel = signedIn(FakeSession(sessionOf(ALICE)))
+
+        viewModel.changeEnvironment(LOCAL)
+        runCurrent()
+
+        assertEquals(SIGNED_IN, viewModel.phase)
+    }
+
+    /** The user leaves the app while the session is being ended. Half of a change would be worse than none. */
+    @Test
+    fun theEnvironmentAlsoChangesWithoutTheScreen() = scope.runTest {
+        val session = FakeSession(sessionOf(ALICE)).apply { clearMillis = 1_000 }
+        val access = SessionAccess(session, session, session, backgroundScope).also { it.read() }
+        val screen = ViewModelStore()
+        val viewModel = viewModel(access, skipSplash = true).also { screen.put("main", it) }
+        runCurrent()
+
+        viewModel.changeEnvironment(STAGING)
+        runCurrent()
+        screen.clear()
+        advanceTimeBy(1_001)
+
+        assertNull(session.read())
+        assertEquals(STAGING, environment)
+    }
+
+    @Test
+    fun anEnvironmentThatCannotBeSavedDoesNotEndTheApp() = scope.runTest {
+        val viewModel = signedIn(FakeSession(sessionOf(ALICE)))
+        settings.failure = IOException("disk full")
+
+        viewModel.changeEnvironment(STAGING)
+        runCurrent()
+
+        assertEquals(SIGNED_OUT, viewModel.phase)
+        assertEquals(LOCAL, viewModel.state.value.environment)
     }
 }

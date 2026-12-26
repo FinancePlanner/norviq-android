@@ -127,20 +127,29 @@ internal class FakeAnalytics : Analytics {
 }
 
 internal class FakeSettings : SettingsRepository {
+    /** The disk is full. */
+    var failure: Exception? = null
+
+    /** Called just before the environment changes. */
+    var beforeEnvironment: suspend () -> Unit = {}
     override val settings =
         MutableStateFlow(AppSettings(AppLanguage.ENGLISH, Appearance.SYSTEM, AppEnvironment.LOCAL))
 
     override suspend fun setLanguage(language: AppLanguage) {
+        failure?.let { throw it }
         settings.value = settings.value.copy(language = language)
     }
 
     override fun refreshLanguage() = Unit
 
     override suspend fun setAppearance(appearance: Appearance) {
+        failure?.let { throw it }
         settings.value = settings.value.copy(appearance = appearance)
     }
 
     override suspend fun setEnvironment(environment: AppEnvironment) {
+        beforeEnvironment()
+        failure?.let { throw it }
         settings.value = settings.value.copy(environment = environment)
     }
 }

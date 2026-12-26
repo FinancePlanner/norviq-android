@@ -16,6 +16,7 @@ import org.norviq.app.start.AppData
 import org.norviq.app.start.Reading
 import org.norviq.app.start.SessionAccess
 import org.norviq.app.start.SplashTime
+import org.norviq.core.common.AppEnvironment
 import org.norviq.core.common.BuildType
 import org.norviq.core.datastore.SessionState
 import org.norviq.core.datastore.SettingsRepository
@@ -29,13 +30,14 @@ internal class MainViewModel @Inject constructor(
     saved: SavedStateHandle,
     @BuildType buildType: String,
     private val session: SessionAccess,
-    settings: SettingsRepository,
+    private val settings: SettingsRepository,
     splash: SplashTime,
     private val appData: AppData
 ) : ViewModel() {
-    /** What the user has tried on [Phase.STORE_ERROR], apart from reading again. */
+    /** What the user has tried to get out of the session. */
     private data class WayOut(
-        val isSigningOut: Boolean = false,
+        /** Where they are being signed out. */
+        val signingOutIn: Phase? = null,
         val signOutFailed: Boolean = false,
         val clearFailed: Boolean = false
     )
@@ -56,8 +58,10 @@ internal class MainViewModel @Inject constructor(
                 phase = phase,
                 appearance = settings.appearance,
                 language = settings.language,
+                environment = settings.environment,
                 isSlow = splashIsOver && phase == Phase.SPLASH,
-                isWorking = phase == Phase.STORE_ERROR && (reading.isRunning || wayOut.isSigningOut),
+                isWorking =
+                    phase == wayOut.signingOutIn || (phase == Phase.STORE_ERROR && reading.isRunning),
                 signOutFailed = wayOut.signOutFailed,
                 clearFailed = wayOut.clearFailed,
                 sessionId = (session as? SessionState.SignedIn)?.sessionId.takeIf { phase == Phase.SIGNED_IN }
@@ -65,7 +69,7 @@ internal class MainViewModel @Inject constructor(
         }.stateIn(
             viewModelScope,
             SharingStarted.Eagerly,
-            settings.settings.value.run { MainUiState(Phase.SPLASH, appearance, language) }
+            settings.settings.value.run { MainUiState(Phase.SPLASH, appearance, language, environment) }
         )
 
     init {
@@ -73,11 +77,24 @@ internal class MainViewModel @Inject constructor(
             if (!splashIsOver.value) splash.pass()
             splashIsOver.value = true
         }
+        viewModelScope.launch { forgetFailuresOfTheLastSession() }
+    }
+
+    /** That signing out has failed is told to whoever it happened to, not to who comes next. */
+    private suspend fun forgetFailuresOfTheLastSession() {
+        var last: String? = null
+        session.state.collect { now ->
+            val current = (now as? SessionState.SignedIn)?.sessionId
+            if (now == SessionState.SignedOut || (last != null && current != last)) {
+                wayOut.update { it.copy(signOutFailed = false, clearFailed = false) }
+            }
+            last = current
+        }
     }
 
     private fun phaseOf(session: SessionState, reading: Reading, wayOut: WayOut) = when (session) {
         // The read has ended after all, while the user is waiting to be signed out.
-        is SessionState.SignedIn -> if (wayOut.isSigningOut) Phase.STORE_ERROR else Phase.SIGNED_IN
+        is SessionState.SignedIn -> if (wayOut.signingOutIn == Phase.STORE_ERROR) Phase.STORE_ERROR else Phase.SIGNED_IN
 
         SessionState.SignedOut -> Phase.SIGNED_OUT
 
@@ -87,15 +104,30 @@ internal class MainViewModel @Inject constructor(
     fun readAgain() = session.read()
 
     /**
-     * The way out when the session cannot be opened, for it works without the Keystore. Only then: the button can be
-     * pressed a last time just as the session is there after all.
+     * Ends the session [sessionId], the one the button was shown in. The button can be pressed a last time while its
+     * screen goes, and then it does nothing. None is for [Phase.STORE_ERROR], where nobody knows which it is: signing
+     * out is the way out there, for it works without the Keystore.
      */
-    fun signOut() {
-        if (state.value.phase != Phase.STORE_ERROR || wayOut.value.isSigningOut) return
-        wayOut.update { it.copy(isSigningOut = true) }
+    fun signOut(sessionId: String? = null) = endSession(sessionId)
+
+    fun onDismissSignOutFailure() = wayOut.update { it.copy(signOutFailed = false) }
+
+    /** Signs out first, for the tokens belong to the environment they are from. It stays if that fails. */
+    fun changeEnvironment(environment: AppEnvironment) {
+        val now = state.value
+        if (now.phase == Phase.SIGNED_IN && environment != now.environment) {
+            endSession(now.sessionId) { settings.setEnvironment(environment) }
+        }
+    }
+
+    private fun endSession(sessionId: String?, afterwards: suspend () -> Unit = {}) {
+        val now = state.value
+        val canEnd = now.phase == Phase.STORE_ERROR || now.phase == Phase.SIGNED_IN
+        if (!canEnd || now.sessionId != sessionId || wayOut.value.signingOutIn != null) return
+        wayOut.update { it.copy(signingOutIn = now.phase) }
         viewModelScope.launch {
-            val hasWorked = session.signOut()
-            wayOut.update { it.copy(isSigningOut = false, signOutFailed = !hasWorked) }
+            val hasWorked = session.signOut(afterwards)
+            wayOut.update { it.copy(signingOutIn = null, signOutFailed = !hasWorked) }
         }
     }
 

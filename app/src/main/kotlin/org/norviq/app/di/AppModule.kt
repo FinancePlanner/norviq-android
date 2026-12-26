@@ -2,6 +2,7 @@ package org.norviq.app.di
 
 import android.app.ActivityManager
 import android.content.Context
+import dagger.BindsOptionalOf
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -14,6 +15,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import org.norviq.app.BuildConfig
 import org.norviq.app.start.AppData
+import org.norviq.app.start.DebugSignIn
 import org.norviq.app.start.IdentityNote
 import org.norviq.core.analytics.AnalyticsKeys
 import org.norviq.core.common.BuildType
@@ -63,4 +65,12 @@ internal object AppModule {
     fun appData(@ApplicationContext context: Context): AppData = AppData {
         checkNotNull(context.getSystemService(ActivityManager::class.java)).clearApplicationUserData()
     }
+}
+
+@Module
+@InstallIn(SingletonComponent::class)
+internal interface OptionalModule {
+    /** The sources of the debug build have it. */
+    @BindsOptionalOf
+    fun debugSignIn(): DebugSignIn
 }

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Not in beta or release. -->
+<resources>
+    <!-- Opens the app without an account. -->
+    <string name="app_enter_shell">Enter shell</string>
+</resources>

@@ -48,6 +48,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.norviq.app.MainUiState
 import org.norviq.app.Phase
+import org.norviq.core.common.AppEnvironment
 import org.norviq.core.common.AppLanguage
 import org.norviq.core.common.Appearance
 import org.norviq.core.designsystem.theme.NorviqTheme
@@ -83,7 +84,7 @@ class NorviqAppTest {
     private var isFocused = false
 
     private fun phase(phase: Phase, sessionId: String? = null) =
-        MainUiState(phase, Appearance.SYSTEM, AppLanguage.ENGLISH, sessionId = sessionId)
+        MainUiState(phase, Appearance.SYSTEM, AppLanguage.ENGLISH, AppEnvironment.LOCAL, sessionId = sessionId)
 
     private fun signedInAs(name: String) = phase(Phase.SIGNED_IN, "session of $name")
 
