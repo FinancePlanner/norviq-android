@@ -1,0 +1,95 @@
+package org.norviq.app.probe
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.viewModels
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.createSavedStateHandle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.viewmodel.compose.viewModel
+import dagger.hilt.android.AndroidEntryPoint
+import java.util.UUID
+import javax.inject.Inject
+import kotlinx.coroutines.launch
+import org.norviq.app.MainViewModel
+import org.norviq.app.ui.NorviqApp
+import org.norviq.core.common.AppEnvironment
+import org.norviq.core.designsystem.theme.NorviqTheme
+import org.norviq.core.network.SessionTokens
+import org.norviq.core.network.TokenStore
+
+/**
+ * The app as `MainActivity` shows it, with the real session store, but signed-in screens that count what is typed. For
+ * `ProcessDeathTest`, and only in debug builds.
+ */
+@AndroidEntryPoint
+class SavedStateActivity : ComponentActivity() {
+    @Inject internal lateinit var store: TokenStore
+    private val viewModel: MainViewModel by viewModels()
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContent {
+            val state by viewModel.state.collectAsStateWithLifecycle()
+            NorviqTheme(state.appearance) {
+                Column(Modifier.safeDrawingPadding()) {
+                    Row {
+                        CommandButton("New session") { lifecycleScope.launch { store.write(newSession()) } }
+                        CommandButton("End session") { lifecycleScope.launch { store.clear() } }
+                    }
+                    NorviqApp(
+                        state = state,
+                        onReadAgain = viewModel::readAgain,
+                        onSignOut = viewModel::signOut,
+                        onClearAppData = viewModel::clearAppData,
+                        signedIn = { Counters() }
+                    )
+                }
+            }
+        }
+    }
+
+    private fun newSession() =
+        SessionTokens("made-up", "made-up", null, UUID.randomUUID().toString(), AppEnvironment.LOCAL)
+}
+
+private class CountingViewModel(private val saved: SavedStateHandle) : ViewModel() {
+    val count = saved.getStateFlow(COUNT, 0)
+
+    fun add() {
+        saved[COUNT] = count.value + 1
+    }
+
+    private companion object {
+        const val COUNT = "count"
+    }
+}
+
+@Composable
+private fun CommandButton(text: String, onClick: () -> Unit) {
+    TextButton(onClick) { Text(text) }
+}
+
+@Composable
+private fun Counters(viewModel: CountingViewModel = viewModel { CountingViewModel(createSavedStateHandle()) }) {
+    var onScreen by rememberSaveable { mutableIntStateOf(0) }
+    val inViewModel by viewModel.count.collectAsStateWithLifecycle()
+    Column {
+        CommandButton("On screen $onScreen") { onScreen++ }
+        CommandButton("In view model $inViewModel", viewModel::add)
+    }
+}

@@ -1,7 +1,14 @@
 package org.norviq.app.ui
 
+import android.os.Bundle
+import android.os.Parcel
+import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -10,6 +17,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -18,11 +29,19 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -32,9 +51,13 @@ import org.norviq.app.Phase
 import org.norviq.core.common.AppLanguage
 import org.norviq.core.common.Appearance
 import org.norviq.core.designsystem.theme.NorviqTheme
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.android.controller.ActivityController
 
 private const val HALF_THE_FADE = 200L
+private const val TYPED = "typed-by-the-user"
+private const val SEARCHED = "searched-by-the-user"
 
 @RunWith(RobolectricTestRunner::class)
 class NorviqAppTest {
@@ -44,7 +67,7 @@ class NorviqAppTest {
     private var state by mutableStateOf(phase(Phase.STORE_ERROR))
 
     /** As a screen of the signed-in user would have one. */
-    class Portfolio : ViewModel() {
+    class Portfolio(val saved: SavedStateHandle) : ViewModel() {
         var isCleared = false
 
         override fun onCleared() {
@@ -56,6 +79,8 @@ class NorviqAppTest {
 
     /** What a screen keeps without a view model. */
     private lateinit var typed: String
+    private val focus = FocusRequester()
+    private var isFocused = false
 
     private fun phase(phase: Phase, sessionId: String? = null) =
         MainUiState(phase, Appearance.SYSTEM, AppLanguage.ENGLISH, sessionId = sessionId)
@@ -75,19 +100,24 @@ class NorviqAppTest {
     }
 
     @Composable
-    private fun SignedIn(current: Portfolio = viewModel()) {
+    private fun SignedIn(current: Portfolio = viewModel { Portfolio(createSavedStateHandle()) }) {
         var text by rememberSaveable { mutableStateOf("") }
         val shown = text
         SideEffect {
             portfolio = current
             typed = shown
         }
-        TextButton(
-            onClick = {
-                pressed += "portfolio"
-                text += "x"
-            }
-        ) { Text("Portfolio") }
+        Column {
+            TextButton(
+                onClick = {
+                    pressed += "portfolio"
+                    text += TYPED
+                    current.saved[SEARCHED] = current.saved.get<String>(SEARCHED).orEmpty() + SEARCHED
+                }
+            ) { Text("Portfolio") }
+            // Unlike a button, this can have the focus on a touch screen, as a text field can.
+            Box(Modifier.size(1.dp).focusRequester(focus).onFocusChanged { isFocused = it.isFocused }.focusable())
+        }
     }
 
     @Before
@@ -175,7 +205,7 @@ class NorviqAppTest {
         compose.onNodeWithText("Portfolio").performClick()
         compose.waitForIdle()
         val hers = portfolio
-        assertEquals("x", typed)
+        assertEquals(TYPED, typed)
 
         compose.runOnUiThread { state = signedInAs("Bob") }
         compose.waitForIdle()
@@ -204,5 +234,135 @@ class NorviqAppTest {
 
         assertSame(before, portfolio)
         assertEquals(false, portfolio.isCleared)
+    }
+
+    /** What Android would keep of the activity if it ended the process now. */
+    private fun saved(): ByteArray {
+        val state = Bundle()
+        compose.activityRule.scenario.onActivity {
+            InstrumentationRegistry.getInstrumentation().callActivityOnSaveInstanceState(it, state)
+            // Saving stops it.
+            (it.lifecycle as LifecycleRegistry).currentState = Lifecycle.State.RESUMED
+        }
+        return state.toBytes()
+    }
+
+    private fun Bundle.toBytes(): ByteArray {
+        val parcel = Parcel.obtain()
+        parcel.writeBundle(this)
+        return parcel.marshall().also { parcel.recycle() }
+    }
+
+    private fun ByteArray.toBundle(): Bundle? {
+        val parcel = Parcel.obtain()
+        parcel.unmarshall(this, 0, size)
+        parcel.setDataPosition(0)
+        return parcel.readBundle(javaClass.classLoader).also { parcel.recycle() }
+    }
+
+    private fun ByteArray.has(text: String) =
+        String(this, Charsets.UTF_16LE).contains(text) || String(this, Charsets.UTF_8).contains(text)
+
+    /** Shows the app in an activity made from nothing but [saved]. It begins as the app does: with nothing known. */
+    private fun startAgainFrom(saved: ByteArray): ActivityController<ComponentActivity> {
+        state = phase(Phase.SPLASH)
+        val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup(saved.toBundle())
+        activity.get().showTheApp()
+        compose.waitForIdle()
+        return activity
+    }
+
+    private fun ActivityController<*>.saved() = Bundle().also { saveInstanceState(it) }.toBytes()
+
+    private fun ActivityController<*>.end() = pause().stop().destroy()
+
+    private fun show(next: MainUiState) {
+        compose.runOnUiThread { state = next }
+        compose.waitForIdle()
+    }
+
+    /** The enum's hash differs in every process, and a key made of it with it. Only a device can show that. */
+    @Test
+    fun aSessionFindsItsScreensAgainInTheNextProcess() {
+        show(signedInAs("Alice"))
+        compose.onNodeWithText("Portfolio").performClick()
+        val hers = saved()
+
+        compose.activityRule.scenario.close()
+
+        val second = startAgainFrom(hers)
+        // Android can end this process too, before the session is read.
+        val unread = second.saved()
+        second.end()
+        val third = startAgainFrom(unread)
+        show(phase(Phase.STORE_ERROR))
+        show(signedInAs("Alice"))
+
+        assertEquals(TYPED, typed)
+        assertEquals(SEARCHED, portfolio.saved.get<String>(SEARCHED))
+        third.end()
+    }
+
+    @Test
+    fun nothingOfASessionThatEndedIsSaved() {
+        listOf(phase(Phase.SIGNED_OUT), signedInAs("Bob")).forEach { next ->
+            show(signedInAs("Alice"))
+            compose.onNodeWithText("Portfolio").performClick()
+            val before = saved()
+            assertTrue(before.has(TYPED) && before.has(SEARCHED))
+
+            fadeHalfwayTo(next)
+            val meanwhile = saved()
+            finishTheFade()
+            val after = saved()
+
+            listOf("meanwhile" to meanwhile, "after" to after).forEach { (time, saved) ->
+                assertEquals(
+                    "$time ${next.phase}",
+                    emptyList<String>(),
+                    listOf(TYPED, SEARCHED).filter {
+                        saved.has(it)
+                    }
+                )
+            }
+            show(phase(Phase.SIGNED_OUT))
+        }
+    }
+
+    /** It ended while the app was not running, so the app has never seen it. */
+    @Test
+    fun nothingOfASessionThatEndedMeanwhileIsKept() {
+        listOf(phase(Phase.SIGNED_OUT), signedInAs("Bob")).forEach { next ->
+            show(signedInAs("Alice"))
+            compose.onNodeWithText("Portfolio").performClick()
+            val hers = saved()
+
+            val activity = startAgainFrom(hers)
+            show(next)
+            val after = activity.saved()
+
+            assertFalse("$next", after.has(TYPED) || after.has(SEARCHED))
+            activity.end()
+        }
+    }
+
+    @Test
+    fun aKeyIsNotLostInAScreenThatFadesOut() {
+        show(signedInAs("Alice"))
+        compose.runOnUiThread { focus.requestFocus() }
+        compose.waitForIdle()
+        assertTrue(isFocused)
+
+        fadeHalfwayTo(phase(Phase.SIGNED_OUT))
+
+        assertFalse(isFocused)
+        compose.runOnUiThread {
+            val key = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_F5)
+            assertFalse("It is left to Android", compose.activity.dispatchKeyEvent(key))
+            focus.requestFocus()
+        }
+        compose.waitForIdle()
+        assertFalse("Nor can it come back", isFocused)
+        finishTheFade()
     }
 }
