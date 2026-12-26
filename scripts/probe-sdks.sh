@@ -9,11 +9,14 @@
 set -euo pipefail
 
 cd "$(git -C "$(dirname "$0")" rev-parse --show-toplevel)"
-# shellcheck source=scripts/env.sh
-source scripts/env.sh
-
-mkdir -p "$NORVIQ_TOOLCHAIN/tmp"
-copy="$(mktemp -d "$NORVIQ_TOOLCHAIN/tmp/sdk-probe.XXXXXX")"
+scratch="${TMPDIR:-/tmp}"
+if [ -d "${NORVIQ_TOOLCHAIN:-/Volumes/PortableSSD/Android}" ]; then
+    # shellcheck source=scripts/env.sh
+    source scripts/env.sh
+    scratch="$NORVIQ_TOOLCHAIN/tmp"
+    mkdir -p "$scratch"
+fi
+copy="$(mktemp -d "$scratch/sdk-probe.XXXXXX")"
 trap 'rm -rf "$copy"' EXIT
 
 # A file that was deleted but not committed is still listed, and must not stop the copy.

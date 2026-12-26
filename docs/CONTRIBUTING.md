@@ -43,7 +43,7 @@ Build first and start the emulator afterwards, for both want much memory:
 source scripts/env.sh
 scripts/ci.sh device-build
 emulator -avd norviq_api26 -no-window -no-audio -no-boot-anim -no-snapshot -port 5580 &
-adb -s emulator-5580 wait-for-device
+adb -s emulator-5580 wait-for-device shell 'while [ -z "$(getprop sys.boot_completed)" ]; do sleep 1; done'
 ANDROID_SERIAL=emulator-5580 scripts/ci.sh devices
 adb -s emulator-5580 emu kill
 ```
