@@ -1,0 +1,60 @@
+# Builds the release bundle, signs it, and puts it on Google Play's internal track as a draft. By hand only, and only once
+# the owner has set PLAY_UPLOAD_ENABLED. docs/CONTRIBUTING.md, "A build for testers", says what it needs.
+name: Release to the internal track
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: release-internal
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    if: vars.PLAY_UPLOAD_ENABLED == 'true' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    environment: play-internal
+    env:
+      BUNDLE: app/build/outputs/bundle/release/app-release.aab
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Install the Android SDK
+        run: scripts/install-sdk.sh
+      - name: Build
+        env:
+          NORVIQ_SENTRY_DSN: ${{ secrets.NORVIQ_SENTRY_DSN }}
+          NORVIQ_POSTHOG_KEY: ${{ secrets.NORVIQ_POSTHOG_KEY }}
+          NORVIQ_TELEMETRYDECK_APP_ID: ${{ secrets.NORVIQ_TELEMETRYDECK_APP_ID }}
+        run: ./gradlew bundleRelease
+      - name: Sign
+        env:
+          UPLOAD_KEYSTORE: ${{ secrets.UPLOAD_KEYSTORE_BASE64 }}
+          UPLOAD_KEYSTORE_PASSWORD: ${{ secrets.UPLOAD_KEYSTORE_PASSWORD }}
+          UPLOAD_KEY_PASSWORD: ${{ secrets.UPLOAD_KEY_PASSWORD }}
+          UPLOAD_KEY_ALIAS: ${{ secrets.UPLOAD_KEY_ALIAS }}
+        run: scripts/sign-bundle.sh "$BUNDLE"
+      # Crashes of this build can be read only with this file.
+      - name: Keep the mapping file
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mapping
+          path: app/build/outputs/mapping/release/mapping.txt
+          if-no-files-found: error
+          retention-days: 90
+      - name: Upload to Google Play
+        uses: r0adkll/upload-google-play@e738b9dd8f2476ea806d921b64aacd24f34515a5 # v1.1.5
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          packageName: org.norviq.app
+          releaseFiles: ${{ env.BUNDLE }}
+          tracks: internal
+          status: draft
