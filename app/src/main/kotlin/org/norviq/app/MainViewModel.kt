@@ -132,10 +132,10 @@ internal class MainViewModel @Inject constructor(
         }
     }
 
-    private fun endSession(sessionId: String?, follow: suspend () -> Unit = {}) {
+    private fun endSession(sessionId: String?, follow: (suspend () -> Unit)? = null) {
         val now = state.value
         if (!now.phase.canEnd || now.sessionId != sessionId) return
-        val ending = session.signOut(follow) ?: return
+        val ending = session.signOut(follow)
         wayOut.update { it.copy(signingOutIn = now.phase) }
         viewModelScope.launch {
             val result = ending.await()

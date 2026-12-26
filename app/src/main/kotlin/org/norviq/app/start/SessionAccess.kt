@@ -3,16 +3,19 @@ package org.norviq.app.start
 import android.util.Log
 import javax.inject.Inject
 import javax.inject.Singleton
-import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
@@ -60,8 +63,12 @@ internal class SessionAccess @Inject constructor(
     @Volatile
     private var last: Deferred<Boolean>? = null
 
-    /** While a sign-out is under way, whichever screen has asked for it: what the state was when it began. */
-    private val before = MutableStateFlow<SessionState?>(null)
+    /** A sign-out under way, whichever screen has asked for it. [before] is what the state was when it began. */
+    private class Ending(val before: SessionState) {
+        val result = CompletableDeferred<SignOut>()
+    }
+
+    private val ending = MutableStateFlow<Ending?>(null)
 
     /**
      * Who is signed in. [SessionMonitor] knows it all. The end of a session is also announced, and then the store has
@@ -75,10 +82,10 @@ internal class SessionAccess @Inject constructor(
                 monitor.state,
                 events.invalidated.map { if (store.read() == null) SessionState.SignedOut else monitor.state.value }
             ),
-            before
+            ending
         ) { now, _ ->
             // As it is at this moment: what this is combined from can come in late, and in any order.
-            val before = before.value
+            val before = ending.value?.before
             CurrentSession(before.takeIf { now == SessionState.SignedOut } ?: now, isEnding = before != null)
         }
 
@@ -108,22 +115,30 @@ internal class SessionAccess @Inject constructor(
      * Ends the session, and then does what is to [follow] while nobody can sign in. All of it goes on without the
      * screen that asked for it, and each part has its limit.
      *
-     * There is one at a time, and [current] shows it from the moment this returns. Null is for whoever asks before
-     * that is over: what they wanted to follow is not going to happen.
+     * There is one at a time, and [current] shows it from the moment this returns. Whoever asks before that is over
+     * gets the same end of the session, but what they wanted to follow is not going to happen, and counts as failed.
      */
-    fun signOut(follow: suspend () -> Unit = {}): Deferred<SignOut>? {
-        if (!before.compareAndSet(null, monitor.state.value)) return null
-        return scope.async { endAnd(follow) }
+    fun signOut(follow: (suspend () -> Unit)? = null): Deferred<SignOut> {
+        val mine = Ending(monitor.state.value)
+        val other = ending.getAndUpdate { it ?: mine }
+        scope.launch {
+            val result = if (other == null) endAnd(follow) else other.resultWithout(follow)
+            if (other == null) ending.value = null
+            mine.result.complete(result)
+        }
+        return mine.result
     }
 
-    private suspend fun endAnd(follow: suspend () -> Unit): SignOut = try {
-        when {
-            !isDoneInTime("ended") { store.clear() } -> SignOut.FAILED
-            !isDoneInTime("followed up", follow) -> SignOut.FOLLOW_UP_FAILED
-            else -> SignOut.DONE
-        }
-    } finally {
-        before.value = null
+    private suspend fun Ending.resultWithout(follow: (suspend () -> Unit)?): SignOut = when {
+        result.await() == SignOut.FAILED -> SignOut.FAILED
+        follow != null -> SignOut.FOLLOW_UP_FAILED
+        else -> SignOut.DONE
+    }
+
+    private suspend fun endAnd(follow: (suspend () -> Unit)?): SignOut = when {
+        !isDoneInTime("ended") { store.clear() } -> SignOut.FAILED
+        follow != null && !isDoneInTime("followed up", follow) -> SignOut.FOLLOW_UP_FAILED
+        else -> SignOut.DONE
     }
 
     /** After the limit it is called off. What the disk is busy with by then can still happen later. */
@@ -137,14 +152,16 @@ internal class SessionAccess @Inject constructor(
         return hasWorked == true
     }
 
-    /** What fails here is the Keystore or the disk, in any way they like. Only the class goes to the log. */
+    /**
+     * What fails here is the Keystore or the disk, in any way they like. Only the class goes to the log. A cancellation
+     * is one more way, unless it is this call that is cancelled: a limit inside the store throws one too.
+     */
     @Suppress("TooGenericExceptionCaught")
     private suspend fun attempt(what: String, block: suspend () -> Unit): Boolean = try {
         block()
         true
-    } catch (e: CancellationException) {
-        throw e
     } catch (e: Exception) {
+        currentCoroutineContext().ensureActive()
         Log.w("Session", "Not $what: ${e.javaClass.name}")
         false
     }

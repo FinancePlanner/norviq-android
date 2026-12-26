@@ -70,7 +70,7 @@ class StuckStoreTest {
         advanceTimeBy(15_001)
         assertEquals(Reading(isRunning = false, hasFailed = true), access.reading.value)
 
-        val signOut = checkNotNull(access.signOut())
+        val signOut = access.signOut()
         advanceTimeBy(15_001)
         assertTrue("It does not wait for the Keystore", signOut.isCompleted)
         assertEquals(SignOut.FAILED, signOut.await())
@@ -92,7 +92,7 @@ class StuckStoreTest {
         access.read()
         advanceTimeBy(15_001)
 
-        val screen = launch { access.signOut()?.await() }
+        val screen = launch { access.signOut().await() }
         advanceTimeBy(1_000)
         screen.cancelAndJoin()
         access.read()
@@ -110,7 +110,7 @@ class StuckStoreTest {
         access.read()
         advanceTimeBy(15_001)
 
-        val screen = launch { access.signOut()?.await() }
+        val screen = launch { access.signOut().await() }
         advanceTimeBy(1_000)
         screen.cancelAndJoin()
         advanceTimeBy(100_000)

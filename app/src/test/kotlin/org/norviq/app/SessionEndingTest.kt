@@ -4,8 +4,10 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModelStore
 import app.cash.turbine.test
 import java.io.IOException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -13,6 +15,7 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -97,11 +100,65 @@ class SessionEndingTest {
 
         assertEquals(LOCAL, environment)
         assertTrue(first.state.value.signOutFailed)
-        assertFalse("It has asked for nothing", second.state.value.signOutFailed)
+        assertTrue("It has asked for the same, and more", second.state.value.signOutFailed)
         assertFalse(second.state.value.isWorking)
         session.clearFailure = null
         second.changeEnvironment(STAGING, "session of $ALICE")
         advanceTimeBy(1_001)
         assertEquals("And now it can", STAGING, environment)
+    }
+
+    @Test
+    fun anEnvironmentChosenOnAnotherScreenMeanwhileIsSaidToHaveFailed() = scope.runTest {
+        val access = accessTo(FakeSession(sessionOf(ALICE)).apply { clearMillis = 1_000 })
+        val first = screenOn(access)
+        val second = screenOn(access)
+        runCurrent()
+        first.signOut("session of $ALICE")
+        second.changeEnvironment(STAGING, "session of $ALICE")
+        advanceTimeBy(1_001)
+
+        assertEquals(LOCAL, environment)
+        assertEquals(SIGNED_OUT, second.state.value.phase)
+        assertTrue(second.state.value.environmentFailed)
+        assertFalse("It has not chosen any", first.state.value.environmentFailed)
+    }
+
+    /** Signing out is what both want, and it has worked. */
+    @Test
+    fun signingOutOnBothScreensFailsOnNeither() = scope.runTest {
+        val access = accessTo(FakeSession(sessionOf(ALICE)).apply { clearMillis = 1_000 })
+        val first = screenOn(access)
+        val second = screenOn(access)
+        runCurrent()
+        first.changeEnvironment(STAGING, "session of $ALICE")
+        settings.failure = IOException("disk")
+        second.signOut("session of $ALICE")
+        advanceTimeBy(1_001)
+
+        assertTrue(first.state.value.environmentFailed)
+        assertEquals(SIGNED_OUT, second.state.value.phase)
+        assertFalse(second.state.value.environmentFailed)
+        assertFalse(second.state.value.signOutFailed)
+    }
+
+    /** A limit inside the store or the settings also ends in a cancellation, though nobody has cancelled anything. */
+    @Test
+    fun aCancellationFromTheStoreOrTheSettingsIsAFailure() = scope.runTest {
+        val session = FakeSession(sessionOf(ALICE)).apply { clearFailure = CancellationException("a limit of its own") }
+        val screen = screenOn(accessTo(session))
+        runCurrent()
+        screen.signOut("session of $ALICE")
+        runCurrent()
+        assertTrue(screen.state.value.signOutFailed)
+        assertFalse(screen.state.value.isWorking)
+
+        session.clearFailure = null
+        settings.beforeEnvironment = { withTimeout(10) { awaitCancellation() } }
+        screen.changeEnvironment(STAGING, "session of $ALICE")
+        advanceTimeBy(11)
+        assertTrue(screen.state.value.environmentFailed)
+        assertFalse(screen.state.value.isWorking)
+        assertEquals(SIGNED_OUT, screen.state.value.phase)
     }
 }
