@@ -1,6 +1,7 @@
 package org.norviq.app.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -30,6 +31,9 @@ import androidx.compose.ui.unit.dp
 import org.norviq.app.R
 import org.norviq.core.designsystem.theme.NorviqTheme
 
+/** Of its usual size. A word that is still too long is hyphenated, if the phone can do that. */
+private const val SMALLEST_TITLE = 0.7f
+
 /**
  * A screen in a tab: its title, with an arrow back if there is an [onBack], and [content] that scrolls below it. The
  * title is no Material top bar, because that has a fixed height and would cut off large text.
@@ -55,11 +59,15 @@ internal fun ScreenFrame(
                     Icon(painterResource(R.drawable.app_ic_arrow_back), stringResource(R.string.app_back))
                 }
             }
-            Text(
-                title,
-                Modifier.semantics { heading() },
-                style = NorviqTheme.typography.pageTitle.copy(hyphens = Hyphens.Auto)
-            )
+            BoxWithConstraints(Modifier.weight(1f)) {
+                val style = NorviqTheme.typography.pageTitle
+                Text(
+                    title,
+                    Modifier.semantics { heading() },
+                    fontSize = sizeThatFits(title.split(' '), style, maxWidth, SMALLEST_TITLE),
+                    style = style.copy(hyphens = Hyphens.Auto)
+                )
+            }
         }
         Column(
             Modifier

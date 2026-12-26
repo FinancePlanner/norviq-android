@@ -41,7 +41,7 @@ enum class AppDestination(@StringRes val title: Int) {
 sealed interface NorviqRoute {
     /**
      * Finds again what the screen has saved, also in the next process. A text, because an enum has another hash there,
-     * and unlike any other in the same stack.
+     * and unlike any other, also the same screen when it was open before.
      */
     val key: String
 
@@ -51,7 +51,11 @@ sealed interface NorviqRoute {
     }
 
     @Serializable
-    data class Destination(val destination: AppDestination) : NorviqRoute {
-        override val key: String get() = "destination ${destination.name}"
+    data class Destination(
+        val destination: AppDestination,
+        /** Another one every time a screen is opened. The one that was left can still be fading out. */
+        val visit: Int
+    ) : NorviqRoute {
+        override val key: String get() = "destination ${destination.name} $visit"
     }
 }

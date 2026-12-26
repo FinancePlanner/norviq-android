@@ -1,7 +1,5 @@
 package org.norviq.core.navigation
 
-import org.norviq.core.navigation.NorviqRoute.Destination
-
 /** Something that asks the app to go somewhere: a link, a notification, a card. */
 sealed interface NavigationRequest {
     data class Stock(val symbol: String) : NavigationRequest
@@ -43,10 +41,8 @@ data class NavigationTarget(val tab: AppTab, val path: List<AppDestination>) {
      * But whoever is inside the target already stays where they are: Groups and Friends open what a link names
      * themselves, and would lose what they have open.
      */
-    fun pathReplacing(current: List<NorviqRoute>): List<NorviqRoute> {
-        val landing = path.map { Destination(it) }
-        return if (landing.isNotEmpty() && current.take(landing.size) == landing) current else landing
-    }
+    fun pathReplacing(current: List<AppDestination>): List<AppDestination> =
+        if (path.isNotEmpty() && current.take(path.size) == path) current else path
 }
 
 /** The one place that says where a request leads. What else is in it, such as a symbol to open, is for the caller. */

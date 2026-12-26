@@ -1,7 +1,10 @@
 package org.norviq.app.ui
 
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -11,30 +14,45 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.DeviceConfigurationOverride
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.WindowInsets
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isHeading
+import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.intl.LocaleList
 import androidx.compose.ui.unit.dp
+import androidx.core.graphics.Insets
+import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewmodel.compose.viewModel
 import org.junit.Assert.assertEquals
@@ -55,6 +73,7 @@ import org.norviq.core.navigation.NorviqRoute.Destination
 import org.norviq.core.navigation.TabStacks
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 private val Tabs = listOf("Today", "Money", "Wealth", "Plan", "More")
 
@@ -289,6 +308,182 @@ class ShellTest {
         assertTrue("$button", button.left > compose.activity.window.decorView.width / 2)
     }
 
+    // While one screen fades out and the next one in.
+
+    private fun centreOf(node: SemanticsNodeInteraction) = node.fetchSemanticsNode().boundsInRoot.center
+
+    /** What a finger does, whatever is under it by then. */
+    private fun touch(at: Offset) {
+        compose.onRoot().performTouchInput { click(at) }
+        compose.waitForIdle()
+    }
+
+    /** Runs [actions] with [millis] between them, and then lets the last fade end. */
+    private fun quickly(millis: Long, vararg actions: () -> Unit) {
+        compose.waitForIdle()
+        compose.mainClock.autoAdvance = false
+        actions.forEach {
+            it()
+            compose.mainClock.advanceTimeBy(millis)
+            compose.waitForIdle()
+        }
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+    }
+
+    @Test
+    fun twoQuickTapsOnTheArrowGoBackOnce() {
+        showShell()
+        listOf(16L, 48L, 100L, 150L).forEach { millis ->
+            tab("Today").performClick()
+            open("Plan", "Tax strategy")
+            assertTitle("Tax strategy")
+            val arrow = centreOf(compose.onNode(hasContentDescription("Back")))
+
+            quickly(millis, { touch(arrow) }, { touch(arrow) })
+
+            tab("Plan").assertIsSelected()
+            assertTitle("Plan")
+        }
+    }
+
+    @Test
+    fun aRowOfTheTabThatWasLeftOpensNothing() {
+        showShell()
+        listOf(16L, 48L, 100L, 150L).forEach { millis ->
+            tab("Plan").performClick()
+            assertTitle("Plan")
+            val today = centreOf(tab("Today"))
+            val goals = centreOf(row("Goals"))
+
+            quickly(millis, { touch(today) }, { touch(goals) })
+
+            tab("Today").assertIsSelected()
+            assertTitle("Today")
+            tab("Plan").performClick()
+            assertTitle("Plan")
+        }
+    }
+
+    @Test
+    fun theMenuDoesNotOpenFromATabThatWasLeft() {
+        var opened = 0
+        compose.setContent { NorviqTheme { TabShell("0.1.0", onOpenDebugMenu = { opened++ }) } }
+        tab("More").performClick()
+        val version = compose.onNodeWithText("Version 0.1.0").performScrollTo()
+
+        quickly(48, { tab("Today").performClick() }, { version.performSemanticsAction(SemanticsActions.OnLongClick) })
+
+        assertEquals(0, opened)
+    }
+
+    /** The screen of the first time is still fading out when the second one comes. */
+    @Test
+    fun theSameScreenAgainAtOnceBeginsAnew() {
+        compose.setContent { CountingShell() }
+        open("Plan", "Tax strategy")
+        count(AppDestination.TAX)
+
+        quickly(
+            48,
+            { compose.onNodeWithText("Leave").performClick() },
+            { row("Tax strategy").performSemanticsAction(SemanticsActions.OnClick) }
+        )
+
+        assertCounted(AppDestination.TAX, 0, 0)
+        assertEquals(listOf(AppDestination.TAX), cleared)
+    }
+
+    // The bar.
+
+    private fun insets(keyboard: Int) = WindowInsetsCompat.Builder()
+        .setInsets(WindowInsetsCompat.Type.navigationBars(), Insets.of(0, 0, 0, 96))
+        .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, keyboard))
+        .build()
+
+    /** As in Android's own apps, the keyboard covers the bar. What is above the bar makes room for the keyboard. */
+    @Test
+    fun theKeyboardDoesNotMoveTheBar() {
+        var keyboard by mutableIntStateOf(0)
+        compose.setContent {
+            DeviceConfigurationOverride(DeviceConfigurationOverride.WindowInsets(insets(keyboard))) {
+                NorviqTheme {
+                    TabShell("0.1.0", null) { _, _ ->
+                        Box(Modifier.fillMaxSize().safeDrawingPadding().testTag("free"))
+                    }
+                }
+            }
+        }
+        open("Plan", "Tax strategy")
+        val before = tab("Today").fetchSemanticsNode().boundsInRoot
+        val bottom = compose.onAllNodes(isRoot())[0].fetchSemanticsNode().boundsInRoot.bottom
+
+        keyboard = 600
+        compose.waitForIdle()
+
+        assertEquals(before, tab("Today").fetchSemanticsNode().boundsInRoot)
+        assertEquals(bottom - 600, compose.onNodeWithTag("free").fetchSemanticsNode().boundsInRoot.bottom, 1f)
+    }
+
+    private fun layoutOf(text: SemanticsNodeInteraction): TextLayoutResult {
+        val found = mutableListOf<TextLayoutResult>()
+        text.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(found) }
+        return found.single()
+    }
+
+    private fun assertLabelsAreAlike(titles: List<String>) {
+        val labels = titles.map {
+            layoutOf(compose.onNode(hasText(it) and hasAnyAncestor(isSelectable()), useUnmergedTree = true))
+        }
+        labels.forEach {
+            val asItsStyleSays =
+                TextMeasurer(
+                    it.layoutInput.fontFamilyResolver,
+                    LocaleList("pt-PT"),
+                    it.layoutInput.density,
+                    it.layoutInput.layoutDirection
+                ).measure(it.layoutInput.text, it.layoutInput.style)
+            assertEquals("${it.layoutInput.text} was made smaller", asItsStyleSays.size.width, it.size.width)
+        }
+        assertEquals("$titles", 1, labels.map { it.layoutInput.style.fontSize }.distinct().size)
+    }
+
+    @Test
+    @Config(qualifiers = "pt-rPT-w360dp-h800dp", fontScale = 2f)
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun allLabelsHaveOneSizeEvenIfOneIsLong() {
+        showShell()
+        assertLabelsAreAlike(listOf("Hoje", "Dinheiro", "Património", "Plano", "Mais"))
+    }
+
+    @Test
+    @Config(qualifiers = "pt-rPT-w700dp-h800dp", fontScale = 2f)
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun allLabelsOfTheRailHaveOneSizeToo() {
+        showShell()
+        assertLabelsAreAlike(listOf("Hoje", "Dinheiro", "Património", "Plano", "Mais"))
+    }
+
+    /** Not every phone can hyphenate: Android 8 has no patterns for it on the emulator, in any language. */
+    @Test
+    @Config(qualifiers = "pt-rPT-w360dp-h800dp", fontScale = 2f)
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun noTitleIsBrokenInsideAWord() {
+        var title by mutableStateOf("")
+        compose.setContent { NorviqTheme { ScreenFrame(title, onBack = {}) {} } }
+        val titles = AppDestination.entries.map { compose.activity.getString(it.title) }
+        assertTrue("$titles", "Dimensionamento terminal" in titles)
+
+        val broken = titles.filter { next ->
+            title = next
+            compose.waitForIdle()
+            val layout = layoutOf(compose.onNode(hasText(next) and isHeading()))
+            (0 until layout.lineCount - 1).any { !next[layout.getLineEnd(it) - 1].isWhitespace() }
+        }
+
+        assertEquals(emptyList<String>(), broken)
+    }
+
     // State of the screens.
 
     private inner class Counter(private val destination: AppDestination) : ViewModel() {
@@ -300,17 +495,22 @@ class ShellTest {
     }
 
     @Composable
-    private fun Counting(destination: AppDestination, model: Counter = viewModel { Counter(destination) }) {
+    private fun Counting(
+        destination: AppDestination,
+        onBack: () -> Unit = {},
+        model: Counter = viewModel { Counter(destination) }
+    ) {
         var onScreen by rememberSaveable { mutableIntStateOf(0) }
         Column {
             TextButton({ onScreen++ }) { Text("$destination on screen $onScreen") }
             TextButton({ model.count++ }) { Text("$destination in view model ${model.count}") }
+            TextButton(onBack) { Text("Leave") }
         }
     }
 
     @Composable
     private fun CountingShell() = NorviqTheme {
-        TabShell("0.1.0", null) { destination, _ -> Counting(destination) }
+        TabShell("0.1.0", null) { destination, onBack -> Counting(destination, onBack) }
     }
 
     private fun count(destination: AppDestination) {
@@ -374,7 +574,7 @@ class ShellTest {
     /** A link leads to another screen of a tab that is not open. */
     @Test
     fun whatATargetReplacesIsCleared() {
-        var stacks by mutableStateOf(TabStacks().tap(AppTab.PLAN).push(Destination(AppDestination.TAX)))
+        var stacks by mutableStateOf(TabStacks().tap(AppTab.PLAN).push(AppDestination.TAX))
         compose.setContent {
             NorviqTheme { rememberEntries(stacks) { if (it is Destination) Counting(it.destination) }.last().Content() }
         }
@@ -387,6 +587,23 @@ class ShellTest {
 
         assertCounted(AppDestination.GOALS, 0, 0)
         assertEquals(listOf(AppDestination.TAX), cleared)
+    }
+
+    @Test
+    fun aScreenThatIsOpenTwiceHasTwoStates() {
+        var stacks by mutableStateOf(TabStacks().push(AppDestination.TAX))
+        compose.setContent {
+            NorviqTheme { rememberEntries(stacks) { if (it is Destination) Counting(it.destination) }.last().Content() }
+        }
+        count(AppDestination.TAX)
+
+        stacks = stacks.push(AppDestination.GOALS)
+        compose.waitForIdle()
+        stacks = stacks.push(AppDestination.TAX)
+        assertCounted(AppDestination.TAX, 0, 0)
+
+        stacks = stacks.back().back()
+        assertCounted(AppDestination.TAX, 1, 1)
     }
 
     /** An entry is made once and stays, while the shell can be given another lambda. */

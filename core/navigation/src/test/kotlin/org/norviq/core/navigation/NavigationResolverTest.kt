@@ -96,19 +96,16 @@ class NavigationResolverTest {
         }
     }
 
-    private val groups = NorviqRoute.Destination(GROUPS)
-    private val settings = NorviqRoute.Destination(SETTINGS)
-
     /** Stands for a screen that Groups has opened itself. */
-    private val aGroup = NorviqRoute.Destination(FRIENDS)
+    private val aGroup = FRIENDS
 
     @Test
     fun aTargetReplacesWhatElseIsOpen() {
         val target = NavigationTarget(MORE, listOf(GROUPS))
 
-        assertEquals(listOf(groups), target.pathReplacing(listOf(settings)))
-        assertEquals(listOf(groups), target.pathReplacing(emptyList()))
-        assertEquals(listOf(groups), target.pathReplacing(listOf(settings, groups)))
+        assertEquals(listOf(GROUPS), target.pathReplacing(listOf(SETTINGS)))
+        assertEquals(listOf(GROUPS), target.pathReplacing(emptyList()))
+        assertEquals(listOf(GROUPS), target.pathReplacing(listOf(SETTINGS, GROUPS)))
     }
 
     /** Groups follows a link itself. Replacing the path would close the group that is open. */
@@ -116,13 +113,13 @@ class NavigationResolverTest {
     fun aTargetTheUserIsInsideOfKeepsWhatIsAboveIt() {
         val target = NavigationTarget(MORE, listOf(GROUPS))
 
-        assertEquals(listOf(groups, aGroup), target.pathReplacing(listOf(groups, aGroup)))
-        assertEquals(listOf(groups), target.pathReplacing(listOf(groups)))
+        assertEquals(listOf(GROUPS, aGroup), target.pathReplacing(listOf(GROUPS, aGroup)))
+        assertEquals(listOf(GROUPS), target.pathReplacing(listOf(GROUPS)))
     }
 
     @Test
     fun aTargetWithoutAPathIsTheRoot() = assertEquals(
-        emptyList<NorviqRoute>(),
-        NavigationTarget(MORE, emptyList()).pathReplacing(listOf(groups, aGroup))
+        emptyList<AppDestination>(),
+        NavigationTarget(MORE, emptyList()).pathReplacing(listOf(GROUPS, aGroup))
     )
 }
