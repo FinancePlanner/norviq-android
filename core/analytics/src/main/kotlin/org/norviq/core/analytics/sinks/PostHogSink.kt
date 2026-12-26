@@ -1,5 +1,6 @@
 package org.norviq.core.analytics.sinks
 
+import android.annotation.SuppressLint
 import android.content.Context
 import com.posthog.PersonProfiles
 import com.posthog.PostHog
@@ -100,7 +101,11 @@ internal class PostHogSink(
         check(isSaved()) { "The user is still in the file" }
     }
 
-    /** Waits for what the SDK left to another thread to write: in Android all changes of one file take turns. */
+    /**
+     * Waits for what the SDK left to another thread to write: in Android all changes of one file take turns. The KTX
+     * function would not say whether it worked.
+     */
+    @SuppressLint("UseKtx")
     private fun isSaved() =
         context.getSharedPreferences("posthog-android-${config.projectToken}", Context.MODE_PRIVATE).edit().commit()
 }
