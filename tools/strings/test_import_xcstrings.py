@@ -186,7 +186,12 @@ class ImportTestCase(unittest.TestCase):
         return json.loads(self.map.read_text(encoding="utf-8"))
 
     def snapshot(self):
-        return [self.file(), self.file("values-pt-rPT"), self.map.read_bytes()]
+        return [
+            self.file(),
+            self.file("values-pt-rPT"),
+            self.map.read_bytes(),
+            (self.folder / "generated.sha256").read_bytes(),
+        ]
 
 class ImportTest(ImportTestCase):
     def test_writes_both_languages(self):
@@ -326,6 +331,47 @@ class ImportTest(ImportTestCase):
         self.assertEqual(1, self.run_import(changed, "--check", commit=None))
         self.assertIn("strings.xml", self.stderr.getvalue())
         self.assertEqual(first, self.snapshot())
+
+    def check_without_a_catalog(self):
+        self.stdout, self.stderr = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(self.stdout), contextlib.redirect_stderr(self.stderr):
+            return s.main(
+                ["--check", "--out", str(self.out), "--map", str(self.map)],
+                overrides=self.folder / "overrides.json",
+                keep_stale=self.folder / "keep-stale.json",
+            )
+
+    def test_check_without_a_catalog_notices_an_edit_by_hand(self):
+        self.ok(FOUR_KEYS)
+        self.assertEqual(0, self.check_without_a_catalog(), self.stderr.getvalue())
+        for path in (
+            self.out / "values/strings.xml",
+            self.out / "values-pt-rPT/strings.xml",
+            self.map,
+            self.folder / "overrides.json",
+            self.folder / "keep-stale.json",
+        ):
+            before = path.read_bytes()
+            path.write_bytes(before + b" ")
+            self.assertEqual(1, self.check_without_a_catalog(), path)
+            self.assertIn(path.name, self.stderr.getvalue())
+            path.unlink()
+            self.assertEqual(1, self.check_without_a_catalog(), path)
+            path.write_bytes(before)
+        self.assertEqual(0, self.check_without_a_catalog())
+
+    def test_check_without_a_catalog_needs_the_hashes(self):
+        self.ok(FOUR_KEYS)
+        (self.folder / "generated.sha256").unlink()
+        self.assertEqual(1, self.check_without_a_catalog())
+        self.assertIn("generated.sha256", self.stderr.getvalue())
+        self.assertEqual(1, self.run_import(FOUR_KEYS, "--check"))
+        self.assertIn("generated.sha256", self.stderr.getvalue())
+
+    def test_writing_needs_the_catalog(self):
+        with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()) as stderr:
+            s.main(["--commit", "abc1234"])
+        self.assertIn("--xcstrings", stderr.getvalue())
 
     def test_writing_needs_the_commit(self):
         self.assertEqual(2, self.run_import(FOUR_KEYS, commit=None))
@@ -489,6 +535,9 @@ class AppleWordingTest(ImportTestCase):
             "Send by airdrop",
             "Save it in the Files app",
             "iCloud+ only",
+            "Needs iOS18",
+            "Made for iPhone16",
+            "Two Face IDs",
         ):
             self.fails({text: entry()}, "Apple wording")
 
@@ -498,6 +547,7 @@ class AppleWordingTest(ImportTestCase):
             "Syria": entry(pt="Síria, ou Siria"),
             "Your files appear here": entry(),
             "BIOS settings": entry(),
+            "Sirius": entry(),
         })
 
 

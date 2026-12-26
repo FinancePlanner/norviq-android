@@ -3,11 +3,13 @@
 
     python3 tools/strings/import_xcstrings.py --xcstrings <path> --commit <sha>   writes the files
     python3 tools/strings/import_xcstrings.py --xcstrings <path> --check          exits 1 if they would change
+    python3 tools/strings/import_xcstrings.py --check                             the same without the catalog: exits 1
+                                                                                  if a file was edited since the import
     --out <res folder> and --map <key-map.json> say where; both default to the ones in this repository
     --new-map accepts a map without every name the files have: without the flag that is taken for a mistake
 
 Its tests run from the repository root with
-python3 -B -m unittest tools/strings/test_import_xcstrings.py
+python3 -B -m unittest discover tools/strings
 
 The catalog is financeplan/Localizable.xcstrings of the iOS app, and --commit is the commit it is read
 at, which the files name in their header. --check takes it from that header.
@@ -23,6 +25,8 @@ at, which the files name in their header. --check takes it from that header.
   key that the override leaves out, such as an English plural "s". The texts name what stays by the
   key's numbers. The resource numbers it from 1 again, so a caller passes only what is left, in the
   key's order, whichever argument was dropped.
+- generated.sha256 holds a hash of what the import read here and of all it wrote. Whoever has no iOS catalog, such as
+  CI, sees by it that a file was edited by hand, or that the import was not run again.
 
 The text is fixed in the iOS catalog or in overrides.json, never in the generated files.
 """
@@ -81,10 +85,10 @@ SPECIFIER = re.compile(r"%%|%(?:(?P<number>\d+)\$)?(?P<type>@|lld|\+?(?:\.\d+)?f
 # What any other printf conversion looks like.
 CONVERSION = re.compile(r"%(?:\d+\$)?[-+#0]*\d*(?:\.\d+)?(?:hh|h|ll|l|q|z|j|t)?[@a-zA-Z]")
 MARKUP = re.compile(r"\*\*|\]\(|\^\[")
-# Whole words only: "Curiosidade" holds "ios".
+# Whole words, but also "iOS18" and "Face IDs". "Curiosidade" holds "ios".
 APPLE = re.compile(
-    r"(?<!\w)(?:Face ID|Touch ID|App Store|iPhones?|iPads?|iPadOS|iCloud|TestFlight|iOS|Siri|StoreKit"
-    r"|Apple Pay|Apple Wallet|AirDrop|Files app)(?!\w)",
+    r"(?<!\w)(?:Face ID|Touch ID|App Store|iPhone|iPad|iPadOS|iCloud|TestFlight|iOS|Siri|StoreKit"
+    r"|Apple Pay|Apple Wallet|AirDrop|Files app)s?(?![^\W\d_])",
     re.IGNORECASE,
 )
 NAME = re.compile(r"[a-z][a-z0-9_]*")
@@ -438,9 +442,31 @@ def build(catalog, names, overrides, keep_stale, commit):
     return files, names, "\n".join(summary)
 
 
+def hash_lines(contents):
+    """What generated.sha256 says about the files, given as {path: bytes}."""
+    folders = set(FOLDERS.values())
+    return "".join(
+        f"{hashlib.sha256(content).hexdigest()}  "
+        f"{path.parent.name + '/' if path.parent.name in folders else ''}{path.name}\n"
+        for path, content in contents.items()
+    )
+
+
+def check_hashes(paths, hashes):
+    """1 if one of the files is not as the last import left it."""
+    written = set(hashes.read_text(encoding="utf-8").splitlines()) if hashes.exists() else set()
+    now = {path: path.read_bytes() if path.exists() else b"" for path in paths}
+    changed = [path for path in now if hash_lines({path: now[path]}).strip() not in written]
+    for path in changed:
+        print(f"{path} is not as the import left it, by {hashes.name}", file=sys.stderr)
+    if changed:
+        print("Undo it, or fix the text as tools/strings/import_xcstrings.py says and run that", file=sys.stderr)
+    return 1 if changed else 0
+
+
 def main(command_line, overrides=OVERRIDES, keep_stale=KEEP_STALE):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--xcstrings", required=True, type=Path)
+    parser.add_argument("--xcstrings", type=Path)
     parser.add_argument("--out", default=OUT, type=Path)
     parser.add_argument("--map", default=MAP, type=Path)
     parser.add_argument("--commit")
@@ -449,6 +475,12 @@ def main(command_line, overrides=OVERRIDES, keep_stale=KEEP_STALE):
     options = parser.parse_args(command_line)
 
     paths = {language: options.out / folder / "strings.xml" for language, folder in FOLDERS.items()}
+    hashes = options.map.with_name("generated.sha256")
+    if not options.xcstrings:
+        if not options.check:
+            parser.error("the import needs --xcstrings")
+        return check_hashes([*paths.values(), options.map, overrides, keep_stale], hashes)
+
     commit = options.commit
     if not commit and options.check and paths[ENGLISH].exists():
         found = HEADER_COMMIT.search(paths[ENGLISH].read_text(encoding="utf-8"))
@@ -488,6 +520,8 @@ def main(command_line, overrides=OVERRIDES, keep_stale=KEEP_STALE):
 
     outputs = {paths[language]: text for language, text in files.items()}
     outputs[options.map] = json.dumps(names, ensure_ascii=False, indent=2, sort_keys=True) + "\n"
+    contents = {path: text.encode() for path, text in outputs.items()}
+    outputs[hashes] = hash_lines({**contents, overrides: overrides.read_bytes(), keep_stale: keep_stale.read_bytes()})
     if options.check:
         changed = [path for path, text in outputs.items() if not path.exists() or path.read_bytes() != text.encode()]
         for path in changed:
