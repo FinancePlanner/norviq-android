@@ -40,7 +40,7 @@ class AppStartTest {
                 steps += "crash reports"
             }
 
-            override fun setUser(userId: String?) = Unit
+            override fun setUser(userId: String?) = true
 
             override fun record(throwable: Throwable) = Unit
 

@@ -1,5 +1,7 @@
 package org.norviq.core.analytics.sinks
 
+import android.content.Context
+import android.content.SharedPreferences
 import android.telephony.TelephonyManager
 import com.posthog.PersonProfiles
 import com.posthog.PostHogEvent
@@ -12,6 +14,7 @@ import io.mockk.mockk
 import io.mockk.slot
 import io.mockk.verify
 import io.mockk.verifyOrder
+import java.io.File
 import java.util.concurrent.Executor
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -31,7 +34,13 @@ import org.robolectric.Shadows.shadowOf
 
 @RunWith(RobolectricTestRunner::class)
 class PostHogSinkTest {
-    private val client = mockk<PostHogInterface>(relaxed = true)
+    /** Who the SDK takes the user for. It makes up somebody new when it is reset. */
+    private var known = "anonymous"
+    private val client =
+        mockk<PostHogInterface>(relaxed = true) {
+            every { distinctId() } answers { known }
+            every { reset() } answers { known = "anonymous after $known" }
+        }
     private val preferences = mockk<PostHogPreferences>(relaxed = true)
     private val context = RuntimeEnvironment.getApplication()
     private lateinit var config: PostHogAndroidConfig
@@ -251,10 +260,13 @@ class PostHogSinkTest {
     /** The SDK reports that the app was opened as it starts, or a moment later from the main thread. */
     @Test
     fun whoSignedOutBeforeTheStartIsNotReported() {
-        every { client.distinctId() } returns ALICE_UPPER
+        known = ALICE_UPPER
         val opened = event("Application Opened", emptyMap(), ALICE_UPPER)
         val sentMeanwhile = mutableListOf<PostHogEvent?>()
-        every { client.reset() } answers { sentMeanwhile += config.sends(opened) }
+        every { client.reset() } answers {
+            sentMeanwhile += config.sends(opened)
+            known = "anonymous after $known"
+        }
         val sink =
             PostHogSink(context, "dummy", client) {
                 config = it
@@ -290,7 +302,7 @@ class PostHogSinkTest {
 
     @Test
     fun identifiesTheUser() {
-        every { client.distinctId() } returns ALICE
+        known = ALICE
 
         sink.identify(ALICE)
 
@@ -301,7 +313,7 @@ class PostHogSinkTest {
     /** The SDK ignores `identify` while it knows somebody else, and would book Bob's events under Alice. */
     @Test
     fun aUserNeverInheritsTheIdentityOfTheOneBefore() {
-        every { client.distinctId() } returns ALICE
+        known = ALICE
 
         sink.identify(BOB)
 
@@ -322,5 +334,64 @@ class PostHogSinkTest {
             preferences.remove("deviceId")
             client.reset()
         }
+    }
+
+    /** The preferences as the SDK makes them, so that the name of their file is the SDK's too. */
+    private fun sinkWithRealPreferences(): PostHogSink {
+        val sink = PostHogSink(context, "dummy", client) {
+            config = it
+            it.cachePreferences =
+                Class.forName("com.posthog.android.internal.PostHogSharedPreferences")
+                    .getConstructor(
+                        Context::class.java,
+                        PostHogAndroidConfig::class.java,
+                        SharedPreferences::class.java
+                    )
+                    .newInstance(context, it, null) as PostHogPreferences
+        }
+        sink.start(signedOut = false)
+        val real = checkNotNull(config.cachePreferences)
+        real.setValue("distinctId", ALICE)
+        every { client.reset() } answers {
+            real.clear(emptyList())
+            known = "anonymous after $known"
+        }
+        return sink
+    }
+
+    private val savedPreferences = File(context.dataDir, "shared_prefs/posthog-android-dummy.xml")
+
+    /** Waiting for another file than the SDK's would prove nothing, and leave that file behind. */
+    @Test
+    fun onceResetIsDoneTheUserIsGoneFromTheFileOfTheSdk() {
+        val sink = sinkWithRealPreferences()
+
+        sink.reset()
+
+        assertFalse(ALICE in savedPreferences.readText())
+        assertEquals(listOf(savedPreferences), savedPreferences.parentFile?.listFiles()?.toList())
+    }
+
+    /** The SDK leaves the writing to another thread. A process that ends before it did starts again as the old user. */
+    @Test
+    fun resetFailsIfItCannotBeSaved() {
+        val sink = sinkWithRealPreferences()
+        val folder = checkNotNull(savedPreferences.parentFile).apply { mkdirs() }
+        assertTrue(folder.setWritable(false))
+        try {
+            assertThrows(IllegalStateException::class.java) { sink.reset() }
+        } finally {
+            folder.setWritable(true)
+        }
+        sink.reset()
+    }
+
+    /** It ignores the call when it could not start, and at the next launch it would go on as before. */
+    @Test
+    fun resetFailsIfTheSdkKeepsTheUser() {
+        known = ALICE
+        every { client.reset() } answers {}
+
+        assertThrows(IllegalStateException::class.java) { sink.reset() }
     }
 }

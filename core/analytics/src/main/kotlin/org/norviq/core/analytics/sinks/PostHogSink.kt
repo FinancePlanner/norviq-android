@@ -42,7 +42,7 @@ internal fun postHogConfig(key: String) = PostHogAndroidConfig(
 
 /** The one service that gets every event, its properties and the user. */
 internal class PostHogSink(
-    context: Context,
+    private val context: Context,
     key: String,
     private val client: PostHogInterface = PostHog,
     private val setUp: (PostHogAndroidConfig) -> Unit = { PostHogAndroid.setup(context, it) }
@@ -92,7 +92,15 @@ internal class PostHogSink(
 
     /** The SDK would keep the ID of the device: the first anonymous ID here, whoever that was. */
     override fun reset() {
+        val before = client.distinctId()
         config.cachePreferences?.remove(PostHogPreferences.DEVICE_ID)
         client.reset()
+        // An SDK that could not start ignores all this, and would know the user again at the next launch.
+        check(client.distinctId() != before) { "The user is still known" }
+        check(isSaved()) { "The user is still in the file" }
     }
+
+    /** Waits for what the SDK left to another thread to write: in Android all changes of one file take turns. */
+    private fun isSaved() =
+        context.getSharedPreferences("posthog-android-${config.projectToken}", Context.MODE_PRIVATE).edit().commit()
 }

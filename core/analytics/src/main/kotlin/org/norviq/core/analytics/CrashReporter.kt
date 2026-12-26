@@ -8,8 +8,10 @@ interface CrashReporter {
     /**
      * The UUID of the signed-in user, or null for nobody. Anything else counts as nobody. [Analytics] calls it when
      * somebody signs in or out.
+     *
+     * False if it did not work, and the reports still go out under the user before.
      */
-    fun setUser(userId: String?)
+    fun setUser(userId: String?): Boolean
 
     /**
      * Reports an error the app recovered from. One whose message can quote a server or a person should be
@@ -25,7 +27,7 @@ interface CrashReporter {
 internal object NoOpCrashReporter : CrashReporter {
     override fun start() = Unit
 
-    override fun setUser(userId: String?) = Unit
+    override fun setUser(userId: String?) = true
 
     override fun record(throwable: Throwable) = Unit
 

@@ -43,8 +43,9 @@ internal class RecordingCrashReporter : CrashReporter {
         calls += "start"
     }
 
-    override fun setUser(userId: String?) {
+    override fun setUser(userId: String?): Boolean {
         calls += "user $userId"
+        return true
     }
 
     override fun record(throwable: Throwable) {

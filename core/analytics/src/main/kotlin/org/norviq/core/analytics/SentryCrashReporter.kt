@@ -12,9 +12,11 @@ internal class SentryCrashReporter(
     private val init: (Sentry.OptionsConfiguration<SentryAndroidOptions>) -> Unit,
     private val scopes: () -> IScopes = Sentry::getCurrentScopes
 ) : CrashReporter {
-    override fun start() = guarded { init(settings) }
+    override fun start() {
+        guarded { init(settings) }
+    }
 
-    override fun setUser(userId: String?) = guarded {
+    override fun setUser(userId: String?): Boolean = guarded {
         val user = userId?.asUserId()?.let { User().apply { id = it } }
         with(scopes()) {
             setUser(user)
@@ -27,11 +29,13 @@ internal class SentryCrashReporter(
         }
     }
 
-    override fun record(throwable: Throwable) = guarded { scopes().captureException(throwable) }
-
-    override fun breadcrumb(message: String) = guarded { scopes().addBreadcrumb(message) }
-
-    private fun guarded(block: () -> Unit) {
-        attempt("Sentry", log, block)
+    override fun record(throwable: Throwable) {
+        guarded { scopes().captureException(throwable) }
     }
+
+    override fun breadcrumb(message: String) {
+        guarded { scopes().addBreadcrumb(message) }
+    }
+
+    private fun guarded(block: () -> Unit) = attempt("Sentry", log, block)
 }

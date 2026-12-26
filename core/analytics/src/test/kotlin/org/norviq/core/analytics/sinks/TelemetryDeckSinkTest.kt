@@ -14,6 +14,7 @@ import io.mockk.every
 import io.mockk.mockk
 import java.io.File
 import java.util.UUID
+import java.util.concurrent.TimeoutException
 import kotlin.concurrent.thread
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -138,6 +139,67 @@ class TelemetryDeckSinkTest {
         state.sessions.startNewSession(UUID.randomUUID())
     }
 
+    /** What [TelemetryDeckSink.reset] throws there, while the main thread goes on. */
+    private fun resetInTheBackground(sink: TelemetryDeckSink): Throwable? {
+        var failure: Throwable? = null
+        val caller = thread { failure = runCatching { sink.reset() }.exceptionOrNull() }
+        while (caller.isAlive) {
+            idle()
+            caller.join(10)
+        }
+        return failure
+    }
+
+    @Test
+    fun resetIsDoneOnlyWhenTheMainThreadIs() {
+        val sink = TelemetryDeckSink(context, APP_ID, log::add, state) {}
+        val id = anonymousId()
+        var isDone = false
+
+        val caller =
+            thread {
+                sink.reset()
+                isDone = true
+            }
+        caller.join(300)
+        assertFalse("The main thread has not even started on it", isDone)
+        idle()
+        caller.join()
+
+        assertTrue(isDone)
+        assertNotEquals(id, anonymousId())
+    }
+
+    @Test
+    fun resetFailsIfTheFilesStay() {
+        val sink = TelemetryDeckSink(context, APP_ID, log::add, state) {}
+        File(context.filesDir, "telemetrydeck/no file/x").mkdirs()
+
+        assertEquals(IllegalStateException::class.java, resetInTheBackground(sink)?.javaClass)
+    }
+
+    /** A main thread that is stuck must not hold up everything else for good. */
+    @Test
+    fun resetFailsIfTheMainThreadDoesNotAnswer() {
+        val state = TelemetryDeckState(File(context.filesDir, "telemetrydeck"), log::add, maxWaitMillis = 50)
+        val sink = TelemetryDeckSink(context, APP_ID, log::add, state) {}
+        var failure: Throwable? = null
+
+        thread { failure = runCatching { sink.reset() }.exceptionOrNull() }.join()
+
+        assertEquals(TimeoutException::class.java, failure?.javaClass)
+    }
+
+    @Test(timeout = 10_000)
+    fun resetOnTheMainThreadDoesNotWaitForItself() {
+        val sink = TelemetryDeckSink(context, APP_ID, log::add, state) {}
+        val id = anonymousId()
+
+        sink.reset()
+
+        assertNotEquals(id, anonymousId())
+    }
+
     @Test
     fun resetLeavesNothingOfTheUserBefore() {
         val sink = TelemetryDeckSink(context, APP_ID, log::add, state) { state.sessions.register(context, client) }
@@ -151,8 +213,7 @@ class TelemetryDeckSinkTest {
         assertNotNull(history()[PREVIOUS_LENGTH])
         val observers = lifecycle.observerCount
 
-        thread { sink.reset() }.join()
-        idle()
+        assertNull(resetInTheBackground(sink))
 
         assertNotEquals(id, anonymousId())
         assertNotEquals(session, checkNotNull(state.sessions.getCurrentSessionID()))

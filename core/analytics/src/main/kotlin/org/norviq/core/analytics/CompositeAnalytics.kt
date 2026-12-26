@@ -56,15 +56,14 @@ internal class CompositeAnalytics(
     override fun identify(userId: String) {
         val id = userId.asUserId() ?: return log("identify: not a UUID")
         synchronized(lock) {
-            attempt("crash reporter", log) { crashReporter.setUser(id) }
+            crashReporter.setUser(id)
             call(Call.Identify { if (it.accepts.identity) it.identify(id) })
         }
     }
 
     override fun reset(onForgotten: () -> Unit) {
         synchronized(lock) {
-            val told = attempt("crash reporter", log) { crashReporter.setUser(null) }
-            val reset = Call.Reset(if (told) onForgotten else ({}))
+            val reset = Call.Reset(if (crashReporter.setUser(null)) onForgotten else ({}))
             val calls = waiting
             if (calls == null) {
                 send(reset)

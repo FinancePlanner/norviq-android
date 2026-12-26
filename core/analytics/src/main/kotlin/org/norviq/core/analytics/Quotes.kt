@@ -86,7 +86,9 @@ private fun Throwable.quotesWhatItCouldNotRead() = this is SerializationExceptio
 /** This as a pattern. "main" does not hold the message "in", but a long one is found wherever it stands. */
 private fun String.asPattern(): String {
     val short = length < LONG_ENOUGH
-    val start = if (short && first().isLetterOrDigit()) "(?<![\\p{L}\\p{N}_])" else ""
-    val end = if (short && last().isLetterOrDigit()) "(?![\\p{L}\\p{N}_])" else ""
+    // An amount can have its currency right next to it. Only another digit makes it another number.
+    val neighbour = if (any(Char::isDigit)) "\\p{N}" else "[\\p{L}\\p{N}_]"
+    val start = if (short && first().isLetterOrDigit()) "(?<!$neighbour)" else ""
+    val end = if (short && last().isLetterOrDigit()) "(?!$neighbour)" else ""
     return start + Regex.escape(this) + end
 }

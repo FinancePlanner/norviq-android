@@ -188,7 +188,7 @@ class CompositeAnalyticsTest {
     fun resetSaysNothingIfTheCrashReporterStillKnowsTheUser() {
         val failing =
             object : CrashReporter by crashReporter {
-                override fun setUser(userId: String?) = error("no")
+                override fun setUser(userId: String?) = false
             }
         val analytics = CompositeAnalytics(listOf(sink), failing, StandardTestDispatcher(scheduler), log::add)
         val forgotten = mutableListOf<String>()
@@ -244,10 +244,11 @@ class CompositeAnalyticsTest {
             var other: Thread? = null
             val interrupted =
                 object : CrashReporter by crashReporter {
-                    override fun setUser(userId: String?) {
+                    override fun setUser(userId: String?): Boolean {
                         crashReporter.setUser(userId)
                         // The other call comes here, and gets all the time it needs if nothing holds it back.
                         if (other == null) other = thread { second(analytics) }.apply { join(300) }
+                        return true
                     }
                 }
             analytics = CompositeAnalytics(listOf(sink), interrupted, StandardTestDispatcher(scheduler), log::add)
@@ -327,7 +328,7 @@ class CompositeAnalyticsTest {
     fun aFailingCrashReporterDoesNotKeepTheOthersFromForgettingTheUser() {
         val failing =
             object : CrashReporter by crashReporter {
-                override fun setUser(userId: String?) = error("no")
+                override fun setUser(userId: String?) = false
             }
         val analytics = CompositeAnalytics(listOf(sink), failing, StandardTestDispatcher(scheduler), log::add)
 

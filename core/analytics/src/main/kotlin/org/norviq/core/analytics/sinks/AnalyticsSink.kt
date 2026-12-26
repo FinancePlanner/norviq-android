@@ -15,7 +15,7 @@ internal interface AnalyticsSink {
 
     fun identify(userId: String) = Unit
 
-    /** Forgets the user. */
+    /** Forgets the user, and throws if that failed. Once it returns, the next launch does not know them either. */
     fun reset() = Unit
 }
 

@@ -282,6 +282,12 @@ class SentryCrashReporterTest {
         reporter.breadcrumb("5 of 15, \u20ac5")
         reporter.record(ServerSaid("5", "HTTP 422"))
         assertTrue(sent.last(), "HTTP 422 of 15, \u20acHTTP 422" in sent.last())
+
+        // Letters next to it are a currency or a unit.
+        reporter.breadcrumb("bad amounts: 1234.56EUR, EUR1234.56, x_1234.56_x, 1234.561EUR")
+        reporter.record(ServerSaid("1234.56", "HTTP 422"))
+        val expected = "bad amounts: HTTP 422EUR, EURHTTP 422, x_HTTP 422_x, 1234.561EUR"
+        assertTrue(sent.last(), expected in sent.last())
     }
 
     @Test
@@ -460,6 +466,16 @@ class SentryCrashReporterTest {
         }
         assertTrue("\"device\"" in sent.first())
         assertTrue(BOB in sent.last())
+    }
+
+    @Test
+    fun saysWhetherItCouldForgetTheUser() {
+        assertTrue(reporter.setUser(ALICE))
+        assertTrue(reporter.setUser(null))
+
+        val broken = SentryCrashReporter(settings, log::add, init = {}, scopes = { throw NoClassDefFoundError("x") })
+        assertFalse(broken.setUser(null))
+        assertEquals(listOf("Sentry: java.lang.NoClassDefFoundError"), log)
     }
 
     /** Every report carries the ID of a trace, which stays the same until something starts a new one. */
