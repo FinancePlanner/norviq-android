@@ -1,6 +1,7 @@
 package org.norviq.app
 
 import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.ViewModelStore
 import app.cash.turbine.test
 import java.io.IOException
 import java.security.ProviderException
@@ -338,6 +339,29 @@ class MainViewModelTest {
         assertEquals(sessionOf(ALICE), session.read())
     }
 
+    /** They left the screen while it was signing out, came back, and chose to try again. */
+    @Test
+    fun aSignOutIsNotStillWaitingWhenTheUserHasChosenOtherwise() = scope.runTest {
+        val session = stuck(readMillis = 70_000)
+        val access = SessionAccess(session, session, session, backgroundScope)
+        val screen = ViewModelStore()
+        val first = viewModel(access, skipSplash = true).also { screen.put("first", it) }
+        access.read()
+        advanceTimeBy(15_001)
+        first.signOut()
+        advanceTimeBy(1_000)
+        screen.clear()
+
+        val second = viewModel(access, skipSplash = true)
+        runCurrent()
+        assertEquals(STORE_ERROR, second.phase)
+        second.readAgain()
+        advanceTimeBy(100_000)
+
+        assertEquals(SIGNED_IN, second.phase)
+        assertEquals(sessionOf(ALICE), session.read())
+    }
+
     @Test
     fun whoSignsOutDoesNotSeeTheSessionThatIsReadMeanwhile() = scope.runTest {
         val session = stuck(readMillis = 20_000).apply { clearMillis = 1_000 }
@@ -378,10 +402,17 @@ class MainViewModelTest {
 
     @Test
     fun aRefusalToClearTheDataIsShown() = scope.runTest {
-        val session = FakeSession(sessionOf(ALICE)).apply { readFailure = IOException("busy") }
+        val session = FakeSession(sessionOf(ALICE)).apply {
+            readFailure = IOException("busy")
+            clearFailure = IOException("busy")
+        }
         val viewModel = start(session, skipSplash = true)
         runCurrent()
         canBeCleared = false
+        viewModel.clearAppData()
+        assertEquals("Not before signing out has failed", 0, timesCleared)
+        viewModel.signOut()
+        runCurrent()
         viewModel.clearAppData()
         runCurrent()
         assertTrue(viewModel.state.value.clearFailed)

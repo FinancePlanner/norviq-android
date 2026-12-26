@@ -99,9 +99,9 @@ internal class MainViewModel @Inject constructor(
         }
     }
 
-    /** For a session file that can be neither read nor replaced. Android ends the app, or refuses. */
+    /** For a session file that can be neither read nor, as signing out has shown, replaced. Android can refuse it. */
     fun clearAppData() {
-        if (state.value.phase != Phase.STORE_ERROR) return
+        if (state.value.phase != Phase.STORE_ERROR || !wayOut.value.signOutFailed) return
         val hasWorked = appData.clear()
         wayOut.update { it.copy(clearFailed = !hasWorked) }
     }
