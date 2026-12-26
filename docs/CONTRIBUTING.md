@@ -4,8 +4,9 @@ Work on a branch, never on `main`. [CLAUDE.md](../CLAUDE.md) has the rules of th
 
 ## Checks
 
-`scripts/ci.sh` has every check. CI only prepares a machine and calls it, so what passes here passes
-there, with one open question: [the pictures](#pictures-of-the-screens).
+`scripts/ci.sh` has every check. CI only prepares a machine and calls it. One check is switched off
+there: [the pictures](#pictures-of-the-screens). There is no GitHub repository yet, so the workflows have
+never run; the script has, on the Mac and in a Linux container.
 
 | Part | What it finds |
 | --- | --- |
@@ -20,7 +21,7 @@ into the workflow alone.
 ### Two traps
 
 - After a change in `tools/detekt-rules`, run `./gradlew --stop`. The Gradle daemon keeps the old rules,
-  and new ones do not run without a word about it. This stops the daemons of this Gradle home only.
+  and new ones silently do not run. This stops the daemons of this Gradle home only.
 - `CodeDetektCannotRead` means that detekt did not find the type of something, so our rules would miss
   it. Write it so that detekt can (`serializer<X>()`, not `X.serializer()`), or put what it lacks on its
   classpath in `Detekt.kt`.

@@ -35,6 +35,8 @@ state of the work is in `.superpowers/sdd/`, which git ignores. Both are only on
 - Only `:app` depends on a feature module.
 - No gate is weakened to get something through: no baseline, no looser comparison, no blanket
   suppression.
+- Android Lint: every warning is an error, and `:app` checks all modules it takes in. Only a missing
+  translation is let through, as a note. Text written into a layout or a composable is an error.
 - No text in code. It comes from the iOS catalog, through `tools/strings`. The resource files are
   generated.
 - No color or size of the design system by hand either. `tools/tokens` generates them from the file that

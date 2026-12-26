@@ -30,7 +30,8 @@ jobs:
           distribution: temurin
           java-version: "21"
       # Everything Gradle downloads, Robolectric's Android too. What is missing is downloaded, and tried again if need be.
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: gradle
         with:
           path: |
             ~/.gradle/caches/modules-2/files-2.1
@@ -41,6 +42,16 @@ jobs:
         run: scripts/install-sdk.sh
       - name: Check
         run: scripts/ci.sh
+      # Also after a failure, or a run that ended on a refused download would begin with nothing again. What it has may be
+      # incomplete, so it gets another key, and the next run that passes saves all of it.
+      - name: Keep what was downloaded
+        if: ${{ !cancelled() && steps.gradle.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches/modules-2/files-2.1
+            ~/.gradle/wrapper
+          key: ${{ steps.gradle.outputs.cache-primary-key }}${{ job.status != 'success' && format('-failed-{0}-{1}', github.run_id, github.run_attempt) || '' }}
       - name: Keep the reports
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
