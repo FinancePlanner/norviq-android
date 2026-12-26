@@ -3,4 +3,8 @@
 <resources>
     <!-- Opens the app without an account. -->
     <string name="app_enter_shell">Enter shell</string>
+    <!-- Buttons of SavedStateActivity, which only ProcessDeathTest presses. -->
+    <string name="app_probe_end_session" translatable="false">End session</string>
+    <string name="app_probe_on_screen" translatable="false">%1$s on screen %2$d</string>
+    <string name="app_probe_in_view_model" translatable="false">%1$s in view model %2$d</string>
 </resources>

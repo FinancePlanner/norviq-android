@@ -15,6 +15,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -25,6 +26,7 @@ import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 import kotlinx.coroutines.launch
 import org.norviq.app.MainViewModel
+import org.norviq.app.R
 import org.norviq.app.ui.NorviqApp
 import org.norviq.app.ui.TabShell
 import org.norviq.core.common.AppEnvironment
@@ -53,7 +55,9 @@ class SavedStateActivity : ComponentActivity() {
                         listOf("Session A", "Session B").forEach { id ->
                             CommandButton(id) { lifecycleScope.launch { store.write(session(id)) } }
                         }
-                        CommandButton("End session") { lifecycleScope.launch { store.clear() } }
+                        CommandButton(stringResource(R.string.app_probe_end_session)) {
+                            lifecycleScope.launch { store.clear() }
+                        }
                     }
                     NorviqApp(
                         state = state,
@@ -95,7 +99,7 @@ private fun Counters(
     var onScreen by rememberSaveable { mutableIntStateOf(0) }
     val inViewModel by viewModel.count.collectAsStateWithLifecycle()
     Column {
-        CommandButton("$destination on screen $onScreen") { onScreen++ }
-        CommandButton("$destination in view model $inViewModel", viewModel::add)
+        CommandButton(stringResource(R.string.app_probe_on_screen, destination.name, onScreen)) { onScreen++ }
+        CommandButton(stringResource(R.string.app_probe_in_view_model, destination.name, inViewModel), viewModel::add)
     }
 }

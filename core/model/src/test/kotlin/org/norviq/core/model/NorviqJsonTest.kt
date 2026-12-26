@@ -2,6 +2,7 @@ package org.norviq.core.model
 
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
+import kotlinx.serialization.serializer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
 import org.junit.Test
@@ -17,18 +18,18 @@ class NorviqJsonTest {
 
     @Test
     fun defaultsAreSentAndNullsAreLeftOut() {
-        assertEquals("""{"a":0}""", NorviqJson.encodeToString(Request.serializer(), Request()))
+        assertEquals("""{"a":0}""", NorviqJson.encodeToString(serializer<Request>(), Request()))
     }
 
     @Test
     fun unknownKeysAreIgnoredAndUnknownValuesTakeTheDefault() {
-        assertEquals(Response(), NorviqJson.decodeFromString(Response.serializer(), """{"kind":"SWAP","new":1}"""))
+        assertEquals(Response(), NorviqJson.decodeFromString(serializer<Response>(), """{"kind":"SWAP","new":1}"""))
     }
 
     @Test
     fun inputIsNotLenient() {
         assertThrows(SerializationException::class.java) {
-            NorviqJson.decodeFromString(Request.serializer(), """{a:1}""")
+            NorviqJson.decodeFromString(serializer<Request>(), """{a:1}""")
         }
     }
 }

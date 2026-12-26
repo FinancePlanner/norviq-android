@@ -30,5 +30,9 @@ Compose:
 
 # tools/detekt-rules
 norviq:
+  CodeDetektCannotRead:
+    active: true
+  NoStringLiteralForOwnComposable:
+    active: true
   NoStringLiteralInComposable:
     active: true

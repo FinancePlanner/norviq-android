@@ -9,6 +9,12 @@ import dev.detekt.api.RuleSetProvider
 class NorviqRuleSetProvider : RuleSetProvider {
     override val ruleSetId = RuleSetId("norviq")
 
-    override fun instance(): RuleSet =
-        RuleSet(ruleSetId, mapOf(RuleName("NoStringLiteralInComposable") to ::NoStringLiteralInComposable))
+    override fun instance(): RuleSet = RuleSet(
+        ruleSetId,
+        mapOf(
+            RuleName("CodeDetektCannotRead") to ::CodeDetektCannotRead,
+            RuleName("NoStringLiteralForOwnComposable") to ::NoStringLiteralForOwnComposable,
+            RuleName("NoStringLiteralInComposable") to ::NoStringLiteralInComposable
+        )
+    )
 }

@@ -1,11 +1,19 @@
 package org.norviq.buildlogic
 
+import com.android.build.api.dsl.CommonExtension
+import com.android.build.api.variant.AndroidComponentsExtension
+import dev.detekt.gradle.Detekt
 import dev.detekt.gradle.extensions.DetektExtension
 import dev.detekt.gradle.extensions.FailOnSeverity
 import org.gradle.api.Project
+import org.gradle.api.tasks.compile.JavaCompile
 import org.gradle.kotlin.dsl.apply
 import org.gradle.kotlin.dsl.configure
 import org.gradle.kotlin.dsl.dependencies
+import org.gradle.kotlin.dsl.getByType
+import org.gradle.kotlin.dsl.named
+import org.gradle.kotlin.dsl.withType
+import org.jetbrains.kotlin.gradle.tasks.KotlinJvmCompile
 
 private const val RULES_PROJECT = ":tools:detekt-rules"
 
@@ -24,6 +32,24 @@ internal fun Project.configureDetekt() {
     }
     tasks.named("detekt") {
         dependsOn("detektMain", "detektTest")
+    }
+    pluginManager.withPlugin("com.android.base") { showBuildConfigToDetekt() }
+}
+
+/** AGP writes `BuildConfig` in Java, which detekt cannot read: it needs the compiled class. */
+private fun Project.showBuildConfigToDetekt() {
+    extensions.configure<AndroidComponentsExtension<*, *, *>>("androidComponents") {
+        onVariants(selector().withBuildType("debug")) {
+            if (extensions.getByType<CommonExtension>().buildFeatures.buildConfig != true) return@onVariants
+            tasks.withType<Detekt>().configureEach {
+                if (name != "detektDebug") return@configureEach
+                val kotlin = tasks.named<KotlinJvmCompile>("compileDebugKotlin")
+                val java = tasks.named<JavaCompile>("compileDebugJavaWithJavac")
+                // Adding to the class path drops detekt's own, which is the first two.
+                classpath.from(kotlin.flatMap { it.destinationDirectory }, kotlin.map { it.libraries })
+                classpath.from(java.flatMap { it.destinationDirectory })
+            }
+        }
     }
 }
 
