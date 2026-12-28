@@ -25,6 +25,11 @@ import org.norviq.core.datastore.SettingsRepository
 /** An extra of the launch intent that leaves out the splash. Only debug builds look at it. */
 internal const val SKIP_SPLASH = "ui_test_skip_splash"
 
+/** Equal to the same choice made on another screen, which a lambda would not be. [SessionAccess.signOut] compares. */
+private data class ChangeEnvironment(val settings: SettingsRepository, val to: AppEnvironment) : suspend () -> Unit {
+    override suspend fun invoke() = settings.setEnvironment(to)
+}
+
 @HiltViewModel
 internal class MainViewModel @Inject constructor(
     /** Holds the extras of the launch intent too. */
@@ -128,7 +133,7 @@ internal class MainViewModel @Inject constructor(
     fun changeEnvironment(environment: AppEnvironment, sessionId: String?) {
         val now = state.value
         if (now.phase == Phase.SIGNED_IN && environment != now.environment) {
-            endSession(sessionId) { settings.setEnvironment(environment) }
+            endSession(sessionId, ChangeEnvironment(settings, environment))
         }
     }
 

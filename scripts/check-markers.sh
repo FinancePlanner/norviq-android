@@ -21,7 +21,8 @@ trap 'rm -rf "$scratch"' EXIT
 package=org.norviq.core.network
 definitions=core/network/src/main/kotlin/org/norviq/core/network/CallMarkers.kt
 dexdump="$(find "$ANDROID_HOME/build-tools" -name dexdump | sort | tail -1)"
-markers="$(sed -n 's/^annotation class \([A-Za-z]*\).*/\1/p' "$definitions")"
+# With whatever stands before it on the line, such as internal, but not in a comment.
+markers="$(sed -n 's/^[^/*]*annotation class \([A-Za-z]*\).*/\1/p' "$definitions")"
 if [ -z "$markers" ]; then
     echo "No annotation class in $definitions" >&2
     exit 1
@@ -33,12 +34,20 @@ for build in release beta; do
     unzip -q "app/build/outputs/apk/$build/app-$build-unsigned.apk" 'classes*.dex' -d "$scratch/$build"
     for dex in "$scratch/$build"/*.dex; do "$dexdump" -a "$dex"; done >"$scratch/$build.txt"
     for marker in $markers; do
+        # 1 is "not found", and more is an error: with submodule.recurse on, as ~/.gitconfig can have it, git refuses.
+        searched=0
+        git -c submodule.recurse=false grep -qwF --untracked -e "@$marker" -e "@$package.$marker" \
+            -- '*/src/main/*.kt' || searched=$?
+        if [ "$searched" -gt 1 ]; then
+            echo "Git could not search for @$marker (exit $searched), so nobody knows whether a method carries it." >&2
+            exit 1
+        fi
         # What R8 calls it.
         name="$(sed -n "s/^$package\.$marker -> \(.*\):$/\1/p" "app/build/outputs/mapping/$build/mapping.txt" | tr . /)"
         if [ -z "$name" ] || ! grep -qF "Class descriptor  : 'L$name;'" "$scratch/$build.txt"; then
             echo "$build: @$marker is gone. See core/network/consumer-rules.pro." >&2
             status=1
-        elif ! git grep -qwF --untracked "@$marker" -- '*/src/main/*.kt'; then
+        elif [ "$searched" -eq 1 ]; then
             echo "$build: @$marker is there. No method carries it yet."
         elif grep -qF "VISIBILITY_RUNTIME L$name;" "$scratch/$build.txt"; then
             echo "$build: @$marker is there, and on a method."

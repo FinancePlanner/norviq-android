@@ -35,6 +35,7 @@ import org.norviq.app.start.SessionAccess
 import org.norviq.app.start.SignOut
 import org.norviq.app.start.SplashTime
 import org.norviq.core.common.AppEnvironment.LOCAL
+import org.norviq.core.common.AppEnvironment.PRODUCTION
 import org.norviq.core.common.AppEnvironment.STAGING
 import org.robolectric.RobolectricTestRunner
 
@@ -130,6 +131,53 @@ class SessionEndingTest {
     }
 
     @Test
+    fun theSameEnvironmentChosenOnBothScreensFailsOnNeither() = scope.runTest {
+        val access = accessTo(FakeSession(sessionOf(ALICE)).apply { clearMillis = 1_000 })
+        val first = screenOn(access)
+        val second = screenOn(access)
+        runCurrent()
+        first.changeEnvironment(STAGING, "session of $ALICE")
+        second.changeEnvironment(STAGING, "session of $ALICE")
+        advanceTimeBy(1_001)
+
+        assertEquals(STAGING, environment)
+        assertFalse(first.state.value.environmentFailed)
+        assertFalse("It has changed to what was chosen here", second.state.value.environmentFailed)
+        assertFalse(second.state.value.isWorking)
+    }
+
+    @Test
+    fun theSameEnvironmentChosenOnBothScreensFailsOnBoth() = scope.runTest {
+        val access = accessTo(FakeSession(sessionOf(ALICE)).apply { clearMillis = 1_000 })
+        val first = screenOn(access)
+        val second = screenOn(access)
+        runCurrent()
+        settings.failure = IOException("disk")
+        first.changeEnvironment(STAGING, "session of $ALICE")
+        second.changeEnvironment(STAGING, "session of $ALICE")
+        advanceTimeBy(1_001)
+
+        assertEquals(LOCAL, environment)
+        assertTrue(first.state.value.environmentFailed)
+        assertTrue(second.state.value.environmentFailed)
+    }
+
+    @Test
+    fun anotherEnvironmentThanTheFirstScreenChoseIsSaidToHaveFailed() = scope.runTest {
+        val access = accessTo(FakeSession(sessionOf(ALICE)).apply { clearMillis = 1_000 })
+        val first = screenOn(access)
+        val second = screenOn(access)
+        runCurrent()
+        first.changeEnvironment(STAGING, "session of $ALICE")
+        second.changeEnvironment(PRODUCTION, "session of $ALICE")
+        advanceTimeBy(1_001)
+
+        assertEquals(STAGING, environment)
+        assertFalse(first.state.value.environmentFailed)
+        assertTrue(second.state.value.environmentFailed)
+    }
+
+    @Test
     fun pressingTwiceIsPressingOnce() = scope.runTest {
         val screen = screenOn(accessTo(FakeSession(sessionOf(ALICE)).apply { clearMillis = 1_000 }))
         runCurrent()
@@ -151,6 +199,34 @@ class SessionEndingTest {
         runCurrent()
         work.cancel()
 
+        assertEquals(SignOut.FAILED, result.await())
+        assertFalse(access.current.first().isEnding)
+    }
+
+    @Test
+    fun nobodyWaitsForeverWhenTheWorkWasCutOffBefore() = scope.runTest {
+        val session = FakeSession(sessionOf(ALICE))
+        val work = CoroutineScope(coroutineContext + Job())
+        val access = SessionAccess(session, session, session, work)
+        work.cancel()
+        val result = access.signOut()
+        runCurrent()
+
+        assertTrue(result.isCompleted)
+        assertEquals(SignOut.FAILED, result.await())
+        assertFalse(access.current.first().isEnding)
+    }
+
+    @Test
+    fun nobodyWaitsForeverWhenTheWorkIsCutOffBeforeItRuns() = scope.runTest {
+        val session = FakeSession(sessionOf(ALICE))
+        val work = CoroutineScope(coroutineContext + Job())
+        val access = SessionAccess(session, session, session, work)
+        val result = access.signOut()
+        work.cancel()
+        runCurrent()
+
+        assertTrue(result.isCompleted)
         assertEquals(SignOut.FAILED, result.await())
         assertFalse(access.current.first().isEnding)
     }

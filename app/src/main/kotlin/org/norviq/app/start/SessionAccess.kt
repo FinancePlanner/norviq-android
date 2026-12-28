@@ -64,7 +64,7 @@ internal class SessionAccess @Inject constructor(
     private var last: Deferred<Boolean>? = null
 
     /** A sign-out under way, whichever screen has asked for it. [before] is what the state was when it began. */
-    private class Ending(val before: SessionState) {
+    private class Ending(val before: SessionState, val follow: (suspend () -> Unit)?) {
         val result = CompletableDeferred<SignOut>()
     }
 
@@ -116,27 +116,29 @@ internal class SessionAccess @Inject constructor(
      * screen that asked for it, and each part has its limit.
      *
      * There is one at a time, and [current] shows it from the moment this returns. Whoever asks before that is over
-     * gets the same end of the session, but what they wanted to follow is not going to happen, and counts as failed.
+     * gets the same end of the session. If they want the same to [follow], as `==` has it, they get how that went too.
+     * Anything else is not going to happen, and counts as failed.
      */
     fun signOut(follow: (suspend () -> Unit)? = null): Deferred<SignOut> {
-        val mine = Ending(monitor.state.value)
+        val mine = Ending(monitor.state.value, follow)
         val other = ending.getAndUpdate { it ?: mine }
-        scope.launch {
-            var result = SignOut.FAILED
-            try {
-                result = if (other == null) endAnd(follow) else other.resultWithout(follow)
-            } finally {
-                if (other == null) ending.value = null
-                mine.result.complete(result)
-            }
+        var result = SignOut.FAILED
+        val work = scope.launch { result = if (other == null) endAnd(follow) else other.resultFor(follow) }
+        // Not in a finally, which is never reached when the scope is cancelled before the work first runs.
+        work.invokeOnCompletion {
+            if (other == null) ending.value = null
+            mine.result.complete(result)
         }
         return mine.result
     }
 
-    private suspend fun Ending.resultWithout(follow: (suspend () -> Unit)?): SignOut = when {
-        result.await() == SignOut.FAILED -> SignOut.FAILED
-        follow != null -> SignOut.FOLLOW_UP_FAILED
-        else -> SignOut.DONE
+    private suspend fun Ending.resultFor(wanted: (suspend () -> Unit)?): SignOut {
+        val first = result.await()
+        return when {
+            first == SignOut.FAILED || wanted == follow -> first
+            wanted != null -> SignOut.FOLLOW_UP_FAILED
+            else -> SignOut.DONE
+        }
     }
 
     private suspend fun endAnd(follow: (suspend () -> Unit)?): SignOut = when {
