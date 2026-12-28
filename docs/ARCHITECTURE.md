@@ -32,7 +32,8 @@ fun readAgain() = session.read()
 - Nothing happens "once" beside the state. That something failed is a field, which a function of the
   view model clears.
 - What the user has typed or chosen, and would miss after Android ended the process, is in
-  `rememberSaveable` or `SavedStateHandle`.
+  `rememberSaveable` or `SavedStateHandle`. Never a password: both are written to the instance state,
+  which Android keeps outside the app.
 - View models of signed-in screens live as long as one session (`SessionScope`), so nobody finds what
   the last one left. Those of signed-out screens live until somebody signs in.
 - A composable of a screen takes the state and functions, not the view model. So a test or a picture can

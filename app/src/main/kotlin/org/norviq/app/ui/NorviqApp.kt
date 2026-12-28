@@ -14,6 +14,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.SaveableStateHolder
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -24,6 +25,9 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.lifecycle.viewmodel.ViewModelStoreProvider
+import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
+import java.util.UUID
 import org.norviq.app.MainUiState
 import org.norviq.app.Phase
 import org.norviq.core.designsystem.theme.NorviqTheme
@@ -31,11 +35,14 @@ import org.norviq.core.designsystem.theme.NorviqTheme
 /** As on iOS, where the splash fades into what comes next. */
 private const val FADE_MILLIS = 400
 
-/** What is on the screen. The next session is another screen, even if nothing was shown between the two. */
-private data class Shown(val phase: Phase, val sessionId: String?) {
-    /** Whose screens these are: those of a session, or of nobody while signed out. */
-    val owner: String get() = sessionId.orEmpty()
+/** As many can be on the screen at once: signed in and out again before the first has faded out. */
+private const val OWNERS_KEPT = 3
 
+/**
+ * What is on the screen, and whose it is: the id of a session, or of a visit to the signed-out screens. The next one is
+ * another screen, even if nothing was shown between the two.
+ */
+private data class Shown(val phase: Phase, val owner: String) {
     /** What screens save is found again by this, also in the next process. There an enum has another hash. */
     val key: String get() = "${phase.name} $owner"
 }
@@ -51,7 +58,8 @@ internal fun NorviqApp(
     signedOut: @Composable () -> Unit = { SignedOutScreen() },
     signedIn: @Composable (isLeaving: Boolean) -> Unit
 ) {
-    val current = Shown(state.phase, state.sessionId)
+    val visit = rememberVisit(state.phase)
+    val current = Shown(state.phase, if (state.phase == Phase.SIGNED_OUT) visit else state.sessionId.orEmpty())
     Surface(modifier.fillMaxSize(), color = NorviqTheme.colors.page) {
         val states = rememberScreenStates(current)
         val transition = updateTransition(current, label = "phase")
@@ -84,13 +92,26 @@ internal fun NorviqApp(
 }
 
 /**
+ * An id for this visit to the signed-out screens, which a new activity and a new process find again. There is another
+ * one as soon as somebody is signed in, even if only the next activity sees it.
+ */
+@Composable
+private fun rememberVisit(phase: Phase): String =
+    rememberSaveable(phase == Phase.SIGNED_IN) { UUID.randomUUID().toString() }
+
+/**
  * What the screens of a session have saved, and those of a visit to the signed-out screens. It stays until it is known
  * that the session or the visit has ended, for a new process has to read the session first. That can have ended before
  * the process began, so what comes back is looked at too.
+ *
+ * Their view models go with them. [SessionScope] sees to that, but not while the activity is made anew. What it has
+ * left is found by the ids of the last owners.
  */
 @Composable
 private fun rememberScreenStates(current: Shown): SaveableStateHolder {
     val states = rememberSaveableStateHolder()
+    val activity = checkNotNull(LocalViewModelStoreOwner.current)
+    var owners by rememberSaveable { mutableStateOf(emptyList<String>()) }
     if (current.phase == Phase.SIGNED_IN || current.phase == Phase.SIGNED_OUT) {
         SideEffect {
             (states.keys - current.owner).forEach { ended ->
@@ -99,6 +120,9 @@ private fun rememberScreenStates(current: Shown): SaveableStateHolder {
                 // was saved the last time the app went to the background goes with the second.
                 states.removeState(ended)
             }
+            if (current.owner !in owners) owners = (owners + current.owner).takeLast(OWNERS_KEPT)
+            // Does nothing to one that is still fading out.
+            (owners - current.owner).forEach { ViewModelStoreProvider(activity, it).clearAllKeys() }
         }
     }
     return states

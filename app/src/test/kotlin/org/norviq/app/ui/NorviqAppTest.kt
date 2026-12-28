@@ -281,6 +281,86 @@ class NorviqAppTest {
         assertEquals("", typedToSignIn)
     }
 
+    private fun typeOnTheSignedOutScreen(): Portfolio {
+        show(phase(Phase.SIGNED_OUT))
+        compose.onNodeWithText("E-mail").performClick()
+        compose.waitForIdle()
+        assertEquals(TYPED, typedToSignIn)
+        return form
+    }
+
+    private fun assertNothingIsLeftOf(first: Portfolio) {
+        val wasCleared = first.isCleared
+        show(phase(Phase.SIGNED_OUT))
+        assertNotSame("The form of the person before", first, form)
+        assertEquals(null, form.saved.get<String>(SEARCHED))
+        assertEquals("", typedToSignIn)
+        assertTrue("It has to go before the next visit too", wasCleared)
+    }
+
+    /** The phone is turned just as the user has signed in. */
+    @Test
+    fun aVisitEndsThoughItsActivityIsMadeAnewDuringTheFade() {
+        val first = typeOnTheSignedOutScreen()
+
+        fadeHalfwayTo(signedInAs("Alice"))
+        compose.activityRule.scenario.recreate()
+        showTheApp()
+        finishTheFade()
+
+        assertNothingIsLeftOf(first)
+    }
+
+    /** The user signs in with the browser in front of the app, and Android makes the activity anew behind it. */
+    @Test
+    fun aVisitEndsThoughOnlyTheNextActivitySeesTheSession() {
+        val first = typeOnTheSignedOutScreen()
+
+        compose.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+        compose.activityRule.scenario.recreate()
+        // A stopped activity on a phone draws nothing, but this one would. So it hears of it when it is gone.
+        state = signedInAs("Alice")
+        compose.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        showTheApp()
+        compose.waitForIdle()
+
+        assertNothingIsLeftOf(first)
+    }
+
+    @Test
+    fun aVisitEndsWithASessionShorterThanTheFade() {
+        val first = typeOnTheSignedOutScreen()
+
+        fadeHalfwayTo(signedInAs("Alice"))
+        fadeHalfwayTo(phase(Phase.SIGNED_OUT))
+        finishTheFade()
+
+        assertNothingIsLeftOf(first)
+    }
+
+    /** Its view models hold what the user owns. Nothing finds them again, but they would stay in memory. */
+    @Test
+    fun aSessionIsClearedThoughItsActivityIsMadeAnewDuringTheFade() {
+        show(signedInAs("Alice"))
+        val hers = portfolio
+
+        fadeHalfwayTo(phase(Phase.SIGNED_OUT))
+        compose.activityRule.scenario.recreate()
+        showTheApp()
+        finishTheFade()
+
+        assertTrue(hers.isCleared)
+    }
+
+    @Test
+    fun aSessionWithoutAnIdIsNotTakenForAVisit() {
+        val first = typeOnTheSignedOutScreen()
+
+        show(phase(Phase.SIGNED_IN, ""))
+
+        assertNothingIsLeftOf(first)
+    }
+
     @Test
     fun aViewModelOfTheSignedOutScreenOutlivesItsActivity() {
         show(phase(Phase.SIGNED_OUT))
