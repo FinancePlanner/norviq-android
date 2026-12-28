@@ -20,11 +20,11 @@ at, which the files name in their header. --check takes it from that header.
   entry is ever removed, so it is never given to another key either.
 - keep-stale.json lists the keys the catalog marks stale that the iOS source still uses.
 - overrides.json gives the Android text, in both languages, where the iOS one does not work: it names
-  something only Apple has, or carries Markdown or inflection that Android would print. "allow" lists
-  the keys whose Apple wording is right on Android too. "drops" lists, by number, the arguments of the
-  key that the override leaves out, such as an English plural "s". The texts name what stays by the
-  key's numbers. The resource numbers it from 1 again, so a caller passes only what is left, in the
-  key's order, whichever argument was dropped.
+  something only Apple has, carries Markdown or inflection that Android would print, or is wrong until
+  the catalog is corrected. "allow" lists the keys whose Apple wording is right on Android too. "drops"
+  lists, by number, the arguments of the key that the override leaves out, such as an English plural
+  "s". The texts name what stays by the key's numbers. The resource numbers it from 1 again, so a
+  caller passes only what is left, in the key's order, whichever argument was dropped.
 - generated.sha256 holds a hash of what the import read here and of all it wrote. Whoever has no iOS catalog, such as
   CI, sees by it that a file was edited by hand, or that the import was not run again.
 
