@@ -164,26 +164,30 @@ dependencies, and Robolectric runs offline: `Robolectric.kt` in `build-logic`.
 
 ### When Maven Central answers 429
 
-`org.robolectric:nativeruntime-dist-compat` is one file of 165 MB, and Maven Central refuses it (429) for
-hours to an address that has downloaded much. With an empty Gradle home, take that one file from the
-Gradle home of the SSD:
+Maven Central refuses (429) large files for hours to an address that has downloaded much. So far it refused two of
+Robolectric: `nativeruntime-dist-compat` (165 MB) and Android 11 (127 MB). With an empty Gradle home, take such files
+from the Gradle home of the SSD:
 
 ```sh
 source scripts/env.sh
 export NORVIQ_LOCAL_MAVEN=/Volumes/PortableSSD/Android/local-maven
-folder="$NORVIQ_LOCAL_MAVEN/org/robolectric/nativeruntime-dist-compat/1.0.20"
-mkdir -p "$folder"
-cp "$GRADLE_USER_HOME"/caches/modules-2/files-2.1/org.robolectric/nativeruntime-dist-compat/1.0.20/*/* "$folder"
-shasum "$folder"/*.jar
+cache="$GRADLE_USER_HOME/caches/modules-2/files-2.1/org.robolectric"
+folder="$NORVIQ_LOCAL_MAVEN/org/robolectric"
+for library in nativeruntime-dist-compat/1.0.20 android-all-instrumented/11-robolectric-6757853-i7; do
+    mkdir -p "$folder/$library"
+    cp "$cache/$library"/*/* "$folder/$library"
+done
+shasum "$folder"/*/*/*.jar
 ```
 
-The hash must be the one Maven Central publishes, at
+Each hash must be the one Maven Central publishes, at the address of the file with `.sha1` after it, such as
 <https://repo1.maven.org/maven2/org/robolectric/nativeruntime-dist-compat/1.0.20/nativeruntime-dist-compat-1.0.20.jar.sha1>.
-Then add the init script to the build. It takes that file from the folder and everything else from the
-network, and Gradle checks its checksum as always:
+Then add the init script to the build. Every library that lies in the folder with its `.pom` comes from there, in that
+version, and from nowhere else; everything else comes from the network. Gradle checks the checksums as always. Gradle
+plugins are not looked for in the folder.
 
 ```sh
-./gradlew -I gradle/local-nativeruntime.init.gradle.kts :core:datastore:testDebugUnitTest
+./gradlew -I gradle/local-maven.init.gradle.kts :core:datastore:testDebugUnitTest
 ```
 
 `scripts/ci.sh` adds it by itself when `NORVIQ_LOCAL_MAVEN` is set.

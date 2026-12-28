@@ -84,8 +84,8 @@ was_refused() {
 
 gradle() {
     local try log="$scratch/gradle.log" from=()
-    # docs/dependencies.md: one large file from a folder, for a run with an empty Gradle home.
-    [ -n "${NORVIQ_LOCAL_MAVEN:-}" ] && from=(-I gradle/local-nativeruntime.init.gradle.kts)
+    # docs/dependencies.md: the large files from a folder, for a run with an empty Gradle home.
+    [ -n "${NORVIQ_LOCAL_MAVEN:-}" ] && from=(-I gradle/local-maven.init.gradle.kts)
     for try in 1 2 3 4; do
         ./gradlew --continue "${from[@]+"${from[@]}"}" "$@" 2>&1 | tee "$log"
         [ "${PIPESTATUS[0]}" -eq 0 ] && return 0
