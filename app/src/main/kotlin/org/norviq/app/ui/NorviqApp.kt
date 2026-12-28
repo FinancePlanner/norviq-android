@@ -33,8 +33,11 @@ private const val FADE_MILLIS = 400
 
 /** What is on the screen. The next session is another screen, even if nothing was shown between the two. */
 private data class Shown(val phase: Phase, val sessionId: String?) {
+    /** Whose screens these are: those of a session, or of nobody while signed out. */
+    val owner: String get() = sessionId.orEmpty()
+
     /** What screens save is found again by this, also in the next process. There an enum has another hash. */
-    val key: String get() = "${phase.name} ${sessionId.orEmpty()}"
+    val key: String get() = "${phase.name} $owner"
 }
 
 /** The screens of [signedIn] are told when they are on their way out, to take away any window of their own. */
@@ -50,7 +53,7 @@ internal fun NorviqApp(
 ) {
     val current = Shown(state.phase, state.sessionId)
     Surface(modifier.fillMaxSize(), color = NorviqTheme.colors.page) {
-        val sessions = rememberSessionStates(current)
+        val states = rememberScreenStates(current)
         val transition = updateTransition(current, label = "phase")
         transition.Crossfade(animationSpec = tween(FADE_MILLIS), contentKey = { it.key }) { shown ->
             val isLeaving = shown != current
@@ -69,12 +72,11 @@ internal fun NorviqApp(
                             onClearAppData = onClearAppData
                         )
 
-                    Phase.SIGNED_OUT -> signedOut()
+                    Phase.SIGNED_OUT ->
+                        states.SaveableStateProvider(shown.owner) { SessionScope(shown.owner) { signedOut() } }
 
                     Phase.SIGNED_IN ->
-                        sessions.SaveableStateProvider(shown.sessionId.orEmpty()) {
-                            SessionScope(shown.sessionId.orEmpty()) { signedIn(isLeaving) }
-                        }
+                        states.SaveableStateProvider(shown.owner) { SessionScope(shown.owner) { signedIn(isLeaving) } }
                 }
             }
         }
@@ -82,15 +84,16 @@ internal fun NorviqApp(
 }
 
 /**
- * What the screens of a session have saved. It stays until it is known that the session has ended, for a new process
- * has to read the session first. That can have ended before the process began, so what comes back is looked at too.
+ * What the screens of a session have saved, and those of a visit to the signed-out screens. It stays until it is known
+ * that the session or the visit has ended, for a new process has to read the session first. That can have ended before
+ * the process began, so what comes back is looked at too.
  */
 @Composable
-private fun rememberSessionStates(current: Shown): SaveableStateHolder {
+private fun rememberScreenStates(current: Shown): SaveableStateHolder {
     val states = rememberSaveableStateHolder()
     if (current.phase == Phase.SIGNED_IN || current.phase == Phase.SIGNED_OUT) {
         SideEffect {
-            (states.keys - current.sessionId).filterNotNull().forEach { ended ->
+            (states.keys - current.owner).forEach { ended ->
                 states.removeState(ended)
                 // While its screens are still fading out, the first time only stops them from being saved again. What
                 // was saved the last time the app went to the background goes with the second.

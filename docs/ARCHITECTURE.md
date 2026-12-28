@@ -34,7 +34,7 @@ fun readAgain() = session.read()
 - What the user has typed or chosen, and would miss after Android ended the process, is in
   `rememberSaveable` or `SavedStateHandle`.
 - View models of signed-in screens live as long as one session (`SessionScope`), so nobody finds what
-  the last one left.
+  the last one left. Those of signed-out screens live until somebody signs in.
 - A composable of a screen takes the state and functions, not the view model. So a test or a picture can
   draw any state.
 

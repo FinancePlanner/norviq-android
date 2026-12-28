@@ -11,6 +11,9 @@ import androidx.lifecycle.viewmodel.compose.rememberViewModelStoreProvider
  * Gives [content] view models of its own, so that nothing of one session is there for the next. They go when [content]
  * does, but outlive the activity when that is made anew. The activity itself would keep one view model for everybody
  * who signs in while it is open. What they save is kept by whoever calls this, and it has to be removed there.
+ *
+ * Being signed out is a session of nobody, with an empty [sessionId]: what was typed to sign in is not there after the
+ * next sign-out.
  */
 @Composable
 internal fun SessionScope(sessionId: String, content: @Composable () -> Unit) {

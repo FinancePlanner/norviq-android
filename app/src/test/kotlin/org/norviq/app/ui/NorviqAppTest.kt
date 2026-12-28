@@ -67,7 +67,7 @@ class NorviqAppTest {
     private val pressed = mutableListOf<String>()
     private var state by mutableStateOf(phase(Phase.STORE_ERROR))
 
-    /** As a screen of the signed-in user would have one. */
+    /** As a screen would have one, signed in or signed out. */
     class Portfolio(val saved: SavedStateHandle) : ViewModel() {
         var isCleared = false
 
@@ -80,6 +80,10 @@ class NorviqAppTest {
 
     /** What a screen keeps without a view model. */
     private lateinit var typed: String
+
+    /** The same two on the signed-out screen. */
+    private lateinit var form: Portfolio
+    private lateinit var typedToSignIn: String
     private val focus = FocusRequester()
     private var isFocused = false
 
@@ -95,6 +99,7 @@ class NorviqAppTest {
                 onReadAgain = { pressed += "again" },
                 onSignOut = { pressed += "sign out" },
                 onClearAppData = { pressed += "clear" },
+                signedOut = { SignedOut() },
                 signedIn = { SignedIn() }
             )
         }
@@ -118,6 +123,25 @@ class NorviqAppTest {
             ) { Text("Portfolio") }
             // Unlike a button, this can have the focus on a touch screen, as a text field can.
             Box(Modifier.size(1.dp).focusRequester(focus).onFocusChanged { isFocused = it.isFocused }.focusable())
+        }
+    }
+
+    @Composable
+    private fun SignedOut(current: Portfolio = viewModel { Portfolio(createSavedStateHandle()) }) {
+        var text by rememberSaveable { mutableStateOf("") }
+        val shown = text
+        SideEffect {
+            form = current
+            typedToSignIn = shown
+        }
+        Column {
+            Text("Signed out")
+            TextButton(
+                onClick = {
+                    text += TYPED
+                    current.saved[SEARCHED] = SEARCHED
+                }
+            ) { Text("E-mail") }
         }
     }
 
@@ -237,6 +261,42 @@ class NorviqAppTest {
         assertEquals(false, portfolio.isCleared)
     }
 
+    /** An e-mail and a password are typed there. */
+    @Test
+    fun aViewModelServesOneVisitToTheSignedOutScreenOnly() {
+        show(phase(Phase.SIGNED_OUT))
+        compose.onNodeWithText("E-mail").performClick()
+        compose.waitForIdle()
+        val first = form
+        assertEquals(TYPED, typedToSignIn)
+
+        show(signedInAs("Alice"))
+        assertTrue(first.isCleared)
+        val meanwhile = saved()
+        assertFalse(meanwhile.has(TYPED) || meanwhile.has(SEARCHED))
+
+        show(phase(Phase.SIGNED_OUT))
+        assertNotSame(first, form)
+        assertFalse(form.isCleared)
+        assertEquals("", typedToSignIn)
+    }
+
+    @Test
+    fun aViewModelOfTheSignedOutScreenOutlivesItsActivity() {
+        show(phase(Phase.SIGNED_OUT))
+        compose.onNodeWithText("E-mail").performClick()
+        compose.waitForIdle()
+        val before = form
+
+        compose.activityRule.scenario.recreate()
+        showTheApp()
+        compose.waitForIdle()
+
+        assertSame(before, form)
+        assertFalse(form.isCleared)
+        assertEquals(TYPED, typedToSignIn)
+    }
+
     /** What Android would keep of the activity if it ended the process now. */
     private fun saved(): ByteArray {
         val state = Bundle()
@@ -302,6 +362,37 @@ class NorviqAppTest {
         assertEquals(TYPED, typed)
         assertEquals(SEARCHED, portfolio.saved.get<String>(SEARCHED))
         third.end()
+    }
+
+    @Test
+    fun theSignedOutScreenFindsWhatWasTypedInTheNextProcess() {
+        show(phase(Phase.SIGNED_OUT))
+        compose.onNodeWithText("E-mail").performClick()
+        val before = saved()
+        compose.activityRule.scenario.close()
+
+        val activity = startAgainFrom(before)
+        show(phase(Phase.SIGNED_OUT))
+
+        assertEquals(TYPED, typedToSignIn)
+        assertEquals(SEARCHED, form.saved.get<String>(SEARCHED))
+        activity.end()
+    }
+
+    /** The process ended just as the session was saved, before the app could show it. */
+    @Test
+    fun whatWasTypedToSignInIsNotKeptForTheSession() {
+        show(phase(Phase.SIGNED_OUT))
+        compose.onNodeWithText("E-mail").performClick()
+        val before = saved()
+        assertTrue(before.has(TYPED) && before.has(SEARCHED))
+
+        val activity = startAgainFrom(before)
+        show(signedInAs("Alice"))
+        val after = activity.saved()
+
+        assertFalse(after.has(TYPED) || after.has(SEARCHED))
+        activity.end()
     }
 
     @Test
