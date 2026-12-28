@@ -17,6 +17,8 @@ dependencies {
 
     // Only an emulator or a phone has a Keystore.
     androidTestImplementation(libs.androidx.test.monitor)
+    // For InstantOnDeviceTest: core/model has no Android, and so no test on a device.
+    androidTestImplementation(projects.core.model)
     androidTestImplementation(libs.junit4)
     androidTestRuntimeOnly(libs.androidx.test.runner)
 }
