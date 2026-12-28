@@ -60,6 +60,13 @@ class ManifestTest {
     }
 
     @Test
+    fun theAppMayUseTheNetwork() = forEachBuildType { buildType ->
+        val permissions = manifest(buildType).all("uses-permission").map { it.getAttributeNS(ANDROID, "name") }
+
+        assertTrue("$buildType: $permissions", "android.permission.INTERNET" in permissions)
+    }
+
+    @Test
     fun everythingIsLeftToRight() = forEachBuildType {
         assertEquals(it, "false", application(it).getAttributeNS(ANDROID, "supportsRtl"))
     }
