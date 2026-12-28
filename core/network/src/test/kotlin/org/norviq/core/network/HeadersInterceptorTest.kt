@@ -38,6 +38,12 @@ class HeadersInterceptorTest {
     }
 
     @Test
+    fun anAppWithoutAVersionSaysSo() {
+        assertEquals("Norviq-Android/0.1.0", userAgentOf("0.1.0"))
+        assertEquals("Norviq-Android/unknown", userAgentOf(null))
+    }
+
+    @Test
     fun theRefreshCallCarriesThemToo() {
         fixture.api.expireAccessToken()
         fixture.run { fixture.service.item() }

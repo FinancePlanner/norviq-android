@@ -54,7 +54,7 @@ internal object NetworkModule {
     @Provides
     fun headersInterceptor(@ApplicationContext context: Context, languages: LanguageProvider): HeadersInterceptor {
         val version = context.packageManager.getPackageInfo(context.packageName, 0).versionName
-        return HeadersInterceptor("Norviq-Android/$version", languages)
+        return HeadersInterceptor(userAgentOf(version), languages)
     }
 
     @Provides

@@ -9,6 +9,9 @@ const val CAPABILITY_HEADER = "X-StockPlan-Client-Capabilities"
 private const val AI_CONSENT = "ai-consent-v1"
 private const val MFA_AUTH = "mfa-auth-v1"
 
+/** What the app calls itself. Android does not promise that an app has a [version]. */
+internal fun userAgentOf(version: String?): String = "Norviq-Android/${version ?: "unknown"}"
+
 /** Adds the headers every request carries: who is asking, in which language, and what the client can do. */
 internal class HeadersInterceptor(private val userAgent: String, private val languages: LanguageProvider) :
     Interceptor {
