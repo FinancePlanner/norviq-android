@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A draft: the Precision symbol, redrawn from its picture. There is no vector original. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group
+        android:scaleX="0.178"
+        android:scaleY="0.178"
+        android:translateX="25.52"
+        android:translateY="20.54">
+        <path
+            android:pathData="M200.7,75.6 A135,135 0 0 1 196.2,333.8 M117.3,332.4 A135,135 0 0 1 121.8,74.2"
+            android:strokeWidth="10"
+            android:strokeColor="#FFD9B77C" />
+        <path android:pathData="M138,118 Q58,150 68,272 Q82,170 132,147 Z">
+            <aapt:attr name="android:fillColor">
+                <gradient
+                    android:endColor="#FFC08A45"
+                    android:endX="217"
+                    android:endY="364"
+                    android:startColor="#FFF3D9A6"
+                    android:startX="99"
+                    android:startY="118"
+                    android:type="linear" />
+            </aapt:attr>
+        </path>
+        <path android:pathData="M162,10 L181,71 L251,235 L262,197 L262,271 L176,143 L171,197 L162,150 Z">
+            <aapt:attr name="android:fillColor">
+                <gradient
+                    android:endColor="#FFA9A5A2"
+                    android:endX="262"
+                    android:endY="271"
+                    android:startColor="#FFE9E6E1"
+                    android:startX="162"
+                    android:startY="10"
+                    android:type="linear" />
+            </aapt:attr>
+        </path>
+        <path android:pathData="M162,145 C163,196 172,217 217,220 C172,224 165,250 162,364 C158,250 152,224 99,220 C152,217 161,196 162,145 Z">
+            <aapt:attr name="android:fillColor">
+                <gradient
+                    android:endColor="#FFC08A45"
+                    android:endX="217"
+                    android:endY="364"
+                    android:startColor="#FFF3D9A6"
+                    android:startX="99"
+                    android:startY="118"
+                    android:type="linear" />
+            </aapt:attr>
+        </path>
+    </group>
+</vector>

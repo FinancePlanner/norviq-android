@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Exceptions to warningsAsErrors. Each needs its reason; there is no baseline. -->
+<lint>
+    <!-- Renovate proposes new versions. As errors, these would break the build on someone else's release day. -->
+    <issue id="AndroidGradlePluginVersion" severity="ignore" />
+    <issue id="GradleDependency" severity="ignore" />
+    <issue id="NewerVersionAvailable" severity="ignore" />
+
+    <!-- targetSdk 36 is a decision (runtime behaviour); compileSdk moves ahead of it for the libraries. -->
+    <issue id="OldTargetApi" severity="ignore" />
+</lint>

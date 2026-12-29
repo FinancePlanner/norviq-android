@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The language of this file, as an AppLanguage tag. Numbers follow it, so they always match the words. -->
+    <string name="ds_language">en</string>
+
+    <!-- Spoken for a dash that stands in for a missing number. -->
+    <string name="ds_not_available">Not available</string>
+
+    <!-- Spoken; %1$s is a percentage without a sign, such as 3.2%. -->
+    <string name="ds_up">up %1$s</string>
+    <string name="ds_down">down %1$s</string>
+    <string name="ds_unchanged">unchanged %1$s</string>
+
+    <!-- %1$s is a date, such as 11 Nov 2026. -->
+    <string name="ds_as_of">As of %1$s</string>
+    <string name="ds_prices_as_of">Prices as of %1$s</string>
+
+    <string name="ds_something_went_wrong">Something went wrong</string>
+    <string name="ds_try_again">Try again</string>
+
+    <!-- Spoken for a button that is waiting. -->
+    <string name="ds_loading">Loading…</string>
+
+    <string name="ds_upgrade_to_pro">Upgrade to Pro</string>
+</resources>

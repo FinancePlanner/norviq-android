@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <application>
+        <!-- Its own process, so that ProcessDeathTest can end it and live on. -->
+        <activity
+            android:name=".probe.SavedStateActivity"
+            android:exported="false"
+            android:launchMode="singleTask"
+            android:process=":probe"
+            android:taskAffinity="org.norviq.app.probe" />
+    </application>
+
+</manifest>

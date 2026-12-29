@@ -1,0 +1,338 @@
+package org.norviq.core.analytics
+
+import android.app.Activity
+import android.os.Looper
+import android.widget.Button
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.ProcessLifecycleOwner
+import com.posthog.PostHog
+import com.posthog.android.PostHogAndroid
+import com.posthog.android.PostHogAndroidConfig
+import com.telemetrydeck.sdk.DebugLogger
+import com.telemetrydeck.sdk.Signal
+import com.telemetrydeck.sdk.TelemetryApiClient
+import com.telemetrydeck.sdk.TelemetryApiClientFactory
+import com.telemetrydeck.sdk.TelemetryDeck
+import io.sentry.Hint
+import io.sentry.Sentry
+import io.sentry.SentryEnvelope
+import io.sentry.android.core.SentryAndroid
+import io.sentry.transport.ITransport
+import io.sentry.transport.RateLimiter
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.IOException
+import java.net.Proxy
+import java.net.ProxySelector
+import java.net.SocketAddress
+import java.net.URI
+import java.net.URL
+import java.util.Collections
+import java.util.zip.GZIPInputStream
+import kotlin.concurrent.thread
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
+import okio.Buffer
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.norviq.core.analytics.sinks.PostHogSink
+import org.norviq.core.analytics.sinks.TelemetryDeckSink
+import org.norviq.core.analytics.sinks.TelemetryDeckState
+import org.norviq.core.analytics.sinks.telemetryDeckBuilder
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+
+/** Everything a PostHog project can switch on, switched on. After an upgrade, add what the new version reads. */
+private const val POSTHOG_CONFIG = """{"hasFeatureFlags":true,
+ "sessionRecording":{"endpoint":"/s/","linkedFlag":"on","consoleLogRecordingEnabled":true,"sampleRate":"1.0"},
+ "surveys":[{"id":"s1","name":"Survey","type":"popover","questions":[{"type":"open","question":"?"}],
+   "start_date":"2025-01-01T00:00:00Z"}],
+ "errorTracking":{"autocaptureExceptions":true},"capturePerformance":{"network_timing":true,"web_vitals":true},
+ "autocapture_opt_out":false,"heatmaps":true,"captureDeadClicks":true,"rageclicks":true,
+ "logs":{"captureConsoleLogs":true},"push":{"appIds":["app-1"]}}"""
+private const val POSTHOG_FLAGS = """{"featureFlags":{"on":true},"featureFlagPayloads":{},"errorsWhileComputingFlags":false}"""
+
+private const val TELEMETRY_DECK_APP = "00000000-0000-4000-8000-000000000000"
+
+/**
+ * Starts the real SDKs with our settings and says what they do. scripts/probe-sdks.sh runs it in a throwaway copy of
+ * the repo. All answers come from memory, the keys are dummies, and any other connection is refused and fails the test.
+ */
+@RunWith(RobolectricTestRunner::class)
+class SdkProbeTest {
+    private val context = RuntimeEnvironment.getApplication()
+    private val refused = Collections.synchronizedSet(mutableSetOf<String>())
+    private val network = ProxySelector.getDefault()
+
+    @Before
+    fun cutTheNetwork() = ProxySelector.setDefault(
+        object : ProxySelector() {
+            override fun select(uri: URI): List<Proxy> {
+                refused += "${uri.host}"
+                throw IllegalStateException("The probe has no network")
+            }
+
+            override fun connectFailed(uri: URI, address: SocketAddress, failure: IOException) = Unit
+        }
+    )
+
+    @After
+    fun nothingAskedForTheNetwork() {
+        ProxySelector.setDefault(network)
+        assertEquals("hosts asked for past the stub", emptySet<String>(), refused.toSet())
+    }
+
+    private fun say(text: String) = println("PROBE $text")
+
+    private fun idle() = repeat(15) {
+        shadowOf(Looper.getMainLooper()).idle()
+        Thread.sleep(80)
+    }
+
+    /** By hand, because Android would do it for the first test alone: the lifecycle of the process is a static. */
+    private val process = ProcessLifecycleOwner.get().lifecycle as LifecycleRegistry
+
+    private fun openTheApp() = process.handleLifecycleEvent(Lifecycle.Event.ON_START)
+
+    private fun closeTheApp() {
+        idle()
+        process.currentState = Lifecycle.State.CREATED
+    }
+
+    // PostHog
+
+    private class Request(val path: String, val body: String) {
+        val events = runCatching {
+            val json = Json.parseToJsonElement(body)
+            (json as? JsonArray ?: json.jsonObject["batch"]?.jsonArray)?.map { it.jsonObject }
+        }.getOrNull().orEmpty().filter { "event" in it }
+    }
+
+    private val requests = Collections.synchronizedList(mutableListOf<Request>())
+
+    private val postHogStub =
+        OkHttpClient.Builder().addInterceptor { chain ->
+            val request = chain.request()
+            val raw = Buffer().also { request.body?.writeTo(it) }.readByteArray()
+            val text =
+                runCatching { GZIPInputStream(raw.inputStream()).readBytes().decodeToString() }
+                    .getOrElse { raw.decodeToString() }
+            val path = request.url.encodedPath
+            requests += Request(path, text)
+            val answer =
+                when {
+                    path.endsWith("/config") -> POSTHOG_CONFIG
+                    "/flags" in path -> POSTHOG_FLAGS
+                    else -> "{\"status\":1}"
+                }
+            Response.Builder().request(request).protocol(Protocol.HTTP_1_1).code(200).message("OK")
+                .body(answer.toResponseBody("application/json".toMediaType())).build()
+        }.build()
+
+    private class Launch(val replays: Boolean, val takesCrashes: Boolean, val requests: List<Request>) {
+        val events = requests.flatMap { it.events }
+
+        fun has(name: String) = events.any { it.getValue("event").jsonPrimitive.content == name }
+
+        val users = events.map { it.getValue("distinct_id").jsonPrimitive.content }.toSet()
+    }
+
+    /** One launch of the app, whose user is or becomes Alice unless she [signedOut] before it. */
+    private fun launch(signedOut: Boolean = false, change: (PostHogAndroidConfig) -> Unit = {}): Launch {
+        val handler = Thread.getDefaultUncaughtExceptionHandler()
+        requests.clear()
+        val sink =
+            PostHogSink(context, "dummy") {
+                change(it)
+                it.httpClient = postHogStub
+                PostHogAndroid.setup(context, it)
+                // The main thread reports that the app was opened before the sink goes on, as it can on a phone.
+                Thread.sleep(500)
+            }
+        openTheApp()
+        val starting = thread { sink.start(signedOut) }
+        while (starting.isAlive) shadowOf(Looper.getMainLooper()).idle()
+        val activity = Robolectric.buildActivity(Activity::class.java).setup()
+        activity.get().setContentView(Button(activity.get()).apply { performClick() })
+        idle()
+        if (!signedOut) sink.identify(ALICE_UPPER)
+        sink.track("one of ours", mapOf("symbol" to "NVDA"))
+        idle()
+        PostHog.flush()
+        idle()
+        val replays = PostHog.isSessionReplayActive()
+        val takesCrashes = Thread.getDefaultUncaughtExceptionHandler() !== handler
+        PostHog.close()
+        Thread.setDefaultUncaughtExceptionHandler(handler)
+        closeTheApp()
+        return Launch(replays, takesCrashes, requests.toList())
+    }
+
+    private fun Launch.tell(label: String) {
+        say("$label: replay=$replays crash handler=$takesCrashes requests=${requests.map { it.path }}")
+        requests.filter { "/flags" in it.path }.forEach {
+            say("$label: ${it.path} says ${Json.parseToJsonElement(it.body).jsonObject.keys.sorted()}")
+        }
+        events.forEach { event ->
+            say("$label: ${event["event"]} says ${event.keys.sorted()}, options ${event["options"]}, properties")
+            event["properties"]?.jsonObject?.keys?.sorted()?.forEach { say("$label:     $it") }
+        }
+    }
+
+    /** The first launch fetches what the server switched on, and the second starts with it. */
+    @Test
+    fun postHogStartsNothingItsServerAsksFor() {
+        repeat(2) { n ->
+            val launch = launch()
+            launch.tell("PostHog, launch ${n + 1}")
+            assertFalse("replay", launch.replays)
+            assertFalse("crash handler", launch.takesCrashes)
+            assertTrue("the app was opened", launch.has("Application Opened"))
+            assertEquals("snapshots", emptyList<String>(), launch.requests.map { it.path }.filter { it.startsWith("/s/") })
+        }
+        val signedOut = launch(signedOut = true)
+        signedOut.tell("PostHog, signed out before the launch")
+        assertTrue("our event leaves", signedOut.has("one of ours"))
+        assertFalse("under the ID of who signed out", ALICE_UPPER in signedOut.users)
+        assertFalse("her ID in any request", signedOut.requests.any { ALICE_UPPER in it.body })
+    }
+
+    /** If this fails, the answers of the stub no longer switch anything on, and the test above proves nothing. */
+    @Test
+    fun postHogWouldStartItWithTheSwitchesOn() {
+        val launch =
+            launch {
+                it.sessionReplay = true
+                it.surveys = true
+                it.errorTrackingConfig.autoCapture = true
+            }
+        launch.tell("PostHog with its switches on")
+        assertTrue("replay", launch.replays)
+        assertTrue("crash handler", launch.takesCrashes)
+    }
+
+    // TelemetryDeck
+
+    @Test
+    fun whatTelemetryDeckSends() {
+        val sent = Collections.synchronizedList(mutableListOf<Signal>())
+        val stub =
+            object : TelemetryApiClientFactory {
+                override fun create(apiBaseURL: URL, showDebugLogs: Boolean, namespace: String?, logger: DebugLogger?) =
+                    object : TelemetryApiClient {
+                        override suspend fun send(signals: List<Signal>) {
+                            sent += signals
+                        }
+
+                        override fun getServiceUrl() = apiBaseURL
+                    }
+            }
+        val log = Collections.synchronizedList(mutableListOf<String>())
+        val state = TelemetryDeckState(File(context.filesDir, "telemetrydeck"), log::add)
+        val sink =
+            TelemetryDeckSink(context, TELEMETRY_DECK_APP, log::add, state) {
+                val builder = telemetryDeckBuilder(TELEMETRY_DECK_APP, state)
+                TelemetryDeck.start(context, builder.apiClientFactory(stub).transmitInterval(100))
+            }
+        openTheApp()
+
+        thread { sink.start(signedOut = false) }.join()
+        idle()
+        val before = sent.toList()
+        thread { sink.reset() }.join()
+        idle()
+        val after = sent.toList() - before.toSet()
+        TelemetryDeck.stop()
+        closeTheApp()
+
+        (before.map { "before signing out" to it } + after.map { "after" to it }).forEach { (label, signal) ->
+            say("TelemetryDeck, $label: ${signal.type}")
+            signal.payload.keys.sorted().forEach { say("TelemetryDeck, $label:     $it") }
+        }
+        assertTrue("signals: $sent", before.isNotEmpty() && after.isNotEmpty())
+        assertFalse("how it was installed", sent.any { signal -> signal.payload.keys.any { "isSideLoaded" in it || "Marketplace" in it } })
+        assertEquals("one user each", listOf(1, 1), listOf(before, after).map { all -> all.map { it.clientUser }.toSet().size })
+        assertEquals("the same user", emptySet<String>(), before.map { it.clientUser }.toSet() intersect after.map { it.clientUser }.toSet())
+        assertEquals("the same session", emptySet<String?>(), before.map { it.sessionID }.toSet() intersect after.map { it.sessionID }.toSet())
+        assertEquals(emptyList<String>(), log.toList())
+    }
+
+    // Sentry
+
+    @Test
+    fun whatSentrySends() {
+        val sent = Collections.synchronizedList(mutableListOf<String>())
+        val handler = Thread.getDefaultUncaughtExceptionHandler()
+        val log = mutableListOf<String>()
+        val reporter =
+            SentryCrashReporter(
+                SentrySettings("https://dummy@localhost/1", "beta"),
+                log::add,
+                init = { settings ->
+                    SentryAndroid.init(context) { options ->
+                        settings.configure(options)
+                        // There is no library for this machine.
+                        options.isEnableNdk = false
+                        options.setTransportFactory { _, _ ->
+                            object : ITransport {
+                                override fun send(envelope: SentryEnvelope, hint: Hint) {
+                                    val out = ByteArrayOutputStream()
+                                    options.serializer.serialize(envelope, out)
+                                    sent += out.toString()
+                                }
+
+                                override fun flush(timeoutMillis: Long) = Unit
+
+                                override fun getRateLimiter(): RateLimiter? = null
+
+                                override fun close(isRestarting: Boolean) = Unit
+
+                                override fun close() = Unit
+                            }
+                        }
+                    }
+                }
+            )
+        reporter.start()
+        reporter.setUser(ALICE)
+        reporter.breadcrumb("https://norviq.org/?token=abc123")
+        reporter.record(IllegalStateException("GET https://norviq.org/?note=sell all 1234.56"))
+        idle()
+        reporter.setUser(null)
+        reporter.record(IllegalStateException("closed"))
+        idle()
+        Sentry.close()
+        Thread.setDefaultUncaughtExceptionHandler(handler)
+
+        val events =
+            sent.flatMap { it.lines() }.filter { "\"exception\"" in it }.map { Json.parseToJsonElement(it).jsonObject }
+        events.forEach { event ->
+            event.keys.sorted().forEach { name ->
+                val inside = (event[name] as? JsonObject)?.mapValues { (_, value) -> (value as? JsonObject)?.keys ?: "" }
+                say("Sentry: $name ${inside ?: ""}")
+            }
+        }
+        assertEquals("sent: $sent, log: $log", 2, events.size)
+        listOf("isSideLoaded", "installerStore", "permissions").forEach { name -> assertFalse(name, sent.any { name in it }) }
+        listOf("1234.56", "abc123", "sell all").forEach { secret -> assertFalse(secret, sent.any { secret in it }) }
+        assertTrue(ALICE_UPPER in "${events[0]}")
+        assertFalse(ALICE_UPPER in "${events[1]}")
+    }
+}

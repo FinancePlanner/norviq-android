@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="app_window">#0A101A</color>
+
+    <style name="Theme.Norviq" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/app_window</item>
+    </style>
+</resources>

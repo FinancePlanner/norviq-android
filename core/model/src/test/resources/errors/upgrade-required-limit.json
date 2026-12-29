@@ -1,0 +1,1 @@
+{"success":false,"code":"upgrade_required","error":"Upgrade required. feature=holdings plan=free limit=5 current=5","feature":"holdings","plan":"free","requiredPlan":"pro","limit":5,"current":5}

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- The app would get this from the SDKs of core/analytics too, until one of them no longer asks for it. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
+</manifest>

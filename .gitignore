@@ -1,1 +1,23 @@
 .superpowers/
+
+# Gradle
+.gradle/
+build/
+.kotlin/
+
+# Local machine configuration (local.properties.example is committed)
+local.properties
+
+# Signing keys
+*.jks
+*.keystore
+
+# IDE
+.idea/
+*.iml
+
+# Android
+captures/
+
+# macOS
+.DS_Store

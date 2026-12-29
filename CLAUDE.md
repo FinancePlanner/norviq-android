@@ -1,0 +1,75 @@
+# Norviq for Android
+
+Native Android app, Kotlin and Compose. Start with [README.md](README.md);
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) has the layers and conventions,
+[docs/CONTRIBUTING.md](docs/CONTRIBUTING.md) the checks and how to pass them.
+
+Run `source scripts/env.sh` before any Gradle, `sdkmanager`, `adb` or emulator command. Nothing is
+installed or cached under the home folder.
+
+## The iOS code is the behavior spec
+
+What a screen does is in the Swift code, `../norviq-ios/financeplan`, not in its README. Two exceptions:
+
+- A bug of iOS is not copied. It is fixed on both platforms, and each difference is written down.
+- What nothing reaches is not ported (below).
+
+What is on the wire is in the Go handlers and their JSON tags, `../norviq-backend-v2`. Its
+`openapi.yaml` is out of date.
+
+The plans are beside this repository, not in it: `../docs/superpowers/plans/android/README.md`. The
+state of the work is in `.superpowers/sdd/`, which git ignores. Both are only on the owner's machine.
+
+## Rules
+
+- `minSdk` 26, `targetSdk` 36, `compileSdk` with its minor version in `gradle/libs.versions.toml`, JDK
+  21. Application ID `org.norviq.app`, with `.beta` and `.debug` for those builds. Packages:
+  `org.norviq.app`, `org.norviq.core.<name>`, `org.norviq.feature.<area>`.
+- Unit tests run in the debug build only: the task is `testDebugUnitTest`, and there is no
+  `testBetaUnitTest`.
+- Versions are only in `gradle/libs.versions.toml`, each the latest stable release, looked up and not
+  remembered. A new library, or a new module, needs new checksums and a row:
+  [docs/dependencies.md](docs/dependencies.md).
+- What two modules need in their build files goes in a convention plugin, in `build-logic`.
+- No XML layouts.
+- Only `:app` depends on a feature module.
+- No gate is weakened to get something through: no baseline, no looser comparison, no blanket
+  suppression.
+- Android Lint: every warning is an error, and `:app` checks all modules it takes in. Only a missing
+  translation is let through, as a note. Text written into a layout or a composable is an error.
+- No text in code. It comes from the iOS catalog, through `tools/strings`. The resource files are
+  generated.
+- No color or size of the design system by hand either. `tools/tokens` generates them from the file that
+  web, iOS and Android share.
+- Money: `Double` where Swift has `Double`, `BigDecimal` where Swift has `Decimal`, never `Float`.
+- A money or date field of a wire type never has a default that is not null. A null from the server
+  would turn into it without an error.
+- `release` talks to production and nothing else; `AppEnvironment` has the addresses. Never use
+  `api-staging.norviq.org`: it wants a key that must not be in an app.
+- No secrets in the repository. A key that is missing switches its service off and breaks nothing.
+
+## Modules
+
+| Module | What is in it |
+| --- | --- |
+| `:app` | The app itself: start, session, tabs, the two hubs, the debug menu |
+| `:core:model` | JSON: the envelope, errors, and the serializers of dates, decimals and IDs |
+| `:core:common` | Plain Kotlin that others need: environments, language, money and dates as text, clock, dispatchers |
+| `:core:network` | OkHttp and Retrofit, the headers, refreshing the session, trying again |
+| `:core:datastore` | Settings, and the session, encrypted by the Keystore |
+| `:core:analytics` | Analytics and crash reports, and what is kept from them |
+| `:core:designsystem` | Theme and components |
+| `:core:ui` | The texts |
+| `:core:navigation` | Tabs, destinations, and where a request leads |
+| `:tools:detekt-rules` | Our own detekt rules |
+| `build-logic` | The convention plugins: every gate is set up here |
+
+`:core:common` and `:core:model` are plain JVM modules. A `:feature:<area>` holds the screens and view
+models of one area; there is none yet.
+
+## Dead code of iOS, not to port
+
+`ExpensesSyncManager` and the `Local*` offline expense models, `PrivacyWelcomeScreen`,
+`PreLoginPaywallScreen`, `BudgetCategoryDetailsScreen`, `AIInfoView`, `AIModelIntegrationsInfoSheet`,
+`WatchlistCSVImportSheet`, `WhyMovedCard`, the 3D Vig, friends from Facebook. Each stage plan lists what
+else it found.

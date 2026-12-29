@@ -1,0 +1,49 @@
+pluginManagement {
+    includeBuild("build-logic")
+    repositories {
+        google {
+            content {
+                includeGroupByRegex("com\\.android.*")
+                includeGroupByRegex("com\\.google.*")
+                includeGroupByRegex("androidx.*")
+            }
+        }
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+
+plugins {
+    // A settings plugins block cannot read the version catalog, so this is the one
+    // version kept outside gradle/libs.versions.toml. Keep it equal to build-logic's.
+    id("org.gradle.toolchains.foojay-resolver-convention") version "1.0.0"
+}
+
+dependencyResolutionManagement {
+    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+    repositories {
+        google {
+            content {
+                includeGroupByRegex("com\\.android.*")
+                includeGroupByRegex("com\\.google.*")
+                includeGroupByRegex("androidx.*")
+            }
+        }
+        mavenCentral()
+    }
+}
+
+enableFeaturePreview("TYPESAFE_PROJECT_ACCESSORS")
+
+rootProject.name = "norviq-android"
+
+include(":app")
+include(":core:analytics")
+include(":core:common")
+include(":core:datastore")
+include(":core:designsystem")
+include(":core:model")
+include(":core:navigation")
+include(":core:network")
+include(":core:ui")
+include(":tools:detekt-rules")

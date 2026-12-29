@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Texts iOS does not have. The others are in core/ui. -->
+<resources>
+    <string name="app_name" translatable="false">Norviq</string>
+
+    <!-- In place of the screens to come. The second is below the name of the screen. -->
+    <string name="app_signed_out">Signed out</string>
+    <string name="app_coming_later">Coming in a later build</string>
+
+    <!-- Spoken for the arrow that leaves a screen. -->
+    <string name="app_back">Back</string>
+    <!-- Spoken for the account at the top of More, after "Double-tap to". -->
+    <string name="app_open_settings">open Settings</string>
+    <!-- At the bottom of More; %1$s is a number such as 0.1.0. -->
+    <string name="app_version">Version %1$s</string>
+
+    <!-- Signing out failed, also before a change of the environment, or took too long and can still work. The button is "OK". -->
+    <string name="app_sign_out_failed_title">You may still be signed in</string>
+    <string name="app_sign_out_failed">Signing out is taking too long or didn\'t work. Please try again.</string>
+
+    <!-- For testers. A release never shows it. The first one is spoken for the version, after "Double-tap and hold to". -->
+    <string name="app_open_debug_menu">open the debug menu</string>
+    <string name="app_debug_menu">Debug menu</string>
+    <string name="app_environment_note">Changing the environment signs you out.</string>
+    <!-- On the signed-out screen; %1$s is one of the three below. -->
+    <string name="app_environment">Environment: %1$s</string>
+    <string name="app_environment_failed">You\'re signed out, but changing the environment is taking too long or didn\'t work.</string>
+    <string name="app_environment_local">Local</string>
+    <string name="app_environment_staging">Staging</string>
+    <string name="app_environment_production">Production</string>
+    <!-- Each language in its own words. -->
+    <string name="app_language_english" translatable="false">English</string>
+    <string name="app_language_portuguese" translatable="false">Português (Portugal)</string>
+
+    <!-- When reading the saved sign-in, or signing out after that failed, takes more than two seconds. -->
+    <string name="app_splash_slow">This is taking longer than usual…</string>
+
+    <!-- The saved sign-in could not be opened. -->
+    <string name="app_store_error_title">We can\'t open your session</string>
+    <string name="app_store_error">Your sign-in is saved on this phone, but it can\'t be opened right now. Try again. If that doesn\'t help, sign out and then sign in again.</string>
+    <string name="app_try_again">Try again</string>
+    <string name="app_sign_out">Sign out</string>
+
+    <!-- Signing out failed as well. The button below it is app_clear_data. -->
+    <string name="app_store_error_sign_out_failed">Signing out didn\'t work either. You can clear the app\'s data: this removes your sign-in and your settings from this phone and closes the app. Your account and its data are not affected. Then open Norviq again and sign in.</string>
+    <string name="app_clear_data">Clear app data</string>
+
+    <!-- The question after pressing app_clear_data. The other button is "Cancel". -->
+    <string name="app_clear_data_title">Clear app data?</string>
+    <string name="app_clear_data_explanation">This removes your sign-in and your settings from this phone and closes the app. Your account and its data are not affected.</string>
+    <string name="app_clear_data_confirm">Clear data</string>
+
+    <!-- Android refused, which it does without a reason. -->
+    <string name="app_clear_data_failed">Android didn\'t clear the app\'s data. You can do it in your phone\'s settings: find Norviq in the list of apps and clear its storage.</string>
+</resources>

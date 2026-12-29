@@ -1,0 +1,9 @@
+# Texts have the line ends of Unix, on Windows too: checksums and generated files are compared byte by byte.
+* text=auto eol=lf
+# With the line ends of Windows, as Gradle writes it.
+*.bat -text
+
+*.jar binary
+*.png binary
+*.ttf binary
+*.webp binary

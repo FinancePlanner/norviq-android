@@ -1,0 +1,38 @@
+# Overrides on top of detekt's default configuration (buildUponDefaultConfig). Any finding
+# fails the build and there is no baseline: failOnSeverity in build-logic is what
+# `maxIssues: 0` was in detekt 1.
+config:
+  # A misspelt rule or property fails instead of being ignored. detekt skips this check inside a
+  # plugin's section (Compose, norviq); a test in tools/detekt-rules checks the names in norviq.
+  warningsAsErrors: true
+
+complexity:
+  LongParameterList:
+    ignoreAnnotated: ['Composable']
+
+naming:
+  FunctionNaming:
+    ignoreAnnotated: ['Composable']
+
+style:
+  MagicNumber:
+    ignorePropertyDeclaration: true
+  UnusedPrivateFunction:
+    # Android Studio calls these, whichever preview annotation they carry.
+    ignoreAnnotated: ['*Preview*']
+
+# io.nlopez.compose.rules: its defaults, all on.
+Compose:
+  active: true
+  CompositionLocalAllowlist:
+    # The palette of NorviqTheme, which every composable reads through NorviqTheme.colors.
+    allowedCompositionLocals: LocalColors
+
+# tools/detekt-rules
+norviq:
+  CodeDetektCannotRead:
+    active: true
+  NoStringLiteralForOwnComposable:
+    active: true
+  NoStringLiteralInComposable:
+    active: true

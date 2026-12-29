@@ -1,0 +1,1 @@
+{"error":true,"code":"bad_request","reason":"Invalid fields","details":{"symbol":"required","shares":"must be positive"},"requestId":"r2"}
