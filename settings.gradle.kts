@@ -8,8 +8,10 @@ pluginManagement {
                 includeGroupByRegex("androidx.*")
             }
         }
-        mavenCentral()
+        maven("https://maven-central.storage-download.googleapis.com/maven2/") { name = "MavenCentralMirror" }
+        // Before Maven Central, which does not have the plugins that only Gradle publishes.
         gradlePluginPortal()
+        mavenCentral()
     }
 }
 
@@ -29,6 +31,10 @@ dependencyResolutionManagement {
                 includeGroupByRegex("androidx.*")
             }
         }
+        // Google's copy of Maven Central, asked first: Maven Central refuses (429) whoever downloads much, and GitHub's
+        // machines share their addresses. What the copy does not have yet comes from Maven Central. The checksums in
+        // gradle/verification-metadata.xml hold for both.
+        maven("https://maven-central.storage-download.googleapis.com/maven2/") { name = "MavenCentralMirror" }
         mavenCentral()
     }
 }

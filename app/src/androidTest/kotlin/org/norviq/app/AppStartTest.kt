@@ -80,7 +80,8 @@ class AppStartTest {
         val policy = NetworkSecurityPolicy.getInstance()
 
         assertTrue(policy.isCleartextTrafficPermitted("10.0.2.2"))
-        listOf("localhost", "127.0.0.1", "10.0.2.3", "sub.10.0.2.2", "api.norviq.org").forEach {
+        val thePhoneItself = listOf("localhost", "ip6-localhost", "127.0.0.1", "::1")
+        (thePhoneItself + listOf("10.0.2.3", "sub.10.0.2.2", "api.norviq.org")).forEach {
             assertFalse(it, policy.isCleartextTrafficPermitted(it))
         }
     }

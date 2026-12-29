@@ -165,6 +165,9 @@ dependencies, and Robolectric runs offline: `Robolectric.kt` in `build-logic`.
 
 ### When Maven Central answers 429
 
+The build asks Google's copy of Maven Central first (`settings.gradle.kts`), so this should be rare. If it still
+happens:
+
 Maven Central refuses (429) large files for hours to an address that has downloaded much. So far it refused two of
 Robolectric: `nativeruntime-dist-compat` (165 MB) and Android 11 (127 MB). With an empty Gradle home, take such files
 from the Gradle home of the SSD:
