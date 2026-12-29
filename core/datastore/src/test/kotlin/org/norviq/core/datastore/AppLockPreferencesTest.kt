@@ -4,12 +4,15 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import java.io.IOException
 import java.time.Instant
-import kotlinx.coroutines.CompletableDeferred
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -143,6 +146,25 @@ class AppLockPreferencesTest {
         }
     }
 
+    /** DataStore has the new count in its cache by then. */
+    @Test
+    fun aCountThatIsNotSavedIsNotGiven() {
+        val file = FailingMove(fixture.openPreferences(APP_LOCK), fixture)
+        val store = DataStoreAppLockPreferences(file, fixture.log::add)
+        store.run { repeat(3) { addFailedCodeAttempt() } }
+
+        val counts =
+            listOf<suspend AppLockPreferences.() -> Unit>({ addFailedCodeAttempt() }, { resetFailedCodeAttempts() })
+                .map { change ->
+                    file.failNext = true
+                    assertThrows(IOException::class.java) { store.run(change) }
+                    store.run { failedCodeAttempts() }
+                }
+
+        assertEquals("After one more, and after a reset", listOf(3, 3), counts)
+        assertEquals("The next one counts from there", 4, store.run { addFailedCodeAttempt() })
+    }
+
     /** DataStore has the new value in its cache by then. */
     @Test
     fun aChangeThatIsNotSavedDoesNotTurnTheLockOff() {
@@ -151,21 +173,24 @@ class AppLockPreferencesTest {
 
         fixture.run {
             store.setBiometricLockEnabled(true)
-            val collecting = CompletableDeferred<Unit>()
-            val turnedOff =
-                launch { store.biometricLockEnabled.onEach { collecting.complete(Unit) }.first { enabled -> !enabled } }
-            collecting.await()
+            val seen = CopyOnWriteArrayList<Boolean>()
+            val collecting = launch { store.biometricLockEnabled.collect { seen += it } }
+            file.handled.first { it == 1 }
 
             file.failNext = true
             val failure = runCatching { store.setBiometricLockEnabled(false) }.exceptionOrNull()
 
             assertTrue("The change fails: $failure", failure is IOException)
-            assertTrue("To a new collector", store.biometricLockEnabled.first())
-            assertFalse("To an earlier one", turnedOff.isCompleted)
+            // The collector is done with what is in the cache now.
+            file.handled.first { it == 2 }
+            assertEquals("To an earlier collector", listOf(true), seen)
+            assertTrue("To a new one", store.biometricLockEnabled.first())
 
             store.setBiometricLockEnabled(false)
             assertFalse("Once it is saved", store.biometricLockEnabled.first())
-            turnedOff.join()
+            file.handled.first { it == 3 }
+            assertEquals(listOf(true, false), seen)
+            collecting.cancel()
         }
         assertEquals(emptyList<String>(), fixture.log)
     }
@@ -180,6 +205,16 @@ private class FailingMove(private val real: DataStore<Preferences>, private val 
     private val turn = Mutex()
 
     @Volatile var failNext = false
+
+    /** How many values of [data] a collector has taken in, with all it does with them. */
+    val handled = MutableStateFlow(0)
+
+    override val data: Flow<Preferences> = flow {
+        real.data.collect {
+            emit(it)
+            handled.update { count -> count + 1 }
+        }
+    }
 
     override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences): Preferences = turn.withLock {
         var unblock = {}
