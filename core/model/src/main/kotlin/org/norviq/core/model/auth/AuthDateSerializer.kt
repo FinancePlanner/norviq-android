@@ -8,6 +8,7 @@ import java.time.DateTimeException
 import java.time.Instant
 import java.time.OffsetDateTime
 import java.time.format.DateTimeFormatter
+import java.time.format.ResolverStyle
 import java.util.Locale
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.KSerializer
@@ -30,7 +31,9 @@ import org.norviq.core.model.serializers.secondsIn
 private val FIRST_UNIX_SECONDS = BigDecimal("1000000000")
 
 /** `2006-01-01 00:00:00 +0000`, as a database writes it. */
-private val DATABASE = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss Z", Locale.ROOT)
+// Strict, or 30 February would be read as 28 February. A strict `yyyy` needs an era, hence `uuuu`.
+private val DATABASE = DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm:ss Z", Locale.ROOT)
+    .withResolverStyle(ResolverStyle.STRICT)
 
 /**
  * The date of birth in the answer to a sign-in, in every form that iOS reads. What cannot be read is null and never

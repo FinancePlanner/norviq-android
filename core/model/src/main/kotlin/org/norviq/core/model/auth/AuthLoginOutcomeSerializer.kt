@@ -39,12 +39,18 @@ object AuthLoginOutcomeSerializer : KSerializer<AuthLoginOutcome> {
             else -> return null
         }
         return try {
-            AuthLoginOutcome(
+            val outcome = AuthLoginOutcome(
                 status,
                 auth = body.present("auth")?.let { decodeFromJsonElement(serializer<AuthResponse>(), it) },
                 mfa = (body.present("mfa") ?: body.present("challenge"))
                     ?.let { decodeFromJsonElement(serializer<AuthMfaChallengeResponse>(), it) }
             )
+            // A status without what it announces is no outcome; the session may be beside it or inside `data`.
+            val content: Any? = when (status) {
+                AuthLoginOutcomeStatus.AUTHENTICATED -> outcome.auth
+                AuthLoginOutcomeStatus.MFA_REQUIRED -> outcome.mfa
+            }
+            outcome.takeIf { content != null }
         } catch (_: SerializationException) {
             // As iOS does: what does not fit this form may fit the next one.
             null

@@ -39,7 +39,10 @@ data class OAuthStartResponse(
     val flowId: UUID,
     @JsonNames("authorizationUrl") val authorizationURL: String,
     val expiresIn: Int
-)
+) {
+    // The query of the address has the state in it.
+    override fun toString(): String = "OAuthStartResponse(flowId=$flowId, authorizationURL=***, expiresIn=$expiresIn)"
+}
 
 @Serializable
 data class OAuthExchangeRequest(
@@ -65,7 +68,7 @@ data class OAuthLinkedAccount(
 
 @Serializable
 data class OAuthLinkedAccountsResponse(
-    /** Without the accounts of a provider that this build does not know. */
+    /** Without any row that cannot be read, such as one of a provider that this build does not know. */
     @Serializable(LenientListSerializer::class)
     val accounts: List<OAuthLinkedAccount> = emptyList()
 )

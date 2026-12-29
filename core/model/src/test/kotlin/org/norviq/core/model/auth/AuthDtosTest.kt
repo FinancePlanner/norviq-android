@@ -89,7 +89,13 @@ class AuthDtosTest {
             auth = response(Instant.parse("2000-01-01T00:00:00Z"))
         )
 
-        listOf(bare(), """{"data":${bare()}}""", """{"status":"ok",${bare().drop(1)}""").forEach {
+        listOf(
+            bare(),
+            """{"data":${bare()}}""",
+            """{"status":"ok",${bare().drop(1)}""",
+            """{"status":"authenticated",${bare().drop(1)}""",
+            """{"status":"authenticated","data":${bare()}}"""
+        ).forEach {
             assertEquals(it, expected, outcome(it))
             assertEquals(it, expected, reply(it))
         }
@@ -120,7 +126,15 @@ class AuthDtosTest {
 
     @Test
     fun whatIsNoOutcomeIsRefused() {
-        listOf("""{"foo":1}""", """{"data":{"foo":1}}""", """{"status":"later"}""", "[]", "7").forEach {
+        listOf(
+            """{"foo":1}""",
+            """{"data":{"foo":1}}""",
+            """{"status":"later"}""",
+            """{"status":"authenticated"}""",
+            """{"status":"mfaRequired"}""",
+            "[]",
+            "7"
+        ).forEach {
             assertThrows(it, SerializationException::class.java) { outcome(it) }
             assertThrows(it, SerializationException::class.java) { reply(it) }
         }
@@ -143,9 +157,30 @@ class AuthDtosTest {
     }
 
     @Test
+    fun aNumberOfADateOfBirthCountsFrom1970FromABillionOn() {
+        mapOf(
+            "1000000000" to "2001-09-09T01:46:40Z",
+            "-1000000000" to "1938-04-24T22:13:20Z",
+            "999999999" to "2032-09-09T01:46:39Z",
+            "-999999999" to "1969-04-24T22:13:21Z",
+            "999999999.5" to "2032-09-09T01:46:39.500Z"
+        ).forEach { assertEquals(it.key, Instant.parse(it.value), dateOfBirth(it.key)) }
+    }
+
+    @Test
     fun aDateOfBirthThatCannotBeReadIsLeftOut() {
-        listOf(null, "null", "\"garbage\"", "\"2006-13-01\"", "true", "{}", "[]", "1e300", "\"1e999999999\"")
-            .forEach { assertNull(it.toString(), dateOfBirth(it)) }
+        listOf(
+            null,
+            "null",
+            "\"garbage\"",
+            "\"2006-13-01\"",
+            "\"2006-02-30 00:00:00 +0000\"",
+            "true",
+            "{}",
+            "[]",
+            "1e300",
+            "\"1e999999999\""
+        ).forEach { assertNull(it.toString(), dateOfBirth(it)) }
     }
 
     @Test
@@ -316,7 +351,8 @@ class AuthDtosTest {
                 auth = response(null).copy(token = "secret-10", refreshToken = "secret-11")
             ),
             AuthMfaVerifyRequest(id, "secret-12"),
-            OAuthExchangeRequest(id, "secret-13", "secret-14", "https://x/cb")
+            OAuthExchangeRequest(id, "secret-13", "secret-14", "https://x/cb"),
+            OAuthStartResponse(id, "https://x/authorize?state=secret-15", 600)
         ).joinToString()
 
         assertFalse(printed, "secret" in printed)
