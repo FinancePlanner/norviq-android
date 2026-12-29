@@ -60,7 +60,6 @@ planning; markets, crypto and news; community; bank and broker connections; laun
 
 - Signing in with Google needs a setting in the Google console.
 - Stage 2 needs accounts for push and for purchases, and the backend part of push for Android.
-- Scanning receipts waits for the new version on iOS.
 
 ## Traps
 
