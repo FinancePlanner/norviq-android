@@ -90,6 +90,35 @@ class EncryptedTokenStoreTest {
     }
 
     @Test
+    fun theUserNameIsSavedWithTheSession() {
+        fixture.run { store.write(alice.copy(username = "valid_user")) }
+        fixture.restart()
+        assertEquals(alice.copy(username = "valid_user"), read())
+
+        fixture.run { store.replace(alice.refreshToken, newerAlice.copy(username = "valid_user")) }
+        fixture.restart()
+        assertEquals(newerAlice.copy(username = "valid_user"), read())
+        assertFalse("valid_user" in fixture.file.readBytes().toString(Charsets.ISO_8859_1))
+    }
+
+    /** The first version of the app wrote no name. */
+    @Test
+    fun aSessionSavedWithoutAUserNameKeepsEverythingElse() {
+        val saved =
+            """{"accessToken":"${alice.accessToken}","refreshToken":"${alice.refreshToken}",""" +
+                """"accessExpiresAt":"${alice.accessExpiresAt}","sessionId":"${alice.sessionId}",""" +
+                """"environment":"STAGING"}"""
+        fixture.run { store.write(bob.copy(username = "valid_user")) }
+        fixture.restart()
+        fixture.file.writeBytes(fixture.cipher.encrypt(saved.encodeToByteArray(), false))
+
+        val session = read()
+
+        assertEquals(alice, session)
+        assertEquals("", session?.username)
+    }
+
+    @Test
     fun nobodyIsSignedInAtFirst() {
         assertNull(read())
         assertEquals(SessionState.SignedOut, store.state.value)
@@ -114,9 +143,9 @@ class EncryptedTokenStoreTest {
     @Test
     fun savedFormPrintsNoTokens() {
         val type = Class.forName("org.norviq.core.datastore.SavedSession")
-        val constructor = type.declaredConstructors.first { it.parameterCount == 5 }.apply { isAccessible = true }
+        val constructor = type.declaredConstructors.first { it.parameterCount == 6 }.apply { isAccessible = true }
 
-        val text = constructor.newInstance("secret-a", "secret-r", null, "session", "STAGING").toString()
+        val text = constructor.newInstance("secret-a", "secret-r", null, "session", "STAGING", "secret-name").toString()
 
         assertFalse(text, "secret" in text)
     }

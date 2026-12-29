@@ -19,12 +19,14 @@ private class SavedSession(
     val accessExpiresAt: String?,
     val sessionId: String,
     /** The name of an [AppEnvironment]. */
-    val environment: String
+    val environment: String,
+    /** Not in the files of the first version. */
+    val username: String = ""
 )
 
 internal fun SessionTokens.toBytes(): ByteArray = json
     .encodeToString(
-        SavedSession(accessToken, refreshToken, accessExpiresAt?.toString(), sessionId, environment.name)
+        SavedSession(accessToken, refreshToken, accessExpiresAt?.toString(), sessionId, environment.name, username)
     ).encodeToByteArray()
 
 /** Null if [bytes] are no session. The exceptions are dropped on purpose: their messages quote the tokens. */
@@ -35,7 +37,8 @@ internal fun sessionFrom(bytes: ByteArray): SessionTokens? = try {
             refreshToken = refreshToken,
             accessExpiresAt = accessExpiresAt?.let(Instant::parse),
             sessionId = sessionId,
-            environment = AppEnvironment.valueOf(environment)
+            environment = AppEnvironment.valueOf(environment),
+            username = username
         )
     }
 } catch (_: IllegalArgumentException) {
