@@ -76,6 +76,18 @@ class PendingOAuthFlowStoreTest {
         }
     }
 
+    /** Or it would never be over once the clock has been set back. */
+    @Test
+    fun aFlowFromTheFutureIsNone() {
+        save(login)
+        val store = start()
+
+        listOf(1L to login, 59L to login, 60L to login, 61L to null, 86_400L to null).forEach { (ahead, flow) ->
+            time = Instant.ofEpochSecond(STARTED - ahead)
+            assertEquals("$ahead s", flow, store.saved())
+        }
+    }
+
     @Test
     fun whatIsNoFlowIsNone() {
         saveText(json(provider = "x", purpose = "LINK"))
