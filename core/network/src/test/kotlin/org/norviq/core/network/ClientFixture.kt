@@ -152,16 +152,19 @@ internal class ClientFixture(private vararg val stores: StoreKind = StoreKind.en
             earlier.cancelAndJoin()
         }
         lateinit var store: TokenStore
-        val hooked =
-            object : CoroutineDispatcher() {
-                // Every change hands work to another thread between its two steps.
-                override fun dispatch(context: CoroutineContext, block: Runnable) {
-                    if (store.generation % 2 != 0L) duringChange()
-                    io.dispatch(context, block)
-                }
+
+        class Hooked : CoroutineDispatcher() {
+            override fun dispatch(context: CoroutineContext, block: Runnable) {
+                if (store.generation % 2 != 0L) duringChange()
+                io.dispatch(context, block)
             }
+        }
+        val hooked = Hooked()
         store = EncryptedTokenStore(file, cipher, CoroutineScope(process + hooked), hooked)
-        return store
+        // DataStore works on the dispatcher of its scope, and goes to that of the caller to ask what the file shall
+        // have. If they are not the same one, every change is handed over between its two steps. That is certain only
+        // then: a thread of DataStore that is still awake after the last change takes the next one without a dispatch.
+        return ChangedOn(Hooked(), store)
     }
 
     override fun before() {
