@@ -112,22 +112,33 @@ internal class CompositeAnalytics(
     }
 }
 
-private fun AnalyticsSink.allowed(properties: Map<String, Any>) = if (accepts.properties) properties else emptyMap()
+private fun AnalyticsSink.allowed(properties: Map<String, Any>) = when {
+    !accepts.properties -> emptyMap()
+    accepts.lists -> properties
+    else -> properties.filterValues { it !is List<*> }
+}
 
 /** Drops whatever could be free text, or an object with who knows what in it. */
 private fun Map<String, Any?>.plainValues(): Map<String, Any> = buildMap {
     this@plainValues.forEach { (name, value) ->
+        // A copy: the call may wait, and the list is still the caller's.
+        val own = if (value is List<*>) value.toList() else value
         val plain =
-            when (value) {
-                is String -> value.length <= MAX_TEXT_LENGTH
+            when (own) {
+                is String -> own.isShort()
 
                 // An amount, wherever this app holds one.
                 is BigDecimal, is BigInteger -> false
 
-                is Number -> value.toDouble().isFinite()
+                is Number -> own.toDouble().isFinite()
 
-                else -> value is Boolean
+                // Whole or not at all: a part of a list would say something else.
+                is List<*> -> own.all { it is String && it.isShort() }
+
+                else -> own is Boolean
             }
-        if (plain && value != null) put(name, value)
+        if (plain && own != null) put(name, own)
     }
 }
+
+private fun String.isShort() = length <= MAX_TEXT_LENGTH

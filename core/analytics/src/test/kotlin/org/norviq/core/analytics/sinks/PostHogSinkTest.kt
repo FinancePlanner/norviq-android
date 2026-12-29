@@ -9,6 +9,7 @@ import com.posthog.PostHogInterface
 import com.posthog.android.PostHogAndroidConfig
 import com.posthog.internal.PostHogContext
 import com.posthog.internal.PostHogPreferences
+import com.posthog.internal.PostHogSerializer
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.slot
@@ -119,6 +120,7 @@ class PostHogSinkTest {
             assertTrue(it, sink.accepts.event(it))
         }
         assertTrue(sink.accepts.properties)
+        assertTrue(sink.accepts.lists)
         assertTrue(sink.accepts.identity)
     }
 
@@ -243,6 +245,22 @@ class PostHogSinkTest {
         val sent = postHogConfig("dummy").sends(event("viewed", sdk + captured("viewed", ours)))
 
         assertEquals(ours + ("\$timezone" to "Europe/Lisbon"), sent?.properties)
+    }
+
+    /** As the SDK writes an event to its queue and to the server, with its own serializer. */
+    @Test
+    fun aListLeavesAsAJsonArrayInItsOrder() {
+        val config = postHogConfig("dummy")
+        val ours = mapOf("values" to listOf("scattered", "overweight"), "none" to emptyList<String>())
+
+        val sent = checkNotNull(config.sends(event("onboarding.answered", captured("onboarding.answered", ours))))
+        // By name: the SDK brings Gson along for the runtime alone.
+        val serializer = PostHogSerializer(config)
+        val gson = checkNotNull(serializer.javaClass.getMethod("getGson").invoke(serializer))
+        val written = gson.javaClass.getMethod("toJson", Any::class.java).invoke(gson, sent) as String
+
+        assertTrue(written, """"values":["scattered","overweight"]""" in written)
+        assertTrue(written, """"none":[]""" in written)
     }
 
     /** The SDK drops an event whose hook throws. One that caught its own error would let the event pass. */

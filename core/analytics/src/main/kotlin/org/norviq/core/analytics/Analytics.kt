@@ -15,7 +15,8 @@ interface Analytics {
     fun start()
 
     /**
-     * Records [event]. Of its [properties] only finite numbers, booleans and strings of up to 200 characters are sent.
+     * Records [event]. Of its [properties] only finite numbers, booleans, strings of up to 200 characters and lists of
+     * such strings are sent. A list with anything else in it is left out whole, and only PostHog gets lists.
      * A `BigDecimal` or `BigInteger` is an amount here, and is left out. One held as a Double looks like any other
      * number: keeping it out is up to the caller.
      */

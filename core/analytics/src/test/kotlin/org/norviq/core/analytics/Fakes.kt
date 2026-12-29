@@ -9,7 +9,7 @@ internal const val ALICE = "0f8fad5b-d9cb-469f-a165-70867728950e"
 internal const val ALICE_UPPER = "0F8FAD5B-D9CB-469F-A165-70867728950E"
 internal const val BOB = "7C9E6679-7425-40DE-944B-E07FC1F90AE7"
 
-internal val EVERYTHING = Accepts(event = { true }, properties = true, identity = true)
+internal val EVERYTHING = Accepts(event = { true }, properties = true, lists = true, identity = true)
 
 /** Writes down what reaches it. [failsOn] names the calls that throw instead. */
 internal class RecordingSink(
