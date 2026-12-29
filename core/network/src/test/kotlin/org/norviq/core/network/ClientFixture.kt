@@ -31,6 +31,7 @@ import org.norviq.core.datastore.EncryptedTokenStore
 import org.norviq.core.model.ApiError
 import org.norviq.core.model.ApiException
 import org.norviq.core.model.NorviqJson
+import retrofit2.Response
 import retrofit2.Retrofit
 import retrofit2.http.Body
 import retrofit2.http.DELETE
@@ -65,6 +66,11 @@ internal interface TestApi {
     @UnauthorizedIsAnswer
     @GET("v1/item")
     suspend fun link(): Item
+
+    @NoAuth
+    @MfaCapable
+    @POST("v1/auth/login")
+    suspend fun login(@Body item: Item): Response<Item>
 
     @GET
     suspend fun at(@Url url: String): Item
@@ -111,6 +117,7 @@ internal class ClientFixture(private vararg val stores: StoreKind = StoreKind.en
     @Volatile var onPause: suspend () -> Unit = {}
     private val invalidated = AtomicInteger()
     private lateinit var collector: CoroutineScope
+    lateinit var events: SessionEventBus
 
     /** Forced sign-outs announced so far. */
     val invalidations: Int get() = invalidated.get()
@@ -145,16 +152,19 @@ internal class ClientFixture(private vararg val stores: StoreKind = StoreKind.en
             earlier.cancelAndJoin()
         }
         lateinit var store: TokenStore
-        val hooked =
-            object : CoroutineDispatcher() {
-                // Every change hands work to another thread between its two steps.
-                override fun dispatch(context: CoroutineContext, block: Runnable) {
-                    if (store.generation % 2 != 0L) duringChange()
-                    io.dispatch(context, block)
-                }
+
+        class Hooked : CoroutineDispatcher() {
+            override fun dispatch(context: CoroutineContext, block: Runnable) {
+                if (store.generation % 2 != 0L) duringChange()
+                io.dispatch(context, block)
             }
+        }
+        val hooked = Hooked()
         store = EncryptedTokenStore(file, cipher, CoroutineScope(process + hooked), hooked)
-        return store
+        // DataStore works on the dispatcher of its scope, and goes to that of the caller to ask what the file shall
+        // have. If they are not the same one, every change is handed over between its two steps. That is certain only
+        // then: a thread of DataStore that is still awake after the last change takes the next one without a dispatch.
+        return ChangedOn(Hooked(), store)
     }
 
     override fun before() {
@@ -173,7 +183,7 @@ internal class ClientFixture(private vararg val stores: StoreKind = StoreKind.en
         pauses.clear()
         loggedFailures.clear()
 
-        val events = SessionEventBus()
+        events = SessionEventBus()
         // Unconfined, so that an emission is counted before the call that caused it returns.
         @Suppress("InjectDispatcher")
         collector = CoroutineScope(Dispatchers.Unconfined)

@@ -1,5 +1,6 @@
 package org.norviq.core.network
 
+import app.cash.turbine.test
 import java.util.concurrent.atomic.AtomicInteger
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -59,11 +60,33 @@ class TokenAuthenticatorTest {
     fun another401CanBeTheAnswerOfTheCall() {
         api.onCall = { unauthorized() }
 
-        assertEquals(ApiError.Unauthorized("Token expired"), fixture.errorOf { link() })
+        assertNothingInvalidated {
+            assertEquals(ApiError.Unauthorized("Token expired"), fixture.errorOf { link() })
+        }
         assertEquals(1, api.refreshes.size)
         assertEquals(listOf("Bearer A1", "Bearer A2"), api.authorizations)
-        assertEquals("R2", fixture.store.current?.refreshToken)
-        assertEquals(0, fixture.invalidations)
+        assertEquals(tokens(generation = 2), fixture.store.current)
+    }
+
+    /** Somebody may be signed in while this call is made. It says nothing about their session. */
+    @Test
+    fun wrongPasswordIsTheAnswerOfASignIn() {
+        api.onCall = { status(401, """{"error":true,"reason":"Invalid email or password"}""") }
+
+        assertNothingInvalidated {
+            assertEquals(ApiError.Unauthorized("Invalid email or password"), fixture.errorOf { login(Item(1)) })
+        }
+        assertEquals("/v1/auth/login", api.calls.single().target)
+        assertEquals(listOf(null), api.authorizations)
+        assertEquals(0, api.refreshes.size)
+        assertEquals(tokens(), fixture.store.current)
+    }
+
+    private fun assertNothingInvalidated(block: () -> Unit) = fixture.run {
+        fixture.events.invalidated.test {
+            block()
+            expectNoEvents()
+        }
     }
 
     @Test

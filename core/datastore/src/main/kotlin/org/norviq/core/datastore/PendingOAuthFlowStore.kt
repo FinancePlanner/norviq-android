@@ -16,6 +16,9 @@ internal const val OAUTH_PENDING = "oauth_pending"
 /** The server keeps a flow for as long. */
 private const val MAX_AGE_SECONDS = 600L
 
+/** A clock that is corrected by no more than this while the user is away does not end the flow. */
+private const val MAX_AHEAD_SECONDS = 60L
+
 /** A sign-in with a provider, or linking one, that the user has left the app for. The server keeps its secrets. */
 @Serializable
 data class PendingOAuthFlow(
@@ -40,7 +43,7 @@ interface PendingOAuthFlowStore {
     /** Takes the place of the flow before. */
     suspend fun save(flow: PendingOAuthFlow)
 
-    /** Null if there is none, or it began more than 600 seconds ago. */
+    /** Null if there is none, or it began more than 600 seconds ago, or would begin more than 60 seconds from now. */
     suspend fun load(): PendingOAuthFlow?
 
     suspend fun clear()
@@ -57,7 +60,10 @@ internal class DataStorePendingOAuthFlowStore(
 
     override suspend fun load(): PendingOAuthFlow? = store.savedOrNothing(OAUTH_PENDING, log)[FLOW]
         ?.let(::flowFrom)
-        ?.takeIf { it.startedAtEpochSec >= now.now().epochSecond - MAX_AGE_SECONDS }
+        ?.takeIf {
+            val time = now.now().epochSecond
+            it.startedAtEpochSec in time - MAX_AGE_SECONDS..time + MAX_AHEAD_SECONDS
+        }
 
     override suspend fun clear() {
         store.edit { it -= FLOW }

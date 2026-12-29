@@ -50,6 +50,33 @@ a copy beside the plans. Nothing of either is copied here.
   `api-staging.norviq.org`: it wants a key that must not be in an app.
 - No secrets in the repository. A key that is missing switches its service off and breaks nothing.
 
+## Handoff
+
+Any laptop or session must be able to continue from GitHub alone. Nothing may depend on resuming an old
+chat.
+
+**When you start:** run `git fetch`, read [docs/HANDOFF.md](docs/HANDOFF.md), then look for work that is not
+on `main` yet: `gh pr list` (drafts are included) and
+`git branch -r --sort=-committerdate | head`. For work on a branch, that branch's `docs/HANDOFF.md` is newer
+than the one on `main`. With access to the private documents, `git -C ../docs pull` as well: the longer
+handoff and the list of every task are there.
+
+**While you work:**
+
+- Push your branch after each finished step, and update `docs/HANDOFF.md` in the same push. Do not leave it
+  for the end: a session can stop without warning.
+- Open a draft pull request at the first push, so the next session finds the branch.
+- You may push your own feature branch and open its draft pull request without asking (owner, 2026-12-29).
+  That covers nothing else: never force-push, never push to `main`, and ask before you merge, release or
+  deploy.
+- Unfinished work is pushed too. Say in the handoff what is unfinished and which tests did not run.
+- This repository is public: no secrets, personal details or private infrastructure.
+
+**Parity with iOS:** every stage plan has a list of what the iOS app does, in its section 8. Tick a box only
+when a named test asserts it, or a side-by-side check with the iPhone passed, and write down which. A change
+to the iOS app that someone would notice adds a box or opens one again. Compare with `main` of `norviq-ios`
+before you call a stage done.
+
 ## Modules
 
 | Module | What is in it |
@@ -60,6 +87,7 @@ a copy beside the plans. Nothing of either is copied here.
 | `:core:domain` | Rules of the app in plain Kotlin: what the sign-in and sign-up forms take |
 | `:core:network` | OkHttp and Retrofit, the headers, refreshing the session, trying again |
 | `:core:datastore` | Settings, the flags of onboarding, the app lock and a sign-in under way with a provider. Encrypted by the Keystore: the session and the security code |
+| `:core:data` | The calls to the API and what the screens ask of them, sign-in so far. A test of an API runs on the app's own HTTP client: `HttpStack`, in the test fixtures of `:core:network` |
 | `:core:analytics` | Analytics and crash reports, and what is kept from them |
 | `:core:designsystem` | Theme and components |
 | `:core:ui` | The texts |

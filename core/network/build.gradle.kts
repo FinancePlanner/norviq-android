@@ -8,6 +8,8 @@ android {
     defaultConfig {
         consumerProguardFiles("consumer-rules.pro")
     }
+    // HttpStack: what the modules with an API of their own test it on.
+    testFixtures.enable = true
 }
 
 dependencies {
@@ -25,6 +27,9 @@ dependencies {
     implementation(libs.retrofit.kotlinx.serialization)
 
     testImplementation(libs.okhttp.mockwebserver)
+    testImplementation(libs.turbine)
+    // Turbine alone would bring an older version, which has no checksum here.
+    testRuntimeOnly(libs.kotlinx.coroutines.test)
     // The session tests run on the app's own store too. It depends on this module, but not on its tests.
     testImplementation(projects.core.datastore)
 }

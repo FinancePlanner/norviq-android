@@ -45,12 +45,20 @@ internal class StoreFileFixture(private val name: String) : TemporaryFolder() {
 
     /** Runs [block] with a directory where the file should be, which can be neither read nor replaced. */
     fun whileUnreadable(block: () -> Unit) {
+        val unblock = blockFile()
+        block()
+        unblock()
+    }
+
+    /** Puts that directory there. What it returns puts the file back. */
+    fun blockFile(): () -> Unit {
         val aside = File(root, "aside")
         assertTrue(file.renameTo(aside))
         assertTrue(File(file, "in-the-way").mkdirs())
-        block()
-        assertTrue(file.deleteRecursively())
-        assertTrue(aside.renameTo(file))
+        return {
+            assertTrue(file.deleteRecursively())
+            assertTrue(aside.renameTo(file))
+        }
     }
 
     fun <T> run(block: suspend CoroutineScope.() -> T): T =

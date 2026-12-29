@@ -62,7 +62,7 @@ class DataStoreModuleTest {
             DataStoreModule.appLockPreferences(context, dispatchers).run {
                 setBiometricLockEnabled(false)
                 setBackgroundedAt(Instant.ofEpochMilli(1))
-                setFailedCodeAttempts(1)
+                addFailedCodeAttempt()
             }
             DataStoreModule.pendingOAuthFlowStore(context, dispatchers) { Instant.EPOCH }.save(
                 PendingOAuthFlow("flow-1", OAuthProvider.X, "https://x/cb", PendingOAuthFlow.Purpose.LINK, 0)

@@ -64,7 +64,10 @@ data class OAuthLinkedAccount(
     val emailVerified: Boolean = false,
     @Serializable(LenientInstantSerializer::class)
     val connectedAt: Instant? = null
-)
+) {
+    override fun toString(): String = "OAuthLinkedAccount(provider=$provider, connected=$connected, email=***, " +
+        "emailVerified=$emailVerified, connectedAt=$connectedAt)"
+}
 
 @Serializable
 data class OAuthLinkedAccountsResponse(
@@ -79,4 +82,7 @@ data class OAuthLinkResponse(
     val connected: Boolean,
     val email: String? = null,
     val message: String
-)
+) {
+    override fun toString(): String =
+        "OAuthLinkResponse(provider=$provider, connected=$connected, email=***, message=$message)"
+}

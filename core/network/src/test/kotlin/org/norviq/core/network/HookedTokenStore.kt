@@ -1,8 +1,11 @@
 package org.norviq.core.network
 
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import org.norviq.core.datastore.ValueCipher
 
 /** What a [ClientFixture] can keep its session in. */
@@ -58,6 +61,20 @@ internal class HookedTokenStore(create: (duringChange: () -> Unit) -> TokenStore
         beforeClearIf()
         return store.clearIf(expectedRefreshToken)
     }
+}
+
+/** [store], whose sessions start and end on [dispatcher], whoever asks for it. */
+internal class ChangedOn(private val dispatcher: CoroutineDispatcher, private val store: TokenStore) :
+    TokenStore by store {
+    override suspend fun write(tokens: SessionTokens) = change { write(tokens) }
+
+    override suspend fun clear() = change { clear() }
+
+    override suspend fun clearIf(expectedRefreshToken: String): Boolean = change { clearIf(expectedRefreshToken) }
+
+    /** On its way back from another dispatcher, a cancelled caller would throw after the change was made. */
+    private suspend fun <T> change(block: suspend TokenStore.() -> T): T =
+        withContext(NonCancellable) { withContext(dispatcher) { store.block() } }
 }
 
 /** Not a cipher, but it can fail or wait like one. */

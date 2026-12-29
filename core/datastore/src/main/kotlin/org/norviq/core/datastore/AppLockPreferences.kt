@@ -46,10 +46,18 @@ interface AppLockPreferences {
      */
     suspend fun failedCodeAttempts(): Int
 
-    /** To be called before the user is told that a code was wrong, or ending the app would win a guess. */
-    suspend fun setFailedCodeAttempts(count: Int)
+    /**
+     * Counts one more wrong code, and returns how many there are now. Two at once count as two. To be called before the
+     * user is told that the code was wrong, or ending the app would win a guess.
+     *
+     * @throws IOException if the file cannot be read or written this time. The code is not counted then.
+     */
+    suspend fun addFailedCodeAttempt(): Int
 
-    /** Forgets when the app was left. The user's choice stays, and so does the count, which only a right code ends. */
+    /** For the attempt limiter: after a right code, a device unlock, and at the end of a session. */
+    suspend fun resetFailedCodeAttempts()
+
+    /** Forgets when the app was left. The user's choice stays, and so does the count: see [resetFailedCodeAttempts]. */
     suspend fun clear()
 }
 
@@ -57,7 +65,9 @@ internal class DataStoreAppLockPreferences(
     private val store: DataStore<Preferences>,
     private val log: (String) -> Unit
 ) : AppLockPreferences {
+    /** `data` only says when to look. What it has may not have been saved: see [saved]. */
     override val biometricLockEnabled: Flow<Boolean> = store.data
+        .map { store.saved() }
         .catch {
             if (it !is IOException) throw it
             log("$APP_LOCK not read: ${it.javaClass.name}")
@@ -76,10 +86,13 @@ internal class DataStoreAppLockPreferences(
         store.edit { it[BACKGROUNDED_AT] = time.toEpochMilli() }
     }
 
-    override suspend fun failedCodeAttempts(): Int = store.saved()[FAILED_ATTEMPTS] ?: 0
+    override suspend fun failedCodeAttempts(): Int = store.saved().failedAttempts
 
-    override suspend fun setFailedCodeAttempts(count: Int) {
-        store.edit { it[FAILED_ATTEMPTS] = count }
+    override suspend fun addFailedCodeAttempt(): Int =
+        store.edit { it[FAILED_ATTEMPTS] = it.failedAttempts + 1 }.failedAttempts
+
+    override suspend fun resetFailedCodeAttempts() {
+        store.edit { it -= FAILED_ATTEMPTS }
     }
 
     override suspend fun clear() {
@@ -90,3 +103,5 @@ internal class DataStoreAppLockPreferences(
 private val ENABLED = booleanPreferencesKey("use_biometric_lock")
 private val BACKGROUNDED_AT = longPreferencesKey("app_lock_backgrounded_at")
 private val FAILED_ATTEMPTS = intPreferencesKey("app_lock_failed_code_attempts")
+
+private val Preferences.failedAttempts: Int get() = this[FAILED_ATTEMPTS] ?: 0

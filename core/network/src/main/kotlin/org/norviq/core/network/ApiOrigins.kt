@@ -33,7 +33,10 @@ internal class EnvironmentCallFactory(
     override fun newCall(request: Request): Call {
         val stamped = request.newBuilder().tag(CallStamp::class.java, CallStamp(store.generation))
         if (request.url.isPlaceholder) {
-            val origin = origins.of(environments.current())
+            val environment = environments.current()
+            val origin = origins.of(environment)
+            // For Response.environment().
+            stamped.tag(AppEnvironment::class.java, environment)
             stamped.url(request.url.newBuilder().scheme(origin.scheme).host(origin.host).port(origin.port).build())
         }
         return calls.newCall(stamped.build())

@@ -1,9 +1,9 @@
 # Handoff
 
 Where the app stands and how to go on, for whoever picks it up next, on any machine. Tick a box in the
-commit that does the step. The detailed plans, the list of every task and the comparison with the iOS
-app are in the private repository `FinancePlanner/norviq-docs`; its
-`superpowers/plans/android/HANDOFF.md` is the longer version of this file.
+commit that does the step. The rules for handing over are in [CLAUDE.md](../CLAUDE.md), "Handoff". The
+detailed plans, the list of every task and the comparison with the iOS app are in the private repository
+`FinancePlanner/norviq-docs`; its `superpowers/plans/android/HANDOFF.md` is the longer version of this file.
 
 ## Where it stands
 
@@ -41,7 +41,9 @@ Stage 1, sign-in and onboarding:
 - [x] Types on the wire: sign-in, providers, onboarding
 - [x] The user's name in the session
 - [x] Small stores: onboarding, app lock, security code, a sign-in under way with a provider
-- [ ] `core/data`: sign-in, sign-up and session start
+- [x] An answer of the server knows whether it came from production or staging
+- [x] `core/data`: the requests for sign-in, sign-up, password reset and codes
+- [ ] `core/data`: session start and sign-out
 - [ ] Onboarding: state, funnel, answers
 - [ ] App lock: security code, lock manager, the phone's own prompt
 - [ ] Signing in with a provider in a Custom Tab
@@ -59,7 +61,6 @@ planning; markets, crypto and news; community; bank and broker connections; laun
 
 - Signing in with Google needs a setting in the Google console.
 - Stage 2 needs accounts for push and for purchases, and the backend part of push for Android.
-- Scanning receipts waits for the new version on iOS.
 
 ## Traps
 

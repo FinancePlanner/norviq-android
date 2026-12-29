@@ -11,8 +11,9 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonNames
 import org.norviq.core.model.serializers.UppercaseUuidSerializer
 
-// Every class with a password, a code or a token has its own toString, which leaves them out: a generated one can
-// end up in a log or a crash report.
+// Every class with a secret or something personal (a password, a code, a token, an e-mail, a name, the date of birth)
+// has its own toString, which leaves it out: a generated one can end up in a log or a crash report. Retrofit keeps the
+// arguments of a call on its request, so a request that is logged prints them too.
 
 @Serializable
 data class AuthRegisterRequest(
@@ -23,17 +24,19 @@ data class AuthRegisterRequest(
     /** "yyyy-MM-ddT00:00:00Z", from the day that was picked. */
     val dateOfBirth: String
 ) {
-    override fun toString(): String = "AuthRegisterRequest(username=$username, email=$email, password=***, " +
-        "confirmPassword=***, dateOfBirth=$dateOfBirth)"
+    override fun toString(): String = "AuthRegisterRequest(username=***, email=***, password=***, " +
+        "confirmPassword=***, dateOfBirth=***)"
 }
 
 @Serializable
 data class AuthLoginRequest(val email: String, val password: String) {
-    override fun toString(): String = "AuthLoginRequest(email=$email, password=***)"
+    override fun toString(): String = "AuthLoginRequest(email=***, password=***)"
 }
 
 @Serializable
-data class AuthForgotPasswordRequest(val email: String)
+data class AuthForgotPasswordRequest(val email: String) {
+    override fun toString(): String = "AuthForgotPasswordRequest(email=***)"
+}
 
 @Serializable
 data class AuthForgotPasswordResponse(val message: String, val resetCode: String? = null) {
@@ -42,7 +45,7 @@ data class AuthForgotPasswordResponse(val message: String, val resetCode: String
 
 @Serializable
 data class AuthResetPasswordRequest(val email: String, val code: String, val newPassword: String) {
-    override fun toString(): String = "AuthResetPasswordRequest(email=$email, code=***, newPassword=***)"
+    override fun toString(): String = "AuthResetPasswordRequest(email=***, code=***, newPassword=***)"
 }
 
 @Serializable
@@ -68,8 +71,8 @@ data class AuthResponse(
     val dateOfBirth: Instant? = null
 ) {
     override fun toString(): String = "AuthResponse(token=***, userId=$userId, expiresIn=$expiresIn, " +
-        "refreshToken=***, refreshExpiresIn=$refreshExpiresIn, username=$username, email=$email, " +
-        "dateOfBirth=$dateOfBirth)"
+        "refreshToken=***, refreshExpiresIn=$refreshExpiresIn, username=***, email=***, " +
+        "dateOfBirth=***)"
 }
 
 @Serializable
@@ -90,7 +93,11 @@ data class AuthMfaChallengeResponse(
     @JsonNames("masked_destination") val maskedDestination: String,
     @JsonNames("expires_in") val expiresIn: Int = 0,
     @JsonNames("resend_available_in") val resendAvailableIn: Int = 0
-)
+) {
+    // Part of the e-mail address is left in the destination.
+    override fun toString(): String = "AuthMfaChallengeResponse(challengeId=$challengeId, channel=$channel, " +
+        "maskedDestination=***, expiresIn=$expiresIn, resendAvailableIn=$resendAvailableIn)"
+}
 
 @Serializable
 data class AuthMfaVerifyRequest(
