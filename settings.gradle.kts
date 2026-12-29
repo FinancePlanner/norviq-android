@@ -9,8 +9,9 @@ pluginManagement {
             }
         }
         maven("https://maven-central.storage-download.googleapis.com/maven2/") { name = "MavenCentralMirror" }
-        mavenCentral()
+        // Before Maven Central, which does not have the plugins that only Gradle publishes.
         gradlePluginPortal()
+        mavenCentral()
     }
 }
 
