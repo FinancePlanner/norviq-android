@@ -42,7 +42,8 @@ Stage 1, sign-in and onboarding:
 - [x] The user's name in the session
 - [x] Small stores: onboarding, app lock, security code, a sign-in under way with a provider
 - [x] An answer of the server knows whether it came from production or staging
-- [ ] `core/data`: sign-in, sign-up and session start
+- [x] `core/data`: the requests for sign-in, sign-up, password reset and codes
+- [ ] `core/data`: session start and sign-out
 - [ ] Onboarding: state, funnel, answers
 - [ ] App lock: security code, lock manager, the phone's own prompt
 - [ ] Signing in with a provider in a Custom Tab
