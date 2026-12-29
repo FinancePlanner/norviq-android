@@ -8,6 +8,9 @@ import org.norviq.core.analytics.Analytics
 import org.norviq.core.analytics.CrashReporter
 import org.norviq.core.common.DispatcherProvider
 import org.norviq.core.common.NowProvider
+import org.norviq.core.data.auth.AuthRepository
+import org.norviq.core.data.auth.SessionEndStep
+import org.norviq.core.data.auth.SessionLifecycleObserver
 import org.norviq.core.datastore.SessionMonitor
 import org.norviq.core.datastore.SettingsRepository
 import org.norviq.core.network.DerivedCallFactories
@@ -37,4 +40,15 @@ internal interface DebugGraph {
     fun retrofit(): Retrofit
 
     fun derivedCalls(): DerivedCallFactories
+}
+
+/** The same for what `:core:data` adds. */
+@EntryPoint
+@InstallIn(SingletonComponent::class)
+internal interface DebugDataGraph {
+    fun authRepository(): AuthRepository
+
+    fun sessionObservers(): Set<@JvmSuppressWildcards SessionLifecycleObserver>
+
+    fun sessionEndSteps(): Set<@JvmSuppressWildcards SessionEndStep>
 }

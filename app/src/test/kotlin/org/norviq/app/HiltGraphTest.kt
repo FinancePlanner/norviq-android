@@ -12,6 +12,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.norviq.app.di.DebugDataGraph
 import org.norviq.app.di.DebugGraph
 import org.norviq.core.common.AppEnvironment
 import org.norviq.core.datastore.SessionState
@@ -26,6 +27,7 @@ import org.robolectric.RuntimeEnvironment
 class HiltGraphTest {
     private val app: Context = RuntimeEnvironment.getApplication()
     private val graph get() = EntryPointAccessors.fromApplication<DebugGraph>(app)
+    private val data get() = EntryPointAccessors.fromApplication<DebugDataGraph>(app)
 
     @Test
     fun everythingCanBeMade() {
@@ -35,12 +37,20 @@ class HiltGraphTest {
             graph.analytics(),
             graph.crashReporter(),
             graph.retrofit(),
-            graph.derivedCalls()
+            graph.derivedCalls(),
+            data.authRepository()
         ).forEach { assertNotNull(it) }
         assertEquals(AppEnvironment.LOCAL, graph.settings().settings.value.environment)
         assertSame("One store for all", graph.tokenStore(), graph.sessionMonitor())
         assertSame(graph.client(), graph.client())
         assertSame(graph.dispatchers(), graph.dispatchers())
+    }
+
+    /** Nobody is bound yet, and an app with nobody to tell still has a graph. */
+    @Test
+    fun theEndOfASessionHasNobodyToTellYet() {
+        assertEquals(emptySet<Any>(), data.sessionObservers())
+        assertEquals(emptySet<Any>(), data.sessionEndSteps())
     }
 
     /** Nobody but the application has read it here. */

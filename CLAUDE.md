@@ -87,6 +87,7 @@ before you call a stage done.
 | `:core:domain` | Rules of the app in plain Kotlin: what the sign-in and sign-up forms take |
 | `:core:network` | OkHttp and Retrofit, the headers, refreshing the session, trying again |
 | `:core:datastore` | Settings, the flags of onboarding, the app lock and a sign-in under way with a provider. Encrypted by the Keystore: the session and the security code |
+| `:core:data` | The calls to the API and what the screens ask of them, sign-in so far. A test of an API runs on the app's own HTTP client: `HttpStack`, in the test fixtures of `:core:network` |
 | `:core:analytics` | Analytics and crash reports, and what is kept from them |
 | `:core:designsystem` | Theme and components |
 | `:core:ui` | The texts |

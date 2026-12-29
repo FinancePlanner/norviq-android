@@ -59,6 +59,7 @@ tasks.withType<Test>().configureEach {
 dependencies {
     implementation(projects.core.analytics)
     implementation(projects.core.common)
+    implementation(projects.core.data)
     implementation(projects.core.datastore)
     implementation(projects.core.designsystem)
     implementation(projects.core.navigation)

@@ -8,6 +8,8 @@ android {
     defaultConfig {
         consumerProguardFiles("consumer-rules.pro")
     }
+    // HttpStack: what the modules with an API of their own test it on.
+    testFixtures.enable = true
 }
 
 dependencies {
