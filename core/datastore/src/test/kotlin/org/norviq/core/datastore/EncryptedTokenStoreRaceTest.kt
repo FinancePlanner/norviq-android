@@ -2,11 +2,13 @@ package org.norviq.core.datastore
 
 import androidx.datastore.core.DataStore
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.async
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
@@ -24,6 +26,7 @@ import org.norviq.core.datastore.StoreFixture.Companion.tokens
 import org.norviq.core.network.SessionTokens
 
 private const val ROUNDS = 50
+private const val CALLERS = 3
 private const val FAST_CHANGES = 40_000
 
 class EncryptedTokenStoreRaceTest {
@@ -45,17 +48,23 @@ class EncryptedTokenStoreRaceTest {
         return { if (used.compareAndSet(false, true)) gate.pass() }
     }
 
-    /** Runs [call] over and over on three threads while [block] runs, and stops when that ends, also by failing. */
-    private fun whileCalling(call: suspend () -> Unit, block: suspend CoroutineScope.() -> Unit) = fixture.run {
-        val done = AtomicBoolean()
-        val callers = List(3) { launch { while (!done.get()) call() } }
-        try {
-            block()
-        } finally {
-            done.set(true)
+    /**
+     * Runs [call] over and over on three threads while [block] runs, and stops when that ends, also by failing. The
+     * threads are its own: the callers never pause, and with those of [block] they would leave none on four processors.
+     */
+    private fun whileCalling(call: suspend () -> Unit, block: suspend CoroutineScope.() -> Unit) =
+        Executors.newFixedThreadPool(CALLERS).asCoroutineDispatcher().use { threads ->
+            fixture.run {
+                val done = AtomicBoolean()
+                val callers = List(CALLERS) { launch(threads) { while (!done.get()) call() } }
+                try {
+                    block()
+                } finally {
+                    done.set(true)
+                }
+                callers.joinAll()
+            }
         }
-        callers.joinAll()
-    }
 
     private fun assertSavedToo(expected: SessionTokens?) {
         fixture.restart()
