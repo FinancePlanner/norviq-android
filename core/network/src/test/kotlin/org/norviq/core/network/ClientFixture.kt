@@ -31,6 +31,7 @@ import org.norviq.core.datastore.EncryptedTokenStore
 import org.norviq.core.model.ApiError
 import org.norviq.core.model.ApiException
 import org.norviq.core.model.NorviqJson
+import retrofit2.Response
 import retrofit2.Retrofit
 import retrofit2.http.Body
 import retrofit2.http.DELETE
@@ -65,6 +66,11 @@ internal interface TestApi {
     @UnauthorizedIsAnswer
     @GET("v1/item")
     suspend fun link(): Item
+
+    @NoAuth
+    @MfaCapable
+    @POST("v1/auth/login")
+    suspend fun login(@Body item: Item): Response<Item>
 
     @GET
     suspend fun at(@Url url: String): Item
@@ -111,6 +117,7 @@ internal class ClientFixture(private vararg val stores: StoreKind = StoreKind.en
     @Volatile var onPause: suspend () -> Unit = {}
     private val invalidated = AtomicInteger()
     private lateinit var collector: CoroutineScope
+    lateinit var events: SessionEventBus
 
     /** Forced sign-outs announced so far. */
     val invalidations: Int get() = invalidated.get()
@@ -173,7 +180,7 @@ internal class ClientFixture(private vararg val stores: StoreKind = StoreKind.en
         pauses.clear()
         loggedFailures.clear()
 
-        val events = SessionEventBus()
+        events = SessionEventBus()
         // Unconfined, so that an emission is counted before the call that caused it returns.
         @Suppress("InjectDispatcher")
         collector = CoroutineScope(Dispatchers.Unconfined)
