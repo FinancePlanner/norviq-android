@@ -71,6 +71,14 @@ class AuthValidationTest {
         }
     }
 
+    /** One of each general category of punctuation and symbols that the tests above do not reach. */
+    @Test
+    fun everyKindOfSymbolCounts() {
+        listOf("_", "-", "(", ")", "\u00AB", "\u00BB", "+", "^").forEach {
+            assertEquals(it, 5, AuthValidation.passwordRuleScore("Password1$it"))
+        }
+    }
+
     /** `Character.isLowerCase` would take the ordinal, and `isUpperCase` would not take the titlecase letter. */
     @Test
     fun tellsTheCaseOfALetterAsIosDoes() {
