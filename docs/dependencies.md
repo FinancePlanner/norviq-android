@@ -41,6 +41,7 @@ Every library and Gradle plugin declared in `gradle/libs.versions.toml`, plus th
 | `androidx.room3:room3-runtime` | 3.0.3 | Apache-2.0 | The Android Open Source Project | Local database, first used in stage 3a |
 | `androidx.room3:room3-compiler` | 3.0.3 | Apache-2.0 | The Android Open Source Project | Room code generation (KSP), first used in stage 3a |
 | `com.google.dagger:hilt-android` | 2.60.1 | Apache-2.0 | Google, Inc. | Dependency injection, Android modules |
+| `com.google.dagger:hilt-android-testing` | 2.60.1 | Apache-2.0 | Google, Inc. | A graph for a test that adds classes of its own to it, tests of `app` only |
 | `com.google.dagger:hilt-compiler` | 2.60.1 | Apache-2.0 | Google, Inc. | Hilt code generation (KSP) |
 | `com.google.dagger:hilt-core` | 2.60.1 | Apache-2.0 | Google, Inc. | Dependency injection, plain JVM modules |
 | `javax.inject:javax.inject` | 1 | Apache-2.0 | none named in the POM | `@Qualifier` in the plain Kotlin modules. Hilt brings it anyway |

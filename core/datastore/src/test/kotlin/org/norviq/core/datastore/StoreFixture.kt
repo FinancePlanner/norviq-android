@@ -30,6 +30,7 @@ internal class StoreFixture : TemporaryFolder() {
     private val dispatchers = DefaultDispatcherProvider()
     private lateinit var process: Job
     lateinit var file: File
+    lateinit var visitFile: File
     lateinit var cipher: FakeCipher
     lateinit var store: EncryptedTokenStore
     val log = CopyOnWriteArrayList<String>()
@@ -43,6 +44,7 @@ internal class StoreFixture : TemporaryFolder() {
     override fun before() {
         super.before()
         file = File(root, "session/session.bin")
+        visitFile = File(root, "session/visit")
         process = Job()
         restart()
     }
@@ -59,7 +61,14 @@ internal class StoreFixture : TemporaryFolder() {
         onWritten = {}
         process = Job()
         cipher = FakeCipher()
-        store = EncryptedTokenStore(hookedFile(), with ?: cipher, dispatchers.io, log::add)
+        store =
+            EncryptedTokenStore(
+                hookedFile(),
+                VisitFile(visitFile, log::add),
+                with ?: cipher,
+                dispatchers.io,
+                log::add
+            )
     }
 
     private fun stop() = runBlocking { process.cancelAndJoin() }

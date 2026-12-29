@@ -37,6 +37,11 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.test.platform.app.InstrumentationRegistry
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotSame
@@ -46,8 +51,17 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.norviq.app.ALICE
+import org.norviq.app.FakeSession
+import org.norviq.app.FakeSettings
 import org.norviq.app.MainUiState
+import org.norviq.app.MainViewModel
 import org.norviq.app.Phase
+import org.norviq.app.SKIP_SPLASH
+import org.norviq.app.sessionOf
+import org.norviq.app.start.AppData
+import org.norviq.app.start.SessionAccess
+import org.norviq.app.start.SplashTime
 import org.norviq.core.common.AppEnvironment
 import org.norviq.core.common.AppLanguage
 import org.norviq.core.common.Appearance
@@ -59,6 +73,20 @@ import org.robolectric.android.controller.ActivityController
 private const val HALF_THE_FADE = 200L
 private const val TYPED = "typed-by-the-user"
 private const val SEARCHED = "searched-by-the-user"
+
+/** As Android keeps it while there is no process. */
+internal fun Bundle.toBytes(): ByteArray {
+    val parcel = Parcel.obtain()
+    parcel.writeBundle(this)
+    return parcel.marshall().also { parcel.recycle() }
+}
+
+internal fun ByteArray.toBundle(): Bundle? {
+    val parcel = Parcel.obtain()
+    parcel.unmarshall(this, 0, size)
+    parcel.setDataPosition(0)
+    return parcel.readBundle(NorviqAppTest::class.java.classLoader).also { parcel.recycle() }
+}
 
 @RunWith(RobolectricTestRunner::class)
 class NorviqAppTest {
@@ -87,8 +115,17 @@ class NorviqAppTest {
     private val focus = FocusRequester()
     private var isFocused = false
 
-    private fun phase(phase: Phase, sessionId: String? = null) =
-        MainUiState(phase, Appearance.SYSTEM, AppLanguage.ENGLISH, AppEnvironment.LOCAL, sessionId = sessionId)
+    /** For each time the signed-out screen was drawn: whose it is, and whether it was on its way out. */
+    private val drawnToSignIn = mutableListOf<Pair<Portfolio, Boolean>>()
+
+    private fun phase(phase: Phase, sessionId: String? = null, visit: String = "v1") = MainUiState(
+        phase,
+        Appearance.SYSTEM,
+        AppLanguage.ENGLISH,
+        AppEnvironment.LOCAL,
+        sessionId = sessionId,
+        visit = visit
+    )
 
     private fun signedInAs(name: String) = phase(Phase.SIGNED_IN, "session of $name")
 
@@ -99,7 +136,7 @@ class NorviqAppTest {
                 onReadAgain = { pressed += "again" },
                 onSignOut = { pressed += "sign out" },
                 onClearAppData = { pressed += "clear" },
-                signedOut = { SignedOut() },
+                signedOut = { isLeaving -> SignedOut(isLeaving) },
                 signedIn = { SignedIn() }
             )
         }
@@ -127,12 +164,13 @@ class NorviqAppTest {
     }
 
     @Composable
-    private fun SignedOut(current: Portfolio = viewModel { Portfolio(createSavedStateHandle()) }) {
+    private fun SignedOut(isLeaving: Boolean, current: Portfolio = viewModel { Portfolio(createSavedStateHandle()) }) {
         var text by rememberSaveable { mutableStateOf("") }
         val shown = text
         SideEffect {
             form = current
             typedToSignIn = shown
+            drawnToSignIn += current to isLeaving
         }
         Column {
             Text("Signed out")
@@ -275,7 +313,7 @@ class NorviqAppTest {
         val meanwhile = saved()
         assertFalse(meanwhile.has(TYPED) || meanwhile.has(SEARCHED))
 
-        show(phase(Phase.SIGNED_OUT))
+        show(phase(Phase.SIGNED_OUT, visit = "v2"))
         assertNotSame(first, form)
         assertFalse(form.isCleared)
         assertEquals("", typedToSignIn)
@@ -291,7 +329,7 @@ class NorviqAppTest {
 
     private fun assertNothingIsLeftOf(first: Portfolio) {
         val wasCleared = first.isCleared
-        show(phase(Phase.SIGNED_OUT))
+        show(phase(Phase.SIGNED_OUT, visit = "v2"))
         assertNotSame("The form of the person before", first, form)
         assertEquals(null, form.saved.get<String>(SEARCHED))
         assertEquals("", typedToSignIn)
@@ -332,10 +370,102 @@ class NorviqAppTest {
         val first = typeOnTheSignedOutScreen()
 
         fadeHalfwayTo(signedInAs("Alice"))
-        fadeHalfwayTo(phase(Phase.SIGNED_OUT))
+        fadeHalfwayTo(phase(Phase.SIGNED_OUT, visit = "v2"))
         finishTheFade()
 
         assertNothingIsLeftOf(first)
+    }
+
+    /** They signed in and out while the app had no time to draw. */
+    @Test
+    fun aVisitEndsWithASessionThatWasNeverShown() {
+        val first = typeOnTheSignedOutScreen()
+
+        show(phase(Phase.SIGNED_OUT, visit = "v2"))
+
+        assertNothingIsLeftOf(first)
+        val after = saved()
+        assertFalse(after.has(TYPED) || after.has(SEARCHED))
+    }
+
+    @Test
+    fun aVisitEndsBehindTheSplash() {
+        val first = typeOnTheSignedOutScreen()
+
+        show(phase(Phase.SPLASH))
+        show(phase(Phase.SIGNED_OUT, visit = "v2"))
+
+        assertNothingIsLeftOf(first)
+    }
+
+    /** With the browser in front of the app, and Android has made the activity anew behind it. */
+    @Test
+    fun aVisitEndsThoughNoActivitySeesTheSession() {
+        val first = typeOnTheSignedOutScreen()
+
+        compose.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+        compose.activityRule.scenario.recreate()
+        state = phase(Phase.SIGNED_OUT, visit = "v2")
+        compose.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        showTheApp()
+        compose.waitForIdle()
+
+        assertNothingIsLeftOf(first)
+    }
+
+    /**
+     * Drawn state by state, as the view model gives them. By itself this screen cannot tell a sign-in that is about to
+     * show from one that is over: both begin with another visit. So the states must not have that step.
+     */
+    @Test
+    fun aSignInShowsNoEmptyFormOnItsWay() {
+        val session = FakeSession()
+        val access = SessionAccess(session, session, session, MainScope())
+        access.read()
+        val saved = SavedStateHandle(mapOf(SKIP_SPLASH to true))
+        val main = MainViewModel(saved, "debug", access, FakeSettings(), SplashTime(), AppData { true })
+        compose.waitForIdle()
+        val given = mutableListOf<MainUiState>()
+
+        @Suppress("InjectDispatcher")
+        val watching = CoroutineScope(Dispatchers.Unconfined).launch { main.state.collect { given += it } }
+        show(given.single())
+        compose.waitForIdle()
+        val first = form
+
+        compose.runOnUiThread { runBlocking { session.write(sessionOf(ALICE)) } }
+        compose.waitForIdle()
+        watching.cancel()
+        compose.mainClock.autoAdvance = false
+        given.forEach {
+            compose.runOnUiThread { state = it }
+            compose.mainClock.advanceTimeByFrame()
+            compose.waitForIdle()
+        }
+        finishTheFade()
+
+        assertEquals(setOf(first to false, first to true), drawnToSignIn.toSet())
+        compose.onNodeWithText("Portfolio").assertExists()
+    }
+
+    /** To take away windows of its own, such as a sheet. */
+    @Test
+    fun theSignedOutScreenKnowsWhenItLeaves() {
+        listOf(signedInAs("Alice"), phase(Phase.STORE_ERROR), phase(Phase.SPLASH)).forEach { next ->
+            show(phase(Phase.SIGNED_OUT))
+            assertEquals("$next", setOf(false), drawnToSignIn.map { it.second }.toSet())
+            drawnToSignIn.clear()
+
+            compose.mainClock.autoAdvance = false
+            compose.runOnUiThread { state = next }
+            compose.waitForIdle()
+            compose.mainClock.advanceTimeBy(HALF_THE_FADE)
+            compose.waitForIdle()
+
+            assertEquals("$next", setOf(true), drawnToSignIn.map { it.second }.toSet())
+            finishTheFade()
+            drawnToSignIn.clear()
+        }
     }
 
     /** Its view models hold what the user owns. Nothing finds them again, but they would stay in memory. */
@@ -386,19 +516,6 @@ class NorviqAppTest {
             (it.lifecycle as LifecycleRegistry).currentState = Lifecycle.State.RESUMED
         }
         return state.toBytes()
-    }
-
-    private fun Bundle.toBytes(): ByteArray {
-        val parcel = Parcel.obtain()
-        parcel.writeBundle(this)
-        return parcel.marshall().also { parcel.recycle() }
-    }
-
-    private fun ByteArray.toBundle(): Bundle? {
-        val parcel = Parcel.obtain()
-        parcel.unmarshall(this, 0, size)
-        parcel.setDataPosition(0)
-        return parcel.readBundle(javaClass.classLoader).also { parcel.recycle() }
     }
 
     private fun ByteArray.has(text: String) =
@@ -456,6 +573,24 @@ class NorviqAppTest {
 
         assertEquals(TYPED, typedToSignIn)
         assertEquals(SEARCHED, form.saved.get<String>(SEARCHED))
+        activity.end()
+    }
+
+    /** The process ended while somebody was signed in, and the next one begins after they have signed out. */
+    @Test
+    fun theNextVisitFindsNothingInTheNextProcess() {
+        show(phase(Phase.SIGNED_OUT))
+        compose.onNodeWithText("E-mail").performClick()
+        val before = saved()
+        compose.activityRule.scenario.close()
+
+        val activity = startAgainFrom(before)
+        show(phase(Phase.SIGNED_OUT, visit = "v2"))
+        val after = activity.saved()
+
+        assertEquals("", typedToSignIn)
+        assertEquals(null, form.saved.get<String>(SEARCHED))
+        assertFalse(after.has(TYPED) || after.has(SEARCHED))
         activity.end()
     }
 

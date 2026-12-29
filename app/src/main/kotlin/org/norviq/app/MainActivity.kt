@@ -71,8 +71,9 @@ class MainActivity : ComponentActivity() {
                     onReadAgain = viewModel::readAgain,
                     onSignOut = viewModel::signOut,
                     onClearAppData = viewModel::clearAppData,
-                    signedOut = {
+                    signedOut = { isLeaving ->
                         SignedOutScreen(
+                            isLeaving = isLeaving,
                             environment = debug.environmentToShow(state),
                             environmentFailed = state.environmentFailed,
                             signInTitle = debug.signInTitle,

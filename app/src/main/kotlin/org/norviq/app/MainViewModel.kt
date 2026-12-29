@@ -74,7 +74,8 @@ internal class MainViewModel @Inject constructor(
                 signOutFailed = wayOut.signOutFailed,
                 clearFailed = wayOut.clearFailed,
                 environmentFailed = wayOut.environmentFailed,
-                sessionId = (session.state as? SessionState.SignedIn)?.sessionId.takeIf { phase == Phase.SIGNED_IN }
+                sessionId = (session.state as? SessionState.SignedIn)?.sessionId.takeIf { phase == Phase.SIGNED_IN },
+                visit = session.visit
             )
         }.stateIn(
             viewModelScope,

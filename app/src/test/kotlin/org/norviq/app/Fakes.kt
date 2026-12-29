@@ -40,8 +40,10 @@ internal class FakeSession(private var saved: SessionTokens? = null) :
     SessionMonitor,
     SessionEvents {
     override val state = MutableStateFlow<SessionState>(SessionState.Unknown)
+    override val visit = MutableStateFlow("")
     override val invalidated = MutableSharedFlow<Unit>(extraBufferCapacity = 8)
     override val generation = 0L
+    private var visits = 0
     var reads = 0
     var readFailure: Exception? = null
     var clearFailure: Exception? = null
@@ -60,15 +62,16 @@ internal class FakeSession(private var saved: SessionTokens? = null) :
         return publish(saved)
     }
 
-    private fun publish(tokens: SessionTokens?): SessionTokens? {
+    private fun publish(tokens: SessionTokens?, startsSession: Boolean = false): SessionTokens? {
         isLoaded = true
+        if (startsSession || visit.value.isEmpty()) visit.value = "visit ${++visits}"
         saved = tokens
         state.value = tokens?.let { SessionState.SignedIn(it.sessionId) } ?: SessionState.SignedOut
         return tokens
     }
 
     override suspend fun write(tokens: SessionTokens) {
-        publish(tokens)
+        publish(tokens, startsSession = true)
     }
 
     override suspend fun clear() = lock.withLock {

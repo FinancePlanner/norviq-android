@@ -27,7 +27,6 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.lifecycle.viewmodel.ViewModelStoreProvider
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
-import java.util.UUID
 import org.norviq.app.MainUiState
 import org.norviq.app.Phase
 import org.norviq.core.designsystem.theme.NorviqTheme
@@ -47,7 +46,10 @@ private data class Shown(val phase: Phase, val owner: String) {
     val key: String get() = "${phase.name} $owner"
 }
 
-/** The screens of [signedIn] are told when they are on their way out, to take away any window of their own. */
+/**
+ * The screens of [signedOut] and [signedIn] are told when they are on their way out, to take away any window of their
+ * own.
+ */
 @Composable
 internal fun NorviqApp(
     state: MainUiState,
@@ -55,11 +57,10 @@ internal fun NorviqApp(
     onSignOut: () -> Unit,
     onClearAppData: () -> Unit,
     modifier: Modifier = Modifier,
-    signedOut: @Composable () -> Unit = { SignedOutScreen() },
+    signedOut: @Composable (isLeaving: Boolean) -> Unit = { SignedOutScreen(it) },
     signedIn: @Composable (isLeaving: Boolean) -> Unit
 ) {
-    val visit = rememberVisit(state.phase)
-    val current = Shown(state.phase, if (state.phase == Phase.SIGNED_OUT) visit else state.sessionId.orEmpty())
+    val current = Shown(state.phase, if (state.phase == Phase.SIGNED_OUT) state.visit else state.sessionId.orEmpty())
     Surface(modifier.fillMaxSize(), color = NorviqTheme.colors.page) {
         val states = rememberScreenStates(current)
         val transition = updateTransition(current, label = "phase")
@@ -81,7 +82,7 @@ internal fun NorviqApp(
                         )
 
                     Phase.SIGNED_OUT ->
-                        states.SaveableStateProvider(shown.owner) { SessionScope(shown.owner) { signedOut() } }
+                        states.SaveableStateProvider(shown.owner) { SessionScope(shown.owner) { signedOut(isLeaving) } }
 
                     Phase.SIGNED_IN ->
                         states.SaveableStateProvider(shown.owner) { SessionScope(shown.owner) { signedIn(isLeaving) } }
@@ -90,14 +91,6 @@ internal fun NorviqApp(
         }
     }
 }
-
-/**
- * An id for this visit to the signed-out screens, which a new activity and a new process find again. There is another
- * one as soon as somebody is signed in, even if only the next activity sees it.
- */
-@Composable
-private fun rememberVisit(phase: Phase): String =
-    rememberSaveable(phase == Phase.SIGNED_IN) { UUID.randomUUID().toString() }
 
 /**
  * What the screens of a session have saved, and those of a visit to the signed-out screens. It stays until it is known

@@ -2,6 +2,7 @@ package org.norviq.app
 
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModelStore
+import app.cash.turbine.TurbineTestContext
 import app.cash.turbine.test
 import java.io.IOException
 import java.security.ProviderException
@@ -94,15 +95,20 @@ class MainViewModelTest {
 
     private val MainViewModel.phase get() = state.value.phase
 
+    /** All that the splash hears of it is which visit it is. */
+    private suspend fun TurbineTestContext<MainUiState>.assertHasRead() =
+        assertEquals(SPLASH to "visit 1", awaitItem().run { phase to visit })
+
     @Test
     fun withoutASessionTheSplashEndsAfterTwoSeconds() = scope.runTest {
         start(FakeSession()).state.test {
             assertEquals(MainUiState(SPLASH, Appearance.SYSTEM, AppLanguage.ENGLISH, AppEnvironment.LOCAL), awaitItem())
+            assertHasRead()
             advanceTimeBy(1_999)
             expectNoEvents()
             advanceTimeBy(2)
             assertEquals(
-                MainUiState(SIGNED_OUT, Appearance.SYSTEM, AppLanguage.ENGLISH, AppEnvironment.LOCAL),
+                MainUiState(SIGNED_OUT, Appearance.SYSTEM, AppLanguage.ENGLISH, LOCAL, visit = "visit 1"),
                 awaitItem()
             )
         }
@@ -113,6 +119,7 @@ class MainViewModelTest {
         val session = FakeSession(sessionOf(ALICE))
         start(session).state.test {
             assertEquals(SPLASH, awaitItem().phase)
+            assertHasRead()
             advanceTimeBy(1_999)
             expectNoEvents()
             assertEquals(SIGNED_IN, awaitItem().phase)
@@ -387,6 +394,7 @@ class MainViewModelTest {
             assertEquals(STORE_ERROR, awaitItem().phase)
             viewModel.signOut()
             assertTrue(awaitItem().isWorking)
+            assertEquals("It has been read", STORE_ERROR to "visit 1", awaitItem().run { phase to visit })
             assertEquals(SIGNED_OUT, awaitItem().phase)
         }
         assertNull(session.read())
@@ -461,7 +469,7 @@ class MainViewModelTest {
         runCurrent()
 
         assertEquals(
-            MainUiState(SIGNED_OUT, Appearance.DARK, AppLanguage.PORTUGUESE_PT, AppEnvironment.LOCAL),
+            MainUiState(SIGNED_OUT, Appearance.DARK, AppLanguage.PORTUGUESE_PT, LOCAL, visit = "visit 1"),
             viewModel.state.value
         )
     }
