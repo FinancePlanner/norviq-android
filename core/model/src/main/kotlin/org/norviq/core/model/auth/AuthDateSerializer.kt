@@ -30,8 +30,10 @@ import org.norviq.core.model.serializers.secondsIn
 /** A number this far from zero counts from 1970, a smaller one from 2001 (`AuthHTTPClient.swift`). */
 private val FIRST_UNIX_SECONDS = BigDecimal("1000000000")
 
-/** `2006-01-01 00:00:00 +0000`, as a database writes it. */
-// Strict, or 30 February would be read as 28 February. A strict `yyyy` needs an era, hence `uuuu`.
+/**
+ * `2006-01-01 00:00:00 +0000`, as a database writes it. Strict, or 30 February would be read as 28 February; a strict
+ * `yyyy` needs an era, hence `uuuu`.
+ */
 private val DATABASE = DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm:ss Z", Locale.ROOT)
     .withResolverStyle(ResolverStyle.STRICT)
 

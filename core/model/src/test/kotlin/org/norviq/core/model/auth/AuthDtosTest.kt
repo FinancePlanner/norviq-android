@@ -140,6 +140,44 @@ class AuthDtosTest {
         }
     }
 
+    /** iOS keeps such an answer as a request for a code, and fails the sign-in if it has no challenge. */
+    @Test
+    fun anAnswerThatWantsACodeIsNeverASignIn() {
+        val fields = bare().drop(1)
+        val unreadable = """"mfa":{"channel":"email","maskedDestination":"x"}"""
+
+        listOf(
+            """{"status":"mfaRequired",$fields""",
+            """{"status":"mfaRequired","data":${bare()}}""",
+            """{"data":{"status":"mfaRequired",$fields}""",
+            """{"status":"mfaRequired","auth":${bare()}}""",
+            """{"kind":"MFAREQUIRED",$fields""",
+            """{"status":"mfaRequired",$unreadable,$fields""",
+            """{"status":"ok","kind":"mfaRequired",$fields"""
+        ).forEach {
+            assertThrows(it, SerializationException::class.java) { outcome(it) }
+            assertThrows(it, SerializationException::class.java) { reply(it) }
+        }
+    }
+
+    @Test
+    fun aRequestForACodeBesideASessionLeavesTheSessionOut() {
+        val challenge = """{"challengeId":"$CHALLENGE","channel":"email","maskedDestination":"x"}"""
+        val expected = AuthLoginOutcome(
+            AuthLoginOutcomeStatus.MFA_REQUIRED,
+            mfa = AuthMfaChallengeResponse(UUID.fromString(CHALLENGE), AuthMfaChannel.EMAIL, "x")
+        )
+
+        listOf(
+            """{"status":"mfaRequired","mfa":$challenge,${bare().drop(1)}""",
+            """{"status":"mfaRequired","mfa":$challenge,"auth":${bare()}}""",
+            """{"status":"mfaRequired","mfa":$challenge,"auth":{}}"""
+        ).forEach {
+            assertEquals(it, expected, outcome(it))
+            assertEquals(it, expected, reply(it))
+        }
+    }
+
     /** From 1,000,000,000 on a number counts from 1970, below it from 2001, as in `AuthHTTPClient.swift`. */
     @Test
     fun aDateOfBirthIsReadInEveryForm() {
