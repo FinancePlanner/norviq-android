@@ -66,6 +66,7 @@ tools/strings/import_xcstrings.py --help` explains the files beside it.
 
 ## More
 
+- [docs/HANDOFF.md](docs/HANDOFF.md): where the work stands, and how to go on
 - [CLAUDE.md](CLAUDE.md): the rules of this code
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): how it is built up
 - [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md): checks, pictures, dependencies, builds for testers

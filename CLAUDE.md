@@ -17,8 +17,10 @@ What a screen does is in the Swift code, `../norviq-ios/financeplan`, not in its
 What is on the wire is in the Go handlers and their JSON tags, `../norviq-backend-v2`. Its
 `openapi.yaml` is out of date.
 
-The plans are beside this repository, not in it: `../docs/superpowers/plans/android/README.md`. The
-state of the work is in `.superpowers/sdd/`, which git ignores. Both are only on the owner's machine.
+To go on with the work, start with [docs/HANDOFF.md](docs/HANDOFF.md). The plans are not in this
+repository, which is public: they are in the private `FinancePlanner/norviq-docs`, cloned as `../docs`,
+under `superpowers/plans/android/`. The log of the work is in `.superpowers/sdd/`, which git ignores, with
+a copy beside the plans. Nothing of either is copied here.
 
 ## Rules
 
