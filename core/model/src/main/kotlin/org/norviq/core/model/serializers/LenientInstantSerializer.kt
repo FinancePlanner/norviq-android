@@ -18,7 +18,7 @@ import kotlinx.serialization.encoding.Decoder
 import kotlinx.serialization.encoding.Encoder
 
 /** 2001-01-01T00:00:00Z, the zero of Apple's `timeIntervalSinceReferenceDate`. */
-private const val APPLE_REFERENCE_EPOCH_SECOND = 978_307_200L
+internal const val APPLE_REFERENCE_EPOCH_SECOND = 978_307_200L
 private const val NANO_DIGITS = 9
 
 // Far beyond any real date, and small enough that the arithmetic below cannot blow up.
@@ -45,16 +45,11 @@ object LenientInstantSerializer : KSerializer<Instant> {
         val scalar = decoder.decodeScalar("a date")
         val text = scalar.content
         return try {
-            when {
-                scalar.isString && DATE_TIME.matches(text) ->
-                    // Not Instant.parse: older Android runtimes reject an offset there.
-                    OffsetDateTime.parse(text, DateTimeFormatter.ISO_OFFSET_DATE_TIME).toInstant()
-
-                scalar.isString && DATE.matches(text) ->
-                    LocalDate.parse(text).atStartOfDay().toInstant(ZoneOffset.UTC)
-
-                else -> fromReferenceSeconds(text)
-            }
+            val iso = if (scalar.isString) isoInstant(text) else null
+            iso ?: instantAt(
+                secondsIn(text) ?: throw SerializationException("Not an ISO 8601 date or seconds since 2001"),
+                APPLE_REFERENCE_EPOCH_SECOND
+            )
         } catch (e: DateTimeException) {
             throw SerializationException("Not a date", e)
         }
@@ -63,15 +58,29 @@ object LenientInstantSerializer : KSerializer<Instant> {
     override fun serialize(encoder: Encoder, value: Instant) {
         encoder.encodeString(DateTimeFormatter.ISO_INSTANT.format(value.truncatedTo(ChronoUnit.SECONDS)))
     }
+}
 
-    private fun fromReferenceSeconds(text: String): Instant {
-        val seconds =
-            text.toBigDecimalOrNull()?.takeIf { it.scale() in -MAX_SECONDS_SCALE..MAX_SECONDS_SCALE }
-        if (seconds == null || seconds.abs() >= MAX_SECONDS) {
-            throw SerializationException("Not an ISO 8601 date or seconds since 2001")
-        }
-        val whole = seconds.setScale(0, RoundingMode.FLOOR)
-        val nanos = seconds.subtract(whole).movePointRight(NANO_DIGITS).toLong()
-        return Instant.ofEpochSecond(APPLE_REFERENCE_EPOCH_SECOND + whole.toLong(), nanos)
-    }
+/**
+ * [text] as ISO 8601 with `Z` or an offset, or as a bare `yyyy-MM-dd` (UTC midnight); null if it has neither form.
+ *
+ * @throws DateTimeException if it has the form and is no date.
+ */
+internal fun isoInstant(text: String): Instant? = when {
+    // Not Instant.parse: older Android runtimes reject an offset there.
+    DATE_TIME.matches(text) -> OffsetDateTime.parse(text, DateTimeFormatter.ISO_OFFSET_DATE_TIME).toInstant()
+
+    DATE.matches(text) -> LocalDate.parse(text).atStartOfDay().toInstant(ZoneOffset.UTC)
+
+    else -> null
+}
+
+/** [text] as a count of seconds; null if it is no number, or far beyond any date. */
+internal fun secondsIn(text: String): BigDecimal? = text.toBigDecimalOrNull()
+    ?.takeIf { it.scale() in -MAX_SECONDS_SCALE..MAX_SECONDS_SCALE && it.abs() < MAX_SECONDS }
+
+/** The instant [seconds] after the one that is [epochSecond] seconds after 1970. */
+internal fun instantAt(seconds: BigDecimal, epochSecond: Long): Instant {
+    val whole = seconds.setScale(0, RoundingMode.FLOOR)
+    val nanos = seconds.subtract(whole).movePointRight(NANO_DIGITS).toLong()
+    return Instant.ofEpochSecond(epochSecond + whole.toLong(), nanos)
 }
