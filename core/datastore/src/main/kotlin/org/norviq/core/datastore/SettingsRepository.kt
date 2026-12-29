@@ -1,8 +1,6 @@
 package org.norviq.core.datastore
 
 import androidx.datastore.core.DataStore
-import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
-import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
@@ -140,15 +138,7 @@ internal fun settingsStore(
     scope: CoroutineScope,
     log: (String) -> Unit,
     produceFile: () -> File
-): DataStore<Preferences> = PreferenceDataStoreFactory.create(
-    corruptionHandler =
-        ReplaceFileCorruptionHandler {
-            log("Settings damaged: ${it.javaClass.name}")
-            emptyPreferences()
-        },
-    scope = scope,
-    produceFile = produceFile
-)
+): DataStore<Preferences> = preferencesStore("Settings", scope, log, produceFile)
 
 internal val LANGUAGE = stringPreferencesKey("language")
 internal val APPEARANCE = stringPreferencesKey("appearance")

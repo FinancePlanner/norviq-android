@@ -2,6 +2,8 @@ package org.norviq.core.datastore
 
 import android.content.Context
 import android.util.Log
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.preferencesDataStoreFile
 import dagger.Module
 import dagger.Provides
@@ -16,11 +18,13 @@ import org.norviq.core.common.AppEnvironment
 import org.norviq.core.common.AppLanguage
 import org.norviq.core.common.BuildType
 import org.norviq.core.common.DispatcherProvider
+import org.norviq.core.common.NowProvider
 import org.norviq.core.network.EnvironmentProvider
 import org.norviq.core.network.LanguageProvider
 import org.norviq.core.network.TokenStore
 
 private const val SESSION_KEY_ALIAS = "norviq.session"
+private const val SECURITY_CODE_KEY_ALIAS = "norviq.securitycode"
 
 /**
  * The session file, below `Context.filesDir`. The manifest's backup rules name its directory, `session/`, which
@@ -37,14 +41,10 @@ internal object DataStoreModule {
         EncryptedTokenStore(
             file = File(context.filesDir, SESSION_FILE),
             cipher = KeystoreCipher(KeystoreKeys(SESSION_KEY_ALIAS)),
-            scope = CoroutineScope(SupervisorJob() + dispatchers.io),
+            scope = storeScope(dispatchers),
             io = dispatchers.io,
             log = ::warn
         )
-
-    private fun warn(message: String) {
-        Log.w("Storage", message)
-    }
 
     @Provides
     fun tokenStore(store: EncryptedTokenStore): TokenStore = store
@@ -61,12 +61,44 @@ internal object DataStoreModule {
     ): SettingsRepository {
         val store =
             settingsStore(
-                scope = CoroutineScope(SupervisorJob() + dispatchers.io),
+                scope = storeScope(dispatchers),
                 log = ::warn,
                 produceFile = { context.preferencesDataStoreFile("settings") }
             )
         return DataStoreSettingsRepository(store, buildType, systemLanguagesOf(context), ::warn)
     }
+
+    @Provides
+    @Singleton
+    fun onboardingFlagsStore(
+        @ApplicationContext context: Context,
+        dispatchers: DispatcherProvider
+    ): OnboardingFlagsStore =
+        DataStoreOnboardingFlagsStore(preferencesIn(context, ONBOARDING_FLAGS, dispatchers), ::warn)
+
+    @Provides
+    @Singleton
+    fun appLockPreferences(@ApplicationContext context: Context, dispatchers: DispatcherProvider): AppLockPreferences =
+        DataStoreAppLockPreferences(preferencesIn(context, APP_LOCK, dispatchers), ::warn)
+
+    @Provides
+    @Singleton
+    fun pendingOAuthFlowStore(
+        @ApplicationContext context: Context,
+        dispatchers: DispatcherProvider,
+        now: NowProvider
+    ): PendingOAuthFlowStore =
+        DataStorePendingOAuthFlowStore(preferencesIn(context, OAUTH_PENDING, dispatchers), now, ::warn)
+
+    @Provides
+    @Singleton
+    fun secureValueStore(@ApplicationContext context: Context, dispatchers: DispatcherProvider): SecureValueStore =
+        SealedValueStore(
+            file = sealedValuesFile(storeScope(dispatchers), ::warn) { File(context.filesDir, SECURITY_CODE_FILE) },
+            cipher = KeystoreCipher(KeystoreKeys(SECURITY_CODE_KEY_ALIAS)),
+            io = dispatchers.io,
+            log = ::warn
+        )
 
     @Provides
     fun languageProvider(repository: SettingsRepository): LanguageProvider = object : LanguageProvider {
@@ -78,3 +110,13 @@ internal object DataStoreModule {
         override fun current(): AppEnvironment = repository.settings.value.environment
     }
 }
+
+private fun warn(message: String) {
+    Log.w("Storage", message)
+}
+
+/** As long as the process. */
+private fun storeScope(dispatchers: DispatcherProvider) = CoroutineScope(SupervisorJob() + dispatchers.io)
+
+private fun preferencesIn(context: Context, name: String, dispatchers: DispatcherProvider): DataStore<Preferences> =
+    preferencesStore(name, storeScope(dispatchers), ::warn) { context.preferencesDataStoreFile(name) }

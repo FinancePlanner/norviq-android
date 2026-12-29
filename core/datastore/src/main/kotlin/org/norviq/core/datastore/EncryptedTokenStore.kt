@@ -195,4 +195,4 @@ private class Part<T, R>(private val whole: StateFlow<T>, private val of: (T) ->
  * What is in the file. Not `data`: when a new file cannot be moved into place, DataStore fails the write, but its own
  * cache already has the new bytes. An update always starts from the file.
  */
-private suspend fun DataStore<ByteArray>.saved(): ByteArray = updateData { it }
+internal suspend fun <T> DataStore<T>.saved(): T = updateData { it }

@@ -57,7 +57,7 @@ state of the work is in `.superpowers/sdd/`, which git ignores. Both are only on
 | `:core:common` | Plain Kotlin that others need: environments, language, money and dates as text, clock, dispatchers |
 | `:core:domain` | Rules of the app in plain Kotlin: what the sign-in and sign-up forms take |
 | `:core:network` | OkHttp and Retrofit, the headers, refreshing the session, trying again |
-| `:core:datastore` | Settings, and the session, encrypted by the Keystore |
+| `:core:datastore` | Settings, the flags of onboarding, the app lock and a sign-in under way with a provider. Encrypted by the Keystore: the session and the security code |
 | `:core:analytics` | Analytics and crash reports, and what is kept from them |
 | `:core:designsystem` | Theme and components |
 | `:core:ui` | The texts |
