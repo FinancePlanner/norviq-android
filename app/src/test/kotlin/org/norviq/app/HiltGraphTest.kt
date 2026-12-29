@@ -46,10 +46,10 @@ class HiltGraphTest {
         assertSame(graph.dispatchers(), graph.dispatchers())
     }
 
-    /** Nobody is bound yet, and an app with nobody to tell still has a graph. */
+    /** Told is the very one that the app reads, or the state of a session would outlive it. No step is bound yet. */
     @Test
-    fun theEndOfASessionHasNobodyToTellYet() {
-        assertEquals(emptySet<Any>(), data.sessionObservers())
+    fun theEndOfASessionIsToldToTheStateOfOnboarding() {
+        assertSame(data.onboardingState(), data.sessionObservers().single())
         assertEquals(emptySet<Any>(), data.sessionEndSteps())
     }
 

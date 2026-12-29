@@ -55,7 +55,12 @@ data class OnboardingPatchRequest(
     val guidedStartDismissed: Boolean? = null
 )
 
-/** The answers of the questionnaire, as they are sent: names that the server knows, never free text. */
+/**
+ * The answers of the questionnaire, as they are sent: names that the server knows, never free text.
+ *
+ * They say something about the person, and Retrofit keeps the arguments of a call on its request, so neither this nor
+ * [OnboardingAnswersDto] prints them.
+ */
 @Serializable
 data class OnboardingAnswersRequest(
     val goal: String? = null,
@@ -67,6 +72,9 @@ data class OnboardingAnswersRequest(
 ) {
     val isEmpty: Boolean
         get() = goal == null && painPoints.isEmpty() && holdingsPreference.isEmpty() && spendingPreference.isEmpty()
+
+    override fun toString(): String = "OnboardingAnswersRequest(goal=***, painPoints=***, holdingsPreference=***, " +
+        "spendingPreference=***, replace=$replace)"
 }
 
 /**
@@ -81,4 +89,7 @@ data class OnboardingAnswersDto(
     val spendingPreference: List<String> = emptyList(),
     @Serializable(LenientInstantSerializer::class)
     val updatedAt: Instant? = null
-)
+) {
+    override fun toString(): String = "OnboardingAnswersDto(goal=***, painPoints=***, holdingsPreference=***, " +
+        "spendingPreference=***, updatedAt=$updatedAt)"
+}

@@ -156,4 +156,15 @@ class OnboardingDtosTest {
             NorviqJson.decodeFromString(serializer<OnboardingAnswersDto>(), body)
         )
     }
+
+    /** A request prints its body, for Retrofit keeps the arguments of a call on it. So a log can have all of this. */
+    @Test
+    fun noAnswerIsPrinted() {
+        listOf(
+            OnboardingAnswersRequest("secret-1", listOf("secret-2"), listOf("secret-3"), listOf("secret-4")),
+            OnboardingAnswersDto("secret-1", listOf("secret-2"), listOf("secret-3"), listOf("secret-4"))
+        ).forEach {
+            assertFalse("$it", "secret" in "$it")
+        }
+    }
 }
