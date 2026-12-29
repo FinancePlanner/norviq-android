@@ -380,25 +380,49 @@ class AuthDtosTest {
         )
     }
 
+    /** A request prints its body, for Retrofit keeps the arguments of a call on it. So a log can have all of this. */
     @Test
-    fun noSecretIsPrinted() {
+    fun nothingThatIsSecretOrPersonalIsPrinted() {
         val id = UUID.fromString(CHALLENGE)
-        val printed = listOf(
-            AuthRegisterRequest("new_user", "new@example.com", "secret-1", "secret-2", "2006-01-01T00:00:00Z"),
-            AuthLoginRequest("user@example.com", "secret-3"),
-            AuthForgotPasswordResponse("sent", "secret-4"),
-            AuthResetPasswordRequest("user@example.com", "secret-5", "secret-6"),
-            AuthLogoutRequest("secret-7"),
-            response(null).copy(token = "secret-8", refreshToken = "secret-9"),
+        val personal = response(Instant.parse("2006-01-01T00:00:00Z"))
+            .copy(token = "secret-1", refreshToken = "secret-2", username = "secret-3", email = "secret-4")
+        listOf(
+            AuthRegisterRequest("secret-1", "secret-2", "secret-3", "secret-4", "2006-01-01T00:00:00Z"),
+            AuthLoginRequest("secret-1", "secret-2"),
+            AuthForgotPasswordRequest("secret-1"),
+            AuthForgotPasswordResponse("sent", "secret-1"),
+            AuthResetPasswordRequest("secret-1", "secret-2", "secret-3"),
+            AuthLogoutRequest("secret-1"),
+            personal,
+            AuthLoginOutcome(AuthLoginOutcomeStatus.AUTHENTICATED, auth = personal),
+            AuthMfaChallengeResponse(id, AuthMfaChannel.EMAIL, "secret-1"),
             AuthLoginOutcome(
-                AuthLoginOutcomeStatus.AUTHENTICATED,
-                auth = response(null).copy(token = "secret-10", refreshToken = "secret-11")
+                AuthLoginOutcomeStatus.MFA_REQUIRED,
+                mfa = AuthMfaChallengeResponse(id, AuthMfaChannel.EMAIL, "secret-1")
             ),
-            AuthMfaVerifyRequest(id, "secret-12"),
-            OAuthExchangeRequest(id, "secret-13", "secret-14", "https://x/cb"),
-            OAuthStartResponse(id, "https://x/authorize?state=secret-15", 600)
-        ).joinToString()
+            AuthMfaVerifyRequest(id, "secret-1"),
+            OAuthExchangeRequest(id, "secret-1", "secret-2", "https://x/cb"),
+            OAuthStartResponse(id, "https://x/authorize?state=secret-1", 600),
+            OAuthLinkedAccount(OAuthProvider.X, connected = true, email = "secret-1"),
+            OAuthLinkedAccountsResponse(listOf(OAuthLinkedAccount(OAuthProvider.X, connected = true, "secret-1"))),
+            OAuthLinkResponse(OAuthProvider.X, connected = true, email = "secret-1", message = "Linked.")
+        ).forEach {
+            val printed = it.toString()
 
-        assertFalse(printed, "secret" in printed)
+            assertFalse(printed, "secret" in printed || "2006" in printed)
+        }
+    }
+
+    @Test
+    fun whatIsPrintedStillTellsWhatHappened() {
+        assertEquals(
+            "AuthResponse(token=***, userId=$USER, expiresIn=3600, refreshToken=***, refreshExpiresIn=86400, " +
+                "username=***, email=***, dateOfBirth=***)",
+            response(null).toString()
+        )
+        assertEquals(
+            "OAuthLinkedAccount(provider=APPLE, connected=true, email=***, emailVerified=false, connectedAt=null)",
+            OAuthLinkedAccount(OAuthProvider.APPLE, connected = true).toString()
+        )
     }
 }
