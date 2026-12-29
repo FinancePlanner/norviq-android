@@ -2,10 +2,16 @@ package org.norviq.app
 
 import java.util.Base64
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.ExperimentalForInheritanceCoroutinesApi
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -32,15 +38,18 @@ internal fun sessionOf(userId: String?, sessionId: String = "session of $userId"
 }
 
 /**
- * A store that publishes and announces in the order `EncryptedTokenStore` and `SessionGuard` do. As there, a read that
- * does not come back holds up everybody else, and cannot be cancelled.
+ * A store that publishes and announces in the order `EncryptedTokenStore` and `SessionGuard` do, the next visit and its
+ * session in one step. As there, a read that does not come back holds up everybody else, and cannot be cancelled.
  */
 internal class FakeSession(private var saved: SessionTokens? = null) :
     TokenStore,
     SessionMonitor,
     SessionEvents {
-    override val state = MutableStateFlow<SessionState>(SessionState.Unknown)
-    override val visit = MutableStateFlow("")
+    private data class Published(val state: SessionState, val visit: String)
+
+    private val published = MutableStateFlow(Published(SessionState.Unknown, visit = ""))
+    override val state: StateFlow<SessionState> = Part(published) { it.state }
+    override val visit: StateFlow<String> = Part(published) { it.visit }
     override val invalidated = MutableSharedFlow<Unit>(extraBufferCapacity = 8)
     override val generation = 0L
     private var visits = 0
@@ -64,9 +73,10 @@ internal class FakeSession(private var saved: SessionTokens? = null) :
 
     private fun publish(tokens: SessionTokens?, startsSession: Boolean = false): SessionTokens? {
         isLoaded = true
-        if (startsSession || visit.value.isEmpty()) visit.value = "visit ${++visits}"
+        val next = if (startsSession || visit.value.isEmpty()) "visit ${++visits}" else visit.value
         saved = tokens
-        state.value = tokens?.let { SessionState.SignedIn(it.sessionId) } ?: SessionState.SignedOut
+        val now = tokens?.let { SessionState.SignedIn(it.sessionId) } ?: SessionState.SignedOut
+        published.value = Published(now, next)
         return tokens
     }
 
@@ -96,6 +106,19 @@ internal class FakeSession(private var saved: SessionTokens? = null) :
     override suspend fun replace(expectedRefreshToken: String, tokens: SessionTokens) = error("not used")
 
     override suspend fun clearIf(expectedRefreshToken: String) = error("not used")
+
+    /** One part of a [whole] that changes in one step, like the one `EncryptedTokenStore` keeps to itself. */
+    @OptIn(ExperimentalForInheritanceCoroutinesApi::class)
+    private class Part<T, R>(private val whole: StateFlow<T>, private val of: (T) -> R) : StateFlow<R> {
+        override val value: R get() = of(whole.value)
+        override val replayCache: List<R> get() = listOf(value)
+
+        override suspend fun collect(collector: FlowCollector<R>): Nothing {
+            whole.map(of).distinctUntilChanged().collect(collector)
+            // Never reached: a state does not end.
+            awaitCancellation()
+        }
+    }
 }
 
 /** Writes down what it is told. Like the real one, it says that the user is forgotten only once it has started. */

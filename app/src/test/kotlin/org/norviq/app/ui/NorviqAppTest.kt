@@ -416,6 +416,7 @@ class NorviqAppTest {
     /**
      * Drawn state by state, as the view model gives them. By itself this screen cannot tell a sign-in that is about to
      * show from one that is over: both begin with another visit. So the states must not have that step.
+     * `NextVisitTest.aSignInDoesNotShowTheNextVisitOnItsWay` is what holds the case of flows that lag.
      */
     @Test
     fun aSignInShowsNoEmptyFormOnItsWay() {

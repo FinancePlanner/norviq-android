@@ -100,6 +100,23 @@ class NextVisitTest {
     private class Monitor(override val state: StateFlow<SessionState>, override val visit: StateFlow<String>) :
         SessionMonitor
 
+    /** Each flow of the monitor tells of the sign-in, and what is read then is the same both times. */
+    @Test
+    fun oneSignInIsShownOnce() = scope.runTest {
+        val session = FakeSession()
+        val monitor = Monitor(session.state, Late(session.visit))
+        val access = SessionAccess(session, monitor, session, backgroundScope).also { it.read() }
+        advanceTimeBy(10)
+
+        access.current.test {
+            assertEquals("visit 1", awaitItem().visit)
+            session.write(sessionOf(ALICE))
+            assertEquals("visit 2", awaitItem().visit)
+            advanceTimeBy(10)
+            expectNoEvents()
+        }
+    }
+
     /** It would be an empty form to type in, for as long as it takes to hear of the session. */
     @Test
     fun aSignInDoesNotShowTheNextVisitOnItsWay() = scope.runTest {

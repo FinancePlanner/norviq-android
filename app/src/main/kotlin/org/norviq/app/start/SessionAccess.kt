@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.map
@@ -98,7 +99,7 @@ internal class SessionAccess @Inject constructor(
             val before = ending.value?.before
             val shown = before.takeIf { now == SessionState.SignedOut } ?: now
             CurrentSession(shown, isEnding = before != null, visit = visit)
-        }
+        }.distinctUntilChanged()
 
     /**
      * Not what a flow has brought, for each comes in its own time. The visit first: then the state is that of the
