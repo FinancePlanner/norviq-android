@@ -55,6 +55,7 @@ state of the work is in `.superpowers/sdd/`, which git ignores. Both are only on
 | `:app` | The app itself: start, session, tabs, the two hubs, the debug menu |
 | `:core:model` | JSON: the envelope, errors, and the serializers of dates, decimals and IDs |
 | `:core:common` | Plain Kotlin that others need: environments, language, money and dates as text, clock, dispatchers |
+| `:core:domain` | Rules of the app in plain Kotlin: what the sign-in and sign-up forms take |
 | `:core:network` | OkHttp and Retrofit, the headers, refreshing the session, trying again |
 | `:core:datastore` | Settings, and the session, encrypted by the Keystore |
 | `:core:analytics` | Analytics and crash reports, and what is kept from them |
@@ -64,8 +65,8 @@ state of the work is in `.superpowers/sdd/`, which git ignores. Both are only on
 | `:tools:detekt-rules` | Our own detekt rules |
 | `build-logic` | The convention plugins: every gate is set up here |
 
-`:core:common` and `:core:model` are plain JVM modules. A `:feature:<area>` holds the screens and view
-models of one area; there is none yet.
+`:core:common`, `:core:domain` and `:core:model` are plain JVM modules. A `:feature:<area>` holds the screens and
+view models of one area; there is none yet.
 
 ## Dead code of iOS, not to port
 
