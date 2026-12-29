@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Generated. Do not edit. tools/strings/import_xcstrings.py wrote this from norviq-ios b3a0d91,
+<!-- Generated. Do not edit. tools/strings/import_xcstrings.py wrote this from norviq-ios 0db867b,
      financeplan/Localizable.xcstrings and tools/strings/overrides.json. -->
 <resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="UnusedResources,PluralsCandidate,TypographyDashes,TypographyEllipsis,Typos">
     <string name="a_compact_read_on_growth_and_profitability_powered_by_8e9cc4">A compact read on growth and profitability powered by live market analysis data.</string>
@@ -198,6 +198,7 @@
     <string name="arg_holdings">%1$d holdings</string>
     <string name="arg_invited_you_to_be_friends_on_norviq">%1$s invited you to be friends on Norviq</string>
     <string name="arg_is_behind_plan">%1$s is behind plan</string>
+    <string name="arg_is_not_a_number_check_it_and_try_again">“%1$s” is not a number. Check it and try again.</string>
     <string name="arg_is_too_large">%1$s is too large.</string>
     <string name="arg_left">%1$s left</string>
     <string name="arg_max_drift_arg">%1$s max drift · %2$s</string>
@@ -461,6 +462,7 @@
     <string name="check_in_daily_and_stay_on_budget_to_earn_xp">Check in daily and stay on budget to earn XP.</string>
     <string name="check_in_daily_to_grow_your_streak">Check in daily to grow your streak</string>
     <string name="check_the_odds">Check the odds</string>
+    <string name="check_your_connection_and_try_again_in_a_minute">Check your connection and try again in a minute.</string>
     <string name="checked_arg_accounts_you_follow">Checked %1$d accounts you follow.</string>
     <string name="checked_in">Checked in</string>
     <string name="checked_in_today">Checked in today</string>
@@ -492,8 +494,10 @@
     <string name="close">Close</string>
     <string name="close_email_sign_up">Close email sign-up</string>
     <string name="close_goals">Close goals</string>
+    <string name="close_of_arg">Close of %1$s</string>
     <string name="close_q">Close Q</string>
     <string name="close_sign_up">Close sign up</string>
+    <string name="coins_rising_today">Coins rising today</string>
     <string name="columns">Columns</string>
     <string name="comments">Comments</string>
     <string name="commit">Commit</string>
@@ -572,6 +576,7 @@
     <string name="cost_of_life_monthly">Cost of life, monthly</string>
     <string name="could_not_build_share_link_opened_ios_share_sheet_instead">Could not build share link. Opened the share menu instead.</string>
     <string name="could_not_create_the_image">Could not create the image.</string>
+    <string name="could_not_delete_expense_arg">Could not delete expense: %1$s</string>
     <string name="could_not_generate">Could not generate</string>
     <string name="could_not_read">Could not read</string>
     <string name="could_not_save_alert_policy">Could not save alert policy</string>
@@ -586,6 +591,7 @@
     <string name="couldnt_complete_the_request">Couldn’t complete the request</string>
     <string name="couldnt_delete_account">Couldn\'t delete account</string>
     <string name="couldnt_disconnect_facebook">Couldn\'t disconnect Facebook</string>
+    <string name="couldnt_get_the_image">Couldn\'t get the image</string>
     <string name="couldnt_hear_that_try_again_or_type_your_question">Couldn\'t hear that. Try again or type your question.</string>
     <string name="couldnt_hide_that_just_now_try_again_in_a_moment">Couldn\'t hide that just now — try again in a moment.</string>
     <string name="couldnt_load_cadence">Couldn\'t load Cadence</string>
@@ -600,6 +606,7 @@
     <string name="couldnt_save_your_choice_check_your_connection_and_try_again">Couldn\'t save your choice. Check your connection and try again.</string>
     <string name="couldnt_send_your_congrats_try_again">Couldn\'t send your congrats. Try again.</string>
     <string name="couldnt_update_market_brief_alerts">Couldn\'t update market brief alerts.</string>
+    <string name="couldnt_update_market_mood_alerts">Couldn\'t update market mood alerts.</string>
     <string name="couldnt_update_your_showcase_try_again">Couldn\'t update your showcase. Try again.</string>
     <string name="country">Country</string>
     <string name="coverage_arg">Coverage: %1$s</string>
@@ -680,6 +687,7 @@
     <string name="deleted">[deleted]</string>
     <string name="delivery_uses_your_current_time_zone_at_08_00_the_own_97b956">Delivery uses your current time zone at 08:00. The owner is the default recipient; verified shared members can be added from the web builder.</string>
     <string name="deposit">Deposit</string>
+    <string name="describes_the_market_today_it_does_not_predict_it_not_cea9a6">Describes the market today. It does not predict it. Not financial advice.</string>
     <string name="description">Description</string>
     <string name="detailed_financials_arent_available_for_this_stock_right_now">Detailed financials aren\'t available for this stock right now.</string>
     <string name="details">Details</string>
@@ -728,6 +736,7 @@
     <string name="duration">Duration</string>
     <string name="duration_optional">Duration (optional)</string>
     <string name="e_g_401k_contribution">e.g. 401k contribution</string>
+    <string name="each_input_runs_from_0_fear_to_100_greed_against_its_1dd785">Each input runs from 0, fear, to 100, greed, against its own last three years.</string>
     <string name="each_trade_is_priced_when_norviq_sees_the_disclosure_159c3b">Each trade is priced when Norviq sees the disclosure, not at the pilot\'s original price.</string>
     <string name="each_trade_is_priced_when_norviq_sees_the_disclosure_d9d6fb">Each trade is priced when Norviq sees the disclosure, not on the pilot\'s trade date.</string>
     <string name="earnings">Earnings</string>
@@ -760,6 +769,7 @@
     <string name="edit_profile">Edit profile</string>
     <string name="edit_recurring">Edit Recurring</string>
     <string name="edit_smart_screen">Edit smart screen</string>
+    <string name="edit_spend">Edit Spend</string>
     <string name="edit_target">Edit target</string>
     <string name="edit_targets">Edit targets</string>
     <string name="edit_valuation">Edit Valuation</string>
@@ -849,12 +859,14 @@
     <string name="export_0a1163">Export…</string>
     <string name="export_csv">Export CSV</string>
     <string name="extended">Extended</string>
+    <string name="extreme_fear">Extreme fear</string>
+    <string name="extreme_greed">Extreme greed</string>
     <string name="face_id">Fingerprint or face</string>
     <string name="facebook">Facebook</string>
     <string name="facebook_is_disconnected">Facebook is disconnected.</string>
     <string name="failed_to_delete_account">Failed to delete account.</string>
     <string name="fcf_to_net_income_ratio">FCF to Net Income Ratio</string>
-    <string name="fear_greed">Fear &amp; Greed</string>
+    <string name="fear">Fear</string>
     <string name="feature">Feature</string>
     <string name="feature_comparison_free_and_pro">Feature comparison, Free and Pro</string>
     <string name="fed_watch">Fed Watch</string>
@@ -952,6 +964,7 @@
     <string name="germany">Germany</string>
     <string name="get_started">Get started</string>
     <string name="get_started_with_norviq">Get started with Norviq</string>
+    <string name="give_every_selected_expense_a_title_and_an_amount_abo_b0760c">Give every selected expense a title and an amount above 0, or deselect it.</string>
     <string name="go_to_home">Go to Home</string>
     <string name="goal">Goal</string>
     <string name="goal_name">Goal name</string>
@@ -967,6 +980,7 @@
     <string name="good_evening">Good evening</string>
     <string name="good_morning">Good morning</string>
     <string name="good_night">Good night</string>
+    <string name="greed">Greed</string>
     <string name="gross_amount">Gross amount</string>
     <string name="group">Group</string>
     <string name="group_name">Group name</string>
@@ -1115,6 +1129,7 @@
     <string name="kind">Kind</string>
     <string name="label">Label</string>
     <string name="language">Language</string>
+    <string name="large_companies_above_their_average">Large companies above their average</string>
     <string name="largest_differences">Largest differences</string>
     <string name="last">Last</string>
     <string name="last_close_arg">Last close %1$s</string>
@@ -1153,6 +1168,7 @@
     <string name="lines_show_where_each_zone_starts_at_todays_figures">Lines show where each zone starts at today\'s figures.</string>
     <string name="link">Link</string>
     <string name="link_copied">Link copied</string>
+    <string name="link_to_plan">Link to plan</string>
     <string name="linked_portfolios">Linked portfolios</string>
     <string name="listed_regulated">Listed / regulated</string>
     <string name="listed_securities_use_spains_two_month_homogeneous_se_1a0925">Listed securities use Spain\'s two-month homogeneous-security window. Unlisted securities use one year. Keep the status unknown until the listing is verified.</string>
@@ -1167,6 +1183,7 @@
     <string name="load_your_portfolios">Load your portfolios</string>
     <string name="loading">Loading...</string>
     <string name="loading_33ce41">Loading…</string>
+    <string name="loading_8f26c6">Loading</string>
     <string name="loading_all_positions_for_sort">Loading all positions for sort…</string>
     <string name="loading_banks">Loading banks…</string>
     <string name="loading_broker_connection">Loading broker connection...</string>
@@ -1192,7 +1209,6 @@
     <string name="log_in_instead">Log in instead</string>
     <string name="log_out">Log out</string>
     <string name="log_your_first_expense_to_see_where_your_money_goes">Log your first expense to see where your money goes.</string>
-    <string name="log_your_first_expense_your_spending_summary_appears_here">Log your first expense. Your spending summary appears here.</string>
     <string name="long_press_an_achievement_to_pin_it_to_your_profile">Long-press an achievement to pin it to your profile.</string>
     <string name="long_term">Long-term</string>
     <string name="looking_for_people_you_follow">Looking for people you follow…</string>
@@ -1208,6 +1224,7 @@
     <string name="low_against_its_own_past_valuation">Low against its own past valuation</string>
     <string name="low_against_its_own_price_trend">Low against its own price trend</string>
     <string name="low_price">Low price</string>
+    <string name="low_volatility">Low volatility</string>
     <string name="lower_than_arg_percent_of_its_arg_years_of_history_ag_35de06">Lower than %1$d%% of its %2$s years of history against its price trend</string>
     <string name="lower_than_arg_percent_of_its_arg_years_of_history_on_5223bf">Lower than %1$d%% of its %2$s years of history on valuation</string>
     <string name="lower_than_arg_percent_of_the_last_arg_years_against_da9554">Lower than %1$d%% of the last %2$d years against its price trend</string>
@@ -1235,6 +1252,8 @@
     <string name="market_data_coverage_by_plan_tier">Market data coverage by plan tier</string>
     <string name="market_data_coverage_is_separate_from_your_norviq_sub_b066f3">Market data coverage is separate from your Norviq subscription. If a data source does not cover a symbol or date range, the app keeps the rest of the stock page usable.</string>
     <string name="market_dominance">Market Dominance</string>
+    <string name="market_mood">Market mood</string>
+    <string name="market_mood_alerts">Market mood alerts</string>
     <string name="market_news">Market news</string>
     <string name="market_snapshot">Market snapshot</string>
     <string name="market_stats">Market stats</string>
@@ -1285,6 +1304,7 @@
     <string name="monthly_spending_override">Monthly spending override</string>
     <string name="monthly_split_comparison">Monthly Split Comparison</string>
     <string name="monthly_total">Monthly total</string>
+    <string name="mood_neutral">Neutral</string>
     <string name="more">More</string>
     <string name="more_actions">More actions</string>
     <string name="more_insights">More Insights</string>
@@ -1664,6 +1684,7 @@
     <string name="preview_errors">Preview Errors</string>
     <string name="preview_your_report_history_for_free_pro_unlocks_gene_2b672a">Preview your report history for free. Pro unlocks generation and PDF or CSV downloads.</string>
     <string name="previous">Previous</string>
+    <string name="previous_close">Previous close</string>
     <string name="previous_month">Previous month</string>
     <string name="price">Price</string>
     <string name="price_alert">Price Alert</string>
@@ -1796,6 +1817,7 @@
     <string name="remaining_saver_allowance">Remaining saver allowance</string>
     <string name="remove">Remove</string>
     <string name="remove_arg">Remove %1$s</string>
+    <string name="remove_arg_57743a">Remove %1$s\?</string>
     <string name="remove_arg_from_arg">Remove %1$s from %2$s.</string>
     <string name="remove_arg_from_friends">Remove %1$s from friends\?</string>
     <string name="remove_arg_from_the_arg_plan_for_arg">Remove %1$s from the %2$s plan for %3$s.</string>
@@ -1885,6 +1907,7 @@
     <string name="review_trades">Review trades</string>
     <string name="review_your_portfolio_budgets_and_financial_insights_9d5d1e">Review your portfolio, budgets, and financial insights securely.</string>
     <string name="risk_profile">Risk profile</string>
+    <string name="risky_bonds_ahead_of_treasuries">Risky bonds ahead of Treasuries</string>
     <string name="role">Role</string>
     <string name="round_down_to_whole_shares">Round down to whole shares</string>
     <string name="rows">Rows</string>
@@ -1908,10 +1931,13 @@
     <string name="s_1_day">1 day</string>
     <string name="s_1_holding">1 holding</string>
     <string name="s_1_month">1 month</string>
+    <string name="s_1_month_ago">1 month ago</string>
     <string name="s_1_put_trade_wasnt_mirrored_a_simulated_portfolio_ca_879c32">1 put trade wasn\'t mirrored: a simulated portfolio can\'t go short.</string>
     <string name="s_1_row_left_out_options_shorts_dividends_or_fees">1 row left out (options, shorts, dividends or fees).</string>
     <string name="s_1_week">1 week</string>
+    <string name="s_1_week_ago">1 week ago</string>
     <string name="s_1_year">1 year</string>
+    <string name="s_1_year_ago">1 year ago</string>
     <string name="s_2026_norviq">© 2026 Norviq</string>
     <string name="s_24_months">24 months</string>
     <string name="s_28_percent_autonomous_taxation" formatted="false">28% autonomous taxation</string>
@@ -1929,6 +1955,7 @@
     <string name="s_for">For</string>
     <string name="s_import">Import</string>
     <string name="s_new">New</string>
+    <string name="s_p_500_above_its_average">S&amp;P 500 above its average</string>
     <string name="s_return">Return</string>
     <string name="sample">Sample</string>
     <string name="save">Save</string>
@@ -1940,6 +1967,7 @@
     <string name="save_arg">Save %1$s</string>
     <string name="save_arg_holdings">Save %1$d holdings</string>
     <string name="save_arg_trades">Save %1$d trades</string>
+    <string name="save_changes">Save changes</string>
     <string name="save_classification">Save classification</string>
     <string name="save_configuration">Save configuration</string>
     <string name="save_forecast">Save forecast</string>
@@ -1992,6 +2020,7 @@
     <string name="search_asset">Search Asset</string>
     <string name="search_by_company_name_or_ticker_to_open_its_chart_builder">Search by company name or ticker to open its chart builder.</string>
     <string name="search_by_symbol_or_name">Search by symbol or name</string>
+    <string name="search_edit_or_delete">Search, edit or delete</string>
     <string name="search_expenses">Search expenses</string>
     <string name="search_for_a_stock_and_build_a_custom_metrics_chart">Search for a stock and build a custom metrics chart</string>
     <string name="search_metrics">Search metrics</string>
@@ -2073,6 +2102,7 @@
     <string name="share_data_with_ai_providers">Share data with AI providers</string>
     <string name="share_feedback">Share Feedback</string>
     <string name="share_image">Share image…</string>
+    <string name="share_image_arg">Share image: %1$s</string>
     <string name="share_invite_link">Share invite link</string>
     <string name="share_link">Share link</string>
     <string name="share_link_da48a2">Share link…</string>
@@ -2213,6 +2243,7 @@
     <string name="still_needed_arg">Still needed: %1$s</string>
     <string name="still_needed_at_terminal_prices">Still needed at terminal prices</string>
     <string name="stock_detail_sections">Stock detail sections</string>
+    <string name="stocks_ahead_of_treasuries">Stocks ahead of Treasuries</string>
     <string name="stocks_you_hold_appear_here_once_cadence_has_read_them">Stocks you hold appear here once Cadence has read them.</string>
     <string name="stop_following">Stop following</string>
     <string name="stop_following_arg">Stop following %1$s\?</string>
@@ -2334,6 +2365,7 @@
     <string name="the_free_active_goal_limit_is_reached">The free active-goal limit is reached</string>
     <string name="the_headline_is_annual_spending_divided_by_a_arg_with_23fbf9">The headline is annual spending divided by a %1$s withdrawal rate. The runway comes from spending the money down year by year, which is the one to trust when they disagree.</string>
     <string name="the_ledger_is_quiet">The ledger is quiet</string>
+    <string name="the_metrics_did_not_load_so_this_threshold_cant_be_ch_68e907">The metrics did not load, so this threshold can\'t be checked. Pull down to refresh and try again.</string>
     <string name="the_money_lasts_the_full_arg_years">The money lasts the full %1$d years.</string>
     <string name="the_money_runs_out_at_arg_after_arg_years_of_retirement">The money runs out at %1$d, after %2$d years of retirement.</string>
     <string name="the_most_you_can_start_with_is_10_000_000">The most you can start with is $10,000,000.</string>
@@ -2347,6 +2379,7 @@
     <string name="the_row_could_not_be_duplicated">The row could not be duplicated.</string>
     <string name="the_sample_could_not_be_added">The sample could not be added.</string>
     <string name="the_selected_metrics_have_no_values_for_this_period">The selected metrics have no values for this period.</string>
+    <string name="the_shared_image_shows_the_biggest_moves_among_the_15_a61db7">The shared image shows the biggest moves among the 150 largest US companies.</string>
     <string name="theme">Theme</string>
     <string name="there_is_a_billing_issue_on_your_subscription">There is a billing issue on your subscription.</string>
     <string name="there_is_no_budget_to_read_your_cost_of_life_from_yet_eec9c5">There is no budget to read your cost of life from yet, so this starts from a typical month rather than yours.</string>
@@ -2362,6 +2395,7 @@
     <string name="this_card_expired_send_the_file_again">This card expired. Send the file again.</string>
     <string name="this_csv_isnt_plain_utf_8_text">This CSV isn\'t plain UTF-8 text.</string>
     <string name="this_device_cant_scan_receipts_enter_the_expense_manually">This device can\'t scan receipts. Enter the expense manually.</string>
+    <string name="this_expense_could_not_be_found_refresh_and_try_again">This expense could not be found. Refresh and try again.</string>
     <string name="this_export_isnt_available_right_now">This export isn\'t available right now.</string>
     <string name="this_facebook_account_is_already_connected_to_another_cc25d6">This Facebook account is already connected to another Norviq account.</string>
     <string name="this_follow_isnt_available_any_more">This follow isn\'t available any more.</string>
@@ -2378,6 +2412,7 @@
     <string name="this_pdf_is_password_protected">This PDF is password-protected.</string>
     <string name="this_permanently_deletes_your_account_and_all_associa_120ec6">This permanently deletes your account and all associated data. This can\'t be undone.</string>
     <string name="this_pilot_isnt_available_right_now">This pilot isn\'t available right now.</string>
+    <string name="this_plan_item_could_not_be_found_refresh_and_try_again">This plan item could not be found. Refresh and try again.</string>
     <string name="this_portfolio_syncs_from_ibkr_so_saved_trades_would_2f7db5">This portfolio syncs from IBKR, so saved trades would be overwritten. Pick another portfolio.</string>
     <string name="this_price_is_in_arg_your_plan_uses_arg">This price is in %1$s; your plan uses %2$s.</string>
     <string name="this_removes_the_holding_from_your_portfolio_you_can_11652a">This removes the holding from your portfolio. You can add it again later.</string>
@@ -2547,7 +2582,6 @@
     <string name="view_and_edit_your_account">View and edit your account</string>
     <string name="view_details">View Details</string>
     <string name="view_reallocation_plan">View reallocation plan</string>
-    <string name="view_searchable_spending_log">View searchable spending log</string>
     <string name="vol_arg">Vol %1$s</string>
     <string name="volatility_multiplier">Volatility multiplier</string>
     <string name="volume_vs_30_session_average">VOLUME VS 30-SESSION AVERAGE</string>
@@ -2585,6 +2619,7 @@
     <string name="what_do_you_currently_invest_in">What do you currently invest in\?</string>
     <string name="what_drives_your_rate">What drives your rate</string>
     <string name="what_friends_see">What friends see</string>
+    <string name="what_goes_into_it">What goes into it</string>
     <string name="what_happened">What happened\?</string>
     <string name="what_if">What if</string>
     <string name="what_if_fd0b7c">What if\?</string>
@@ -2605,7 +2640,6 @@
     <string name="where_does_your_money_tend_to_leak">Where does your money tend to leak\?</string>
     <string name="where_each_of_your_stocks_sits_against_its_own_history">Where each of your stocks sits against its own history.</string>
     <string name="where_you_are_now">Where you are now</string>
-    <string name="where_your_expenses_go">Where your expenses go</string>
     <string name="where_zones_start">Where zones start</string>
     <string name="whether_its_a_bug_a_feature_idea_or_just_a_thought_we_7396b1">Whether it\'s a bug, a feature idea, or just a thought — we\'d love to hear from you.</string>
     <string name="which_trades_did_i_record_this_year">“Which trades did I record this year\?”</string>

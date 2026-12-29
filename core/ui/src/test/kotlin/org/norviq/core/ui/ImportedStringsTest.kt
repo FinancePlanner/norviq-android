@@ -54,7 +54,7 @@ class ImportedStringsTest {
         assertEquals("Ana's plan", english.getString(R.string.arg_s_plan, "Ana"))
         assertEquals("Plano de Ana", portuguese.getString(R.string.arg_s_plan, "Ana"))
         assertEquals("Can't be negative.", english.getString(R.string.cant_be_negative))
-        assertEquals("Fear & Greed", english.getString(R.string.fear_greed))
+        assertEquals("S&P 500 above its average", english.getString(R.string.s_p_500_above_its_average))
         assertEquals("P&L NÃO REALIZADO", portuguese.getString(R.string.unrealized_p_l))
         assertEquals(
             "Os tokens de acesso pessoal dão acesso limitado e revogável. Faça a gestão na aplicação web, " +
