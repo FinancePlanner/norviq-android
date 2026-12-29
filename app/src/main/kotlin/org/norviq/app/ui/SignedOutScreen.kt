@@ -28,6 +28,8 @@ import org.norviq.core.designsystem.theme.NorviqTheme
  */
 @Composable
 internal fun SignedOutScreen(
+    // For what stage 1 shows here in a window of its own, such as a sheet.
+    @Suppress("UnusedParameter") isLeaving: Boolean,
     modifier: Modifier = Modifier,
     environment: AppEnvironment? = null,
     environmentFailed: Boolean = false,

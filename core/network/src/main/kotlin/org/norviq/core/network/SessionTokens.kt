@@ -13,9 +13,11 @@ data class SessionTokens(
     /** Random, new at every sign-in and kept across refreshes. */
     val sessionId: String,
     /** The environment that issued the tokens, and the only one they may be sent to. */
-    val environment: AppEnvironment
+    val environment: AppEnvironment,
+    /** The name the user is greeted with. Empty in a session that an older version of the app has saved. */
+    val username: String = ""
 ) {
-    /** Leaves the tokens out: this can end up in a log or a crash report. */
+    /** Leaves the tokens and the name out: this can end up in a log or a crash report. */
     override fun toString(): String = "SessionTokens(accessToken=***, refreshToken=***, " +
         "accessExpiresAt=$accessExpiresAt, sessionId=$sessionId, environment=$environment)"
 }

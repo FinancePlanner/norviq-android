@@ -24,6 +24,16 @@ class UserIdTest {
         assertEquals(UUID.fromString(ALICE), session.userId)
     }
 
+    /** The token of `JWTTokenInspectorTests.swift`: no algorithm, a whole `exp` and a signature that is a word. */
+    @Test
+    fun theUserIsReadFromTheTokenOfTheIosTests() {
+        val user = "11111111-1111-1111-1111-111111111111"
+        val header = encoded("""{"alg":"none","typ":"JWT"}""")
+        val payload = encoded("""{"exp":1900000000,"userId":"$user"}""")
+
+        assertEquals(UUID.fromString(user), userIdIn("$header.$payload.signature"))
+    }
+
     /** "-" and "_" take the place of "+" and "/" in a token. */
     @Test
     fun aPayloadInTheAlphabetOfUrlsIsRead() {
@@ -62,8 +72,9 @@ class UserIdTest {
     @Test
     fun whatIsNoTokenNamesNobody() {
         val payload = encoded("""{"userId":"$ALICE"}""")
-        listOf("", ".", "..", "...", "A1", payload, "x.$payload", "x.$payload.y.z", "x.!!!.y", "x.\u00e9.y").forEach {
-            assertNull(it, userIdIn(it))
-        }
+        val texts = listOf("", ".", "..", "...", "A1", "not-a-jwt", payload)
+        val tokens = listOf("x.$payload", "x.$payload.y.z", "x.!!!.y", "x.\u00e9.y")
+
+        (texts + tokens).forEach { assertNull(it, userIdIn(it)) }
     }
 }

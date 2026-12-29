@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Generated. Do not edit. tools/strings/import_xcstrings.py wrote this from norviq-ios b3a0d91,
+<!-- Generated. Do not edit. tools/strings/import_xcstrings.py wrote this from norviq-ios 0db867b,
      financeplan/Localizable.xcstrings and tools/strings/overrides.json. -->
 <resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="UnusedResources,PluralsCandidate,TypographyDashes,TypographyEllipsis,Typos">
     <string name="a_compact_read_on_growth_and_profitability_powered_by_8e9cc4">Uma leitura compacta sobre crescimento e rentabilidade alimentada por dados de análise de mercado ao vivo.</string>
@@ -63,6 +63,7 @@
     <string name="ai_summary">Resumo de IA</string>
     <string name="alerts">Alertas</string>
     <string name="all_achievements">Todas as conquistas</string>
+    <string name="all_categories">Todas as categorias</string>
     <string name="all_set">Tudo pronto!</string>
     <string name="all_tools">Todas as ferramentas</string>
     <string name="allocation">Alocação</string>
@@ -106,6 +107,7 @@
     <string name="arg_has_arg_months_of_price_history_cadence_places_a_f79424">%1$s tem %2$d meses de histórico de preços. O Cadence situa uma ação a partir dos 24.</string>
     <string name="arg_hidden_achievements_left_to_find">Faltam encontrar %1$d conquistas ocultas</string>
     <string name="arg_is_behind_plan">%1$s está atrasado face ao plano</string>
+    <string name="arg_is_not_a_number_check_it_and_try_again">“%1$s” não é um número. Corrija-o e tente novamente.</string>
     <string name="arg_is_too_large">%1$s é demasiado grande.</string>
     <string name="arg_left">%1$s restantes</string>
     <string name="arg_months">%1$d meses</string>
@@ -225,6 +227,7 @@
     <string name="check_each_row_against_your_file_only_ticked_rows_are_saved">Verifique cada linha com o seu ficheiro. Só as linhas assinaladas são guardadas.</string>
     <string name="check_each_row_against_your_screenshot_only_ticked_ro_805f17">Compare cada linha com a sua captura de ecrã. Só as linhas assinaladas são guardadas.</string>
     <string name="check_in">Fazer check-in</string>
+    <string name="check_your_connection_and_try_again_in_a_minute">Verifique a ligação e tente novamente dentro de um minuto.</string>
     <string name="checked_in_today">Check-in feito hoje</string>
     <string name="checking_your_terminal_scenario">A verificar o teu cenário terminal…</string>
     <string name="choose_discord_then_pick_the_channel_the_text_is_also_copied">Escolha o Discord e depois o canal. O texto também foi copiado.</string>
@@ -233,8 +236,10 @@
     <string name="clear">Claro</string>
     <string name="close">Fechar</string>
     <string name="close_goals">Fechar objetivos</string>
+    <string name="close_of_arg">Fecho de %1$s</string>
     <string name="close_q">Fechar</string>
     <string name="close_sign_up">Fechar inscrição</string>
+    <string name="coins_rising_today">Moedas a subir hoje</string>
     <string name="community">Comunidade</string>
     <string name="company">Empresa</string>
     <string name="compare_relative_price_movement_across_the_selected_t_d35a2d">Compare o movimento relativo dos preços ao longo do período selecionado.</string>
@@ -263,13 +268,16 @@
     <string name="contact_developer">Entre em contacto com o desenvolvedor</string>
     <string name="continue_with_free">Continuar com Grátis</string>
     <string name="copy_link">Copiar ligação</string>
-    <string name="core_valuation_profitability_balance_sheet_and_52_wee_08c48c">Avaliação básica, rentabilidade, balanço e contexto de 52 semanas para %1$s .</string>
+    <string name="core_valuation_profitability_balance_sheet_and_52_wee_08c48c">Avaliação básica, rentabilidade, balanço e contexto de 52 semanas para %1$s.</string>
     <string name="cost">Custo</string>
     <string name="cost_arg">custo %1$s</string>
     <string name="cost_at_todays_price">Custo ao preço de hoje</string>
     <string name="could_not_build_share_link_opened_ios_share_sheet_instead">Não foi possível criar a ligação de partilha. Abrimos o menu de partilha.</string>
     <string name="could_not_create_the_image">Não foi possível criar a imagem.</string>
+    <string name="could_not_delete_expense_arg">Não foi possível eliminar a despesa: %1$s</string>
+    <string name="could_not_save_expense_please_try_again">Não foi possível guardar a despesa. Tente novamente.</string>
     <string name="couldnt_add_it_try_again">Não foi possível adicionar. Tente novamente.</string>
+    <string name="couldnt_get_the_image">Não foi possível obter a imagem</string>
     <string name="couldnt_hear_that_try_again_or_type_your_question">Não foi possível ouvir. Tente novamente ou escreva a sua pergunta.</string>
     <string name="couldnt_load_cadence">Não foi possível carregar o Cadence</string>
     <string name="couldnt_load_market_brief_alerts">Não foi possível carregar os alertas do briefing de mercado.</string>
@@ -277,6 +285,7 @@
     <string name="couldnt_save_your_choice_check_your_connection_and_try_again">Não foi possível guardar a sua escolha. Verifique a ligação e tente novamente.</string>
     <string name="couldnt_send_your_congrats_try_again">Não foi possível enviar os parabéns. Tenta novamente.</string>
     <string name="couldnt_update_market_brief_alerts">Não foi possível atualizar os alertas do briefing de mercado.</string>
+    <string name="couldnt_update_market_mood_alerts">Não foi possível atualizar os alertas do sentimento do mercado.</string>
     <string name="couldnt_update_your_showcase_try_again">Não foi possível atualizar os teus destaques. Tenta novamente.</string>
     <string name="create">Criar</string>
     <string name="create_account">Criar uma conta</string>
@@ -308,12 +317,13 @@
     <string name="decide_the_future_market_cap_and_share_count_norviq_t_d780c0">Define a capitalização bolsista e o número de ações futuros. O Norviq diz-te quantas ações esse objetivo representa.</string>
     <string name="delete">Eliminar</string>
     <string name="delete_arg_from_your_portfolio">Apagar %1$s do seu portefólio\?</string>
-    <string name="delete_expense">Excluir despesa\?</string>
+    <string name="delete_expense">Eliminar despesa\?</string>
     <string name="delete_memo">Apagar memorando</string>
     <string name="delete_planned_item">Apagar item planeado\?</string>
     <string name="delete_position">Apagar posição</string>
     <string name="delete_this_memo">Apagar este memorando\?</string>
     <string name="delete_this_month_plan">Apagar este plano mensal</string>
+    <string name="describes_the_market_today_it_does_not_predict_it_not_cea9a6">Descreve o mercado de hoje. Não o prevê. Não é aconselhamento financeiro.</string>
     <string name="details">Detalhes</string>
     <string name="direction">Direção</string>
     <string name="disconnect">Desligar</string>
@@ -331,6 +341,7 @@
     <string name="due_diligence">Due diligence</string>
     <string name="duplicate">Duplicar</string>
     <string name="e_g_401k_contribution">ex.: contribuição para a reforma</string>
+    <string name="each_input_runs_from_0_fear_to_100_greed_against_its_1dd785">Cada componente vai de 0, medo, a 100, ganância, face aos seus últimos três anos.</string>
     <string name="earnings">Resultados</string>
     <string name="earnings_arg">Resultados: %1$s</string>
     <string name="earnings_for_arg">Ganhos para %1$s</string>
@@ -347,6 +358,7 @@
     <string name="edit_price_alert">Editar alerta de preço</string>
     <string name="edit_profile">Editar perfil</string>
     <string name="edit_recurring">Editar recorrente</string>
+    <string name="edit_spend">Editar despesa</string>
     <string name="edit_valuation">Editar avaliação</string>
     <string name="email">Email</string>
     <string name="email_address">Endereço de e-mail</string>
@@ -359,11 +371,12 @@
     <string name="enter_a_percent_between_0_and_100">Introduz uma percentagem entre 0 e 100.</string>
     <string name="enter_a_symbol">Introduza um símbolo.</string>
     <string name="enter_a_ticker_first">Introduz primeiro um ticker.</string>
+    <string name="enter_a_valid_amount_like_2500_or_2500_50">Introduza um valor válido, como 2500 ou 2500,50.</string>
     <string name="enter_a_valid_monthly_budget_greater_than_0">Introduza um orçamento mensal válido superior a 0</string>
     <string name="enter_each_position_with_its_ticker_symbol_quantity_a_5af353">Introduza cada posição com o seu símbolo, quantidade e preço de compra.</string>
     <string name="enter_manually">Introduzir manualmente</string>
     <string name="enter_share_count_market_cap_and_value_wanted_to_see_4970fe">Introduz o número de ações, a capitalização bolsista e o valor pretendido para veres o resultado.</string>
-    <string name="enter_the_6_digit_code_sent_to_arg">Introduza o código de 6 dígitos enviado para %1$s .</string>
+    <string name="enter_the_6_digit_code_sent_to_arg">Introduza o código de 6 dígitos enviado para %1$s.</string>
     <string name="enter_the_average_price">Indique o preço médio.</string>
     <string name="enter_the_date">Introduza a data.</string>
     <string name="enter_the_date_as_yyyy_mm_dd_or_leave_it_blank">Indique a data como AAAA-MM-DD, ou deixe em branco.</string>
@@ -392,15 +405,18 @@
     <string name="export">Exportar</string>
     <string name="export_0a1163">Exportar…</string>
     <string name="extended">Esticado</string>
+    <string name="extreme_fear">Medo extremo</string>
+    <string name="extreme_greed">Ganância extrema</string>
     <string name="face_id">Impressão digital ou rosto</string>
     <string name="fcf_to_net_income_ratio">Relação FCF/Lucro Líquido</string>
-    <string name="fear_greed">Medo e Ganância</string>
+    <string name="fear">Medo</string>
     <string name="feed">Atividade</string>
     <string name="fees">Comissões</string>
     <string name="fees_must_be_a_number_or_blank">As comissões têm de ser um número ou ficar em branco.</string>
     <string name="filed_arg">Arquivado %1$s</string>
     <string name="files">Ficheiros</string>
     <string name="fill_with_ai">Preencher com IA</string>
+    <string name="filter">Filtrar</string>
     <string name="financial_health">Saúde Financeira</string>
     <string name="financial_statements">Demonstrações financeiras</string>
     <string name="first_page_of_the_pdf_report">Primeira página do relatório PDF</string>
@@ -428,6 +444,7 @@
     <string name="gainers">Ganhadores</string>
     <string name="gap_at_terminal_price">Diferença ao preço terminal</string>
     <string name="get_started">Começar</string>
+    <string name="give_every_selected_expense_a_title_and_an_amount_abo_b0760c">Dê um título e um valor acima de 0 a cada despesa selecionada, ou desmarque-a.</string>
     <string name="go_to_home">Vá para casa</string>
     <string name="goal">Objetivo</string>
     <string name="goals">Objetivos</string>
@@ -438,9 +455,11 @@
     <string name="good_evening">Boa noite</string>
     <string name="good_morning">Bom dia</string>
     <string name="good_night">Boa noite</string>
+    <string name="greed">Ganância</string>
     <string name="groups">Grupos</string>
     <string name="grow">Crescer</string>
     <string name="hard_to_read_check">Difícil de ler — verifique</string>
+    <string name="heat_map">Mapa de calor</string>
     <string name="held_at_steady_by_a_safety_check">Mantido em Estável por uma verificação de segurança.</string>
     <string name="held_at_steady_revenue_and_free_cash_flow_are_both_falling">Mantido em Estável: as receitas e o fluxo de caixa livre estão ambos a descer.</string>
     <string name="held_at_steady_the_price_is_above_your_bull_case">Mantido em Estável: o preço está acima do seu cenário otimista.</string>
@@ -508,6 +527,7 @@
     <string name="k_m_b_and_t_are_thousands_millions_billions_and_trillions">K, M, B e T são milhares, milhões, mil milhões e biliões.</string>
     <string name="label">Nome</string>
     <string name="language">Idioma</string>
+    <string name="large_companies_above_their_average">Grandes empresas acima da sua média</string>
     <string name="last">Último</string>
     <string name="last_close_arg">Último fecho %1$s</string>
     <string name="last_month_closed_in_arg">O mês passado fechou em %1$s</string>
@@ -531,10 +551,12 @@
     <string name="lines_show_where_each_zone_starts_at_todays_figures">As linhas mostram onde começa cada zona com os números de hoje.</string>
     <string name="link">Ligação</string>
     <string name="link_copied">Ligação copiada</string>
+    <string name="link_to_plan">Associar ao plano</string>
     <string name="listening">A ouvir…</string>
-    <string name="live_quote_for_arg_in_arg_current_price_session_move_15782b">Cotação ao vivo para %1$s em %2$s . Preço atual, movimento da sessão e intervalo de hoje.</string>
+    <string name="live_quote_for_arg_in_arg_current_price_session_move_15782b">Cotação ao vivo para %1$s em %2$s. Preço atual, movimento da sessão e intervalo de hoje.</string>
     <string name="load_your_portfolios">Carregar os seus portefólios</string>
     <string name="loading">A carregar...</string>
+    <string name="loading_8f26c6">A carregar</string>
     <string name="loading_broker_connection">Carregando ligação do corretor...</string>
     <string name="loading_broker_connections">Carregando ligações do corretor...</string>
     <string name="loading_cadence">A carregar o Cadence</string>
@@ -543,7 +565,7 @@
     <string name="loading_stock">Carregando stock...</string>
     <string name="loading_suggestion">Carregando sugestão</string>
     <string name="loading_upcoming">Carregando próximo...</string>
-    <string name="loading_your_workspace">Carregar o seu espaço de trabalho</string>
+    <string name="loading_your_workspace">A carregar o seu espaço de trabalho</string>
     <string name="log">Registo</string>
     <string name="log_in_instead">Em vez disso, inicie sessão</string>
     <string name="log_out">Terminar sessão</string>
@@ -553,6 +575,7 @@
     <string name="low_against_its_own_past_valuation">Baixo face à sua própria avaliação passada</string>
     <string name="low_against_its_own_price_trend">Baixo face à sua própria tendência do preço</string>
     <string name="low_price">Preço baixo</string>
+    <string name="low_volatility">Volatilidade baixa</string>
     <string name="lower_than_arg_percent_of_its_arg_years_of_history_ag_35de06">Abaixo de %1$d%% dos seus %2$s anos de histórico face à tendência do preço</string>
     <string name="lower_than_arg_percent_of_its_arg_years_of_history_on_5223bf">Abaixo de %1$d%% dos seus %2$s anos de histórico pela avaliação</string>
     <string name="lower_than_arg_percent_of_the_last_arg_years_against_da9554">Abaixo de %1$d%% dos últimos %2$d anos face à tendência do preço</string>
@@ -570,6 +593,8 @@
     <string name="market_data_coverage">Cobertura de dados de mercado</string>
     <string name="market_data_coverage_is_separate_from_your_norviq_sub_b066f3">A cobertura de dados de mercado é separada da sua subscrição Norviq. Se uma fonte de dados não abranger um símbolo ou intervalo de datas, a aplicação manterá o resto da página de ações utilizável.</string>
     <string name="market_dominance">Domínio do mercado</string>
+    <string name="market_mood">Sentimento do mercado</string>
+    <string name="market_mood_alerts">Alertas do sentimento do mercado</string>
     <string name="market_snapshot">Instantâneo do mercado</string>
     <string name="market_value">Valor de mercado</string>
     <string name="markets">Mercados</string>
@@ -586,12 +611,13 @@
     <string name="monthly_base">Base mensal</string>
     <string name="monthly_budget">Orçamento Mensal</string>
     <string name="monthly_budget_f260dd">Orçamento mensal</string>
-    <string name="monthly_budget_will_be_set_to_arg_include_salary_and_1c64cd">O orçamento mensal será definido como %1$s . Inclui salário e rendimento adicional. Pode editar isso posteriormente em Despesas.</string>
+    <string name="monthly_budget_will_be_set_to_arg_include_salary_and_1c64cd">O orçamento mensal será definido como %1$s. Inclua o salário e rendimentos adicionais. Pode alterá-lo mais tarde em Despesas.</string>
     <string name="monthly_equivalent_arg">Equivalente mensal: %1$s</string>
     <string name="monthly_plan_items">Itens do plano mensal</string>
     <string name="monthly_spending">Gastos Mensais</string>
     <string name="monthly_split_comparison">Comparação de divisão mensal</string>
     <string name="monthly_total">Total mensal</string>
+    <string name="mood_neutral">Neutro</string>
     <string name="more">Mais</string>
     <string name="more_insights">Mais informações</string>
     <string name="morning_brief">Briefing da manhã</string>
@@ -621,7 +647,7 @@
     <string name="no_assets_found_for_this_query">Nenhum ativo encontrado para esta consulta.</string>
     <string name="no_baseline_for_trend_yet">Sem dados para tendência ainda</string>
     <string name="no_basic_financial_metrics_are_available_for_this_sto_0372f5">Nenhuma métrica financeira básica está disponível para esta ação neste momento.</string>
-    <string name="no_budget_plan_for_arg_create_one_or_select_a_differe_678461">Sem plano orçamental para %1$s . Crie um ou selecione um mês diferente no menu do título.</string>
+    <string name="no_budget_plan_for_arg_create_one_or_select_a_differe_678461">Sem plano orçamental para %1$s. Crie um ou selecione um mês diferente no menu do título.</string>
     <string name="no_combined_trend_across_currencies">Sem tendência combinada entre moedas.</string>
     <string name="no_comparison_chart_data_is_available">Nenhum dado de gráfico de comparação está disponível.</string>
     <string name="no_crypto_holdings">Sem participações criptográficas</string>
@@ -702,6 +728,7 @@
     <string name="parsing_csv_preview">Parsing CSV preview...</string>
     <string name="part_of_pro">Incluído no Pro</string>
     <string name="partner">Parceiro</string>
+    <string name="partner_pays">A cargo do parceiro</string>
     <string name="password_strength_arg">Força da palavra-passe: %1$s</string>
     <string name="pdf">PDF</string>
     <string name="pdfs_can_have_up_to_20_pages">Os PDF podem ter até 20 páginas.</string>
@@ -751,6 +778,7 @@
     <string name="preview">Visualização</string>
     <string name="preview_errors">Erros de visualização</string>
     <string name="previous">Anterior</string>
+    <string name="previous_close">Fecho anterior</string>
     <string name="price">Preço</string>
     <string name="price_alert">Alerta de preço</string>
     <string name="price_history_since_arg_last_close_arg_in_arg">Histórico de preços desde %1$s. Último fecho %2$s, em %3$s.</string>
@@ -791,7 +819,7 @@
     <string name="recent_activity">Atividade recente</string>
     <string name="recent_spend">Recent spend</string>
     <string name="recommended_savings">Economias recomendadas</string>
-    <string name="record_spend">Gastos registados</string>
+    <string name="record_spend">Registar despesa</string>
     <string name="record_spend_b3f16c">Gasto recorde</string>
     <string name="recorded_spend">Gastos registados</string>
     <string name="recurring">Recorrente</string>
@@ -800,8 +828,9 @@
     <string name="remaining">RESTANTE</string>
     <string name="remove">Remover</string>
     <string name="remove_arg">Remover %1$s</string>
-    <string name="remove_arg_from_arg">Remova %1$s de %2$s .</string>
-    <string name="remove_arg_from_the_arg_plan_for_arg">Remova %1$s do plano %2$s para %3$s .</string>
+    <string name="remove_arg_57743a">Remover %1$s\?</string>
+    <string name="remove_arg_from_arg">Remover %1$s de %2$s\?</string>
+    <string name="remove_arg_from_the_arg_plan_for_arg">Remova %1$s do plano %2$s para %3$s.</string>
     <string name="remove_file">Remover ficheiro</string>
     <string name="remove_from_saved_memos">Remover dos memorandos guardados</string>
     <string name="remove_image">Remover imagem</string>
@@ -834,13 +863,17 @@
     <string name="review_it_in_q">Reveja no Q.</string>
     <string name="review_the_operating_path_valuation_range_and_expecte_ee3a5a">Reveja a trajetória operacional, a gama de avaliação e o retorno esperado utilizando um cenário de baixa, base ou alta.</string>
     <string name="review_trades">Rever transações</string>
+    <string name="risky_bonds_ahead_of_treasuries">Obrigações de risco à frente das do Tesouro dos EUA</string>
     <string name="round_down_to_whole_shares">Arredondar para ações inteiras</string>
     <string name="s_10_year_median_arg">Mediana a 10 anos %1$s</string>
     <string name="s_1_day">1 dia</string>
     <string name="s_1_month">1 mês</string>
+    <string name="s_1_month_ago">Há 1 mês</string>
     <string name="s_1_row_left_out_options_shorts_dividends_or_fees">1 linha deixada de fora (opções, vendas a descoberto, dividendos ou comissões).</string>
     <string name="s_1_week">1 semana</string>
+    <string name="s_1_week_ago">Há 1 semana</string>
     <string name="s_1_year">1 ano</string>
+    <string name="s_1_year_ago">Há 1 ano</string>
     <string name="s_2026_norviq">© 2026 Norviq</string>
     <string name="s_2x">2x</string>
     <string name="s_3_months">3 meses</string>
@@ -849,6 +882,7 @@
     <string name="s_5_year_forecast">Previsão a 5 anos</string>
     <string name="s_continue">Continuar</string>
     <string name="s_import">Importação</string>
+    <string name="s_p_500_above_its_average">S&amp;P 500 acima da sua média</string>
     <string name="sample">Exemplo</string>
     <string name="save">Guardar</string>
     <string name="save_1_holding">Guardar 1 posição</string>
@@ -856,6 +890,7 @@
     <string name="save_arg">Guardar %1$s</string>
     <string name="save_arg_holdings">Guardar %1$d posições</string>
     <string name="save_arg_trades">Guardar %1$d transações</string>
+    <string name="save_changes">Guardar</string>
     <string name="save_memo">Guardar memorando</string>
     <string name="saved">Salvo</string>
     <string name="saved_memos">Memorandos guardados</string>
@@ -875,6 +910,8 @@
     <string name="screenshots_or_a_csv_file_from_ibkr_degiro_trading_21_b78b6f">Capturas de ecrã ou um ficheiro CSV da IBKR, DEGIRO, Trading 212, Revolut e mais.</string>
     <string name="search_asset">Ativo de pesquisa</string>
     <string name="search_by_symbol_or_name">Pesquisar por símbolo ou nome</string>
+    <string name="search_edit_or_delete">Pesquisar, editar ou eliminar</string>
+    <string name="search_expenses">Pesquisar despesas</string>
     <string name="search_results">Resultados da pesquisa</string>
     <string name="search_stocks_etfs_or_owned_assets">Pesquise ações, ETFs ou ativos próprios</string>
     <string name="searching">Procura...</string>
@@ -902,7 +939,7 @@
     <string name="sending">Enviando...</string>
     <string name="series">Série</string>
     <string name="session_recovery_needed">Recuperação de sessão necessária</string>
-    <string name="set">Conjunto</string>
+    <string name="set">Definir</string>
     <string name="set_a_future_market_cap_and_see_how_many_shares_your_39ad48">Define uma capitalização bolsista futura e vê quantas ações o teu objetivo exige.</string>
     <string name="set_a_goal">Definir um objetivo</string>
     <string name="set_up">Configurar</string>
@@ -923,6 +960,7 @@
     <string name="share_data_with_ai_providers">Partilhar dados com fornecedores de IA</string>
     <string name="share_feedback">Partilhar feedback</string>
     <string name="share_image">Partilhar imagem…</string>
+    <string name="share_image_arg">Partilhar imagem: %1$s</string>
     <string name="share_link_da48a2">Partilhar ligação…</string>
     <string name="share_on_facebook">Partilhar no Facebook</string>
     <string name="share_price">Preço da ação</string>
@@ -930,7 +968,7 @@
     <string name="share_price_vs_intrinsic_value_dcf">Preço das ações versus valor intrínseco (DCF)</string>
     <string name="share_stock_snapshot">Partilhar instantâneo de ações</string>
     <string name="share_target_unavailable_opened_ios_share_sheet">Destino de partilha indisponível. Abrimos o menu de partilha.</string>
-    <string name="shared">Compartilhado</string>
+    <string name="shared">Partilhado</string>
     <string name="shared_arg_percent_yours">Partilhado • %1$d%% o seu</string>
     <string name="shares">Ações</string>
     <string name="shares_arg_buy_price_arg">Ações: %1$s • Preço de compra: %2$s</string>
@@ -953,6 +991,7 @@
     <string name="silver">Prata</string>
     <string name="simulator">Simulador</string>
     <string name="since_arg">desde %1$s</string>
+    <string name="size_cap_color_today">tamanho = cap. · cor = hoje</string>
     <string name="skip_for_now">Saltar por agora</string>
     <string name="smart_suggestions">Sugestões inteligentes</string>
     <string name="snapshot">Instantâneo</string>
@@ -965,9 +1004,11 @@
     <string name="sources">FONTES</string>
     <string name="sources_2eb56b">Fontes</string>
     <string name="spaces_and_a_decimal_point_do_not_go_together_here_ty_a53ae0">Aqui não pode usar espaços e um ponto decimal juntos. Escreva sem os espaços.</string>
+    <string name="spend">Despesa</string>
     <string name="spending">Gastos</string>
     <string name="spending_and_budgets">Despesas e orçamentos</string>
     <string name="spending_could_not_be_loaded">Não foi possível carregar as despesas.</string>
+    <string name="spending_log">Registo de despesas</string>
     <string name="spending_this_month">Despesas deste mês</string>
     <string name="spent">Gasto</string>
     <string name="split">Divisão</string>
@@ -982,6 +1023,7 @@
     <string name="still_needed_arg">Ainda em falta: %1$s</string>
     <string name="still_needed_at_terminal_prices">Ainda em falta a preços terminais</string>
     <string name="stock_detail_sections">Secções de detalhes de stock</string>
+    <string name="stocks_ahead_of_treasuries">Ações à frente das obrigações do Tesouro dos EUA</string>
     <string name="stocks_you_hold_appear_here_once_cadence_has_read_them">As ações que tem aparecem aqui quando o Cadence as ler.</string>
     <string name="stop_listening">Parar de ouvir</string>
     <string name="story">Story</string>
@@ -1039,6 +1081,7 @@
     <string name="the_autobuy_could_not_be_saved">Não foi possível guardar a compra automática.</string>
     <string name="the_band_shows_the_low_and_high_valuation_outputs_for_d8ba9c">A banda mostra os resultados de avaliação baixa e alta para cada ano no cenário selecionado.</string>
     <string name="the_focus_point_could_not_be_saved_try_again">Não foi possível guardar o ponto de foco. Tente novamente.</string>
+    <string name="the_metrics_did_not_load_so_this_threshold_cant_be_ch_68e907">As métricas não carregaram, por isso não é possível verificar este limite. Puxe para baixo para atualizar e tente novamente.</string>
     <string name="the_multiples_disagree_read_each_one">Os múltiplos divergem. Leia cada um.</string>
     <string name="the_new_order_could_not_be_saved">Não foi possível guardar a nova ordem.</string>
     <string name="the_position_could_not_be_saved">Não foi possível guardar a posição.</string>
@@ -1047,18 +1090,21 @@
     <string name="the_row_could_not_be_deleted">Não foi possível eliminar a linha.</string>
     <string name="the_row_could_not_be_duplicated">Não foi possível duplicar a linha.</string>
     <string name="the_sample_could_not_be_added">Não foi possível adicionar o exemplo.</string>
+    <string name="the_shared_image_shows_the_biggest_moves_among_the_15_a61db7">A imagem partilhada mostra as maiores variações entre as 150 maiores empresas dos EUA.</string>
     <string name="these_numbers_cant_be_used_check_for_negatives">Estes números não podem ser usados. Verifica se há valores negativos.</string>
     <string name="thesis">Tese</string>
     <string name="thinking_a60d9c">A pensar…</string>
     <string name="this_autobuy_was_deleted_on_another_device">Esta compra automática foi eliminada noutro dispositivo.</string>
     <string name="this_card_expired_send_the_file_again">Este cartão expirou. Envie o ficheiro novamente.</string>
     <string name="this_csv_isnt_plain_utf_8_text">Este CSV não é texto simples em UTF-8.</string>
+    <string name="this_expense_could_not_be_found_refresh_and_try_again">Não foi possível encontrar esta despesa. Atualize e tente novamente.</string>
     <string name="this_export_isnt_available_right_now">Esta exportação não está disponível de momento.</string>
     <string name="this_image_could_not_be_attached_try_another_one">Não foi possível anexar esta imagem. Experimente outra.</string>
     <string name="this_may_have_been_saved_check_your_portfolio_before_596b45">Isto pode ter sido guardado. Verifique a sua carteira antes de enviar o ficheiro novamente.</string>
     <string name="this_may_have_been_saved_check_your_portfolio_before_e8bd8c">Isto pode ter sido guardado. Verifique o seu portefólio antes de enviar a captura de ecrã novamente.</string>
     <string name="this_month">Este mês</string>
     <string name="this_pdf_is_password_protected">Este PDF está protegido por palavra-passe.</string>
+    <string name="this_plan_item_could_not_be_found_refresh_and_try_again">Não foi possível encontrar este item do plano. Atualize e tente novamente.</string>
     <string name="this_portfolio_syncs_from_ibkr_so_saved_trades_would_2f7db5">Este portefólio sincroniza com a IBKR, por isso as transações guardadas seriam substituídas. Escolha outro portefólio.</string>
     <string name="this_price_is_in_arg_your_plan_uses_arg">Este preço está em %1$s; o teu plano usa %2$s.</string>
     <string name="this_removes_the_holding_from_your_portfolio_you_can_11652a">Isto remove a participação do seu portfólio. Pode adicioná-lo novamente mais tarde.</string>
@@ -1168,9 +1214,10 @@
     <string name="weekly">Semanalmente</string>
     <string name="weekly_quarterly_and_yearly_zones_come_with_pro_the_m_a23105">As zonas semanais, trimestrais e anuais estão incluídas no Pro. A zona mensal continua gratuita.</string>
     <string name="weight">Peso</string>
-    <string name="welcome_back">bem vindo de volta</string>
+    <string name="welcome_back">Bem-vindo de volta</string>
     <string name="welcome_to_norviq">Bem-vindo à Norviq</string>
     <string name="what_can_it_do">O que pode fazer\?</string>
+    <string name="what_goes_into_it">O que entra no cálculo</string>
     <string name="what_is_sent">O que é enviado</string>
     <string name="what_norviq_does">O que faz a Norviq</string>
     <string name="what_would_a_different_portfolio_look_like">Como seria uma carteira diferente\?</string>
@@ -1180,7 +1227,6 @@
     <string name="where_does_each_stock_sit">Onde está cada ação\?</string>
     <string name="where_each_of_your_stocks_sits_against_its_own_history">Onde está cada uma das suas ações face ao próprio histórico.</string>
     <string name="where_you_are_now">Onde estás agora</string>
-    <string name="where_your_expenses_go">Para onde vão as suas despesas</string>
     <string name="where_zones_start">Onde começam as zonas</string>
     <string name="whether_its_a_bug_a_feature_idea_or_just_a_thought_we_7396b1">Quer seja um bug, uma ideia de funcionalidade ou apenas uma ideia, gostaríamos de ouvir a sua opinião.</string>
     <string name="which_trades_did_i_record_this_year">“Que operações registei este ano\?”</string>
@@ -1203,6 +1249,7 @@
         <item quantity="many">Segue %1$d pilotos, o máximo que o seu plano permite. Deixe de seguir um para seguir outro.</item>
         <item quantity="other">Segue %1$d pilotos, o máximo que o seu plano permite. Deixe de seguir um para seguir outro.</item>
     </plurals>
+    <string name="you_pay">A seu cargo</string>
     <string name="your_account_uses_apple_google_sign_in_contact_fernan_260ecc">A sua conta usa o início de sessão Apple/Google. Contacte fernando\@facorreia.com para alterar o email.</string>
     <string name="your_assets">Seus ativos</string>
     <string name="your_crypto_balance">O seu saldo criptográfico</string>

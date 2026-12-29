@@ -179,10 +179,9 @@ class EncryptedTokenStoreRaceTest {
         assertEquals(2L * 2 * ROUNDS * holds.size, store.generation)
     }
 
-    /** The same with nothing held and no disk, so that the callers meet the few instructions between two steps. */
-    @Test
-    fun evenGenerationNamesOneSession() {
-        val memory =
+    @Suppress("InjectDispatcher")
+    private fun storeInMemory(): EncryptedTokenStore {
+        val file =
             object : DataStore<ByteArray> {
                 private var bytes = ByteArray(0)
                 override val data: Flow<ByteArray> = flow { error("The store does not use this") }
@@ -190,9 +189,23 @@ class EncryptedTokenStoreRaceTest {
                 override suspend fun updateData(transform: suspend (t: ByteArray) -> ByteArray) =
                     transform(bytes).also { bytes = it }
             }
+        val visits =
+            object : SavedVisit {
+                private var id: String? = null
 
-        @Suppress("InjectDispatcher")
-        val store = EncryptedTokenStore(memory, FakeCipher(), Dispatchers.Unconfined)
+                override fun read() = id
+
+                override fun save(id: String) {
+                    this.id = id
+                }
+            }
+        return EncryptedTokenStore(file, visits, FakeCipher(), Dispatchers.Unconfined)
+    }
+
+    /** The same with nothing held and no disk, so that the callers meet the few instructions between two steps. */
+    @Test
+    fun evenGenerationNamesOneSession() {
+        val store = storeInMemory()
         // The session at generation 0, 2, 4 and 6, and so on.
         val sessions = listOf(null, alice, null, bob)
         val wrong = AtomicInteger()
@@ -214,5 +227,32 @@ class EncryptedTokenStoreRaceTest {
 
         assertEquals(0, wrong.get())
         assertEquals(2L * FAST_CHANGES, store.generation)
+    }
+
+    /** Whoever looks at the visit and then at the state, in the few instructions in which both change. */
+    @Test
+    fun aVisitIsNeverSeenWithTheSessionBeforeIt() {
+        val store = storeInMemory()
+        val sessions = ConcurrentHashMap<String, Int>()
+        val seen = ConcurrentHashMap.newKeySet<Pair<String, Int>>()
+        fixture.run { store.write(tokens("0", 1)) }
+        sessions[store.visit.value] = 0
+        val call = suspend {
+            val visit = store.visit.value
+            val state = store.state.value as SessionState.SignedIn
+            seen += visit to state.sessionId.removePrefix("session-").toInt()
+            Unit
+        }
+
+        whileCalling(call) {
+            for (next in 1..FAST_CHANGES) {
+                store.write(tokens("$next", 1))
+                sessions[store.visit.value] = next
+            }
+        }
+
+        assertEquals("Each has a visit of its own", FAST_CHANGES + 1, sessions.size)
+        val tooEarly = seen.filter { (visit, session) -> session < sessions.getValue(visit) }
+        assertEquals(emptyList<Pair<String, Int>>(), tooEarly)
     }
 }

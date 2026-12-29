@@ -50,6 +50,20 @@ class TokenRefresherTest {
     }
 
     @Test
+    fun refreshKeepsWhoTheSessionBelongsTo() = fixture.run {
+        val named = tokens().copy(username = "valid_user")
+        fixture.store.write(named)
+
+        val new = tokens(generation = 2).copy(username = "valid_user")
+        assertEquals(RefreshOutcome.Refreshed(new), fixture.refresher.refresh(named))
+
+        val stored = fixture.store.read()
+        assertEquals("valid_user", stored?.username)
+        assertEquals(named.sessionId, stored?.sessionId)
+        assertEquals(named.environment, stored?.environment)
+    }
+
+    @Test
     fun refreshThatEndsWhileTheStoreIsReadIsNotRepeated() = fixture.run {
         val gate = Gate()
         api.onRefresh = { request ->

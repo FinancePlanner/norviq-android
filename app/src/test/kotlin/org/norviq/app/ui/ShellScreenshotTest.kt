@@ -130,7 +130,11 @@ class ShellScreenshotTest {
     }
 
     private fun captureSignedOut(look: Look) = capture("signed_out", look) {
-        SignedOutScreen(environment = AppEnvironment.STAGING, environmentFailed = look != Look.LIGHT_EN)
+        SignedOutScreen(
+            isLeaving = false,
+            environment = AppEnvironment.STAGING,
+            environmentFailed = look != Look.LIGHT_EN
+        )
     }
 
     @Test

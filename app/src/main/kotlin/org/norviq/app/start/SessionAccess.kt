@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.map
@@ -35,8 +36,11 @@ private const val MAX_WAIT_MILLIS = 15_000L
  */
 internal data class Reading(val isRunning: Boolean, val hasFailed: Boolean)
 
-/** Who is signed in, and whether that is about to end. Together, so that no screen sees the one without the other. */
-internal data class CurrentSession(val state: SessionState, val isEnding: Boolean)
+/**
+ * Who is signed in, whether that is about to end, and the visit to the signed-out screens. Together, so that no screen
+ * sees the one without the other.
+ */
+internal data class CurrentSession(val state: SessionState, val isEnding: Boolean, val visit: String)
 
 /** How signing out went, and what had to be done after it. */
 internal enum class SignOut {
@@ -75,19 +79,36 @@ internal class SessionAccess @Inject constructor(
      * the last word: the announcement can come late, when somebody else is in already.
      *
      * Nobody is signed out before what follows a sign-out is over. Until then there must be no screen to sign in on.
+     *
+     * The next visit comes with the session that begins it, or with what came after that, if that was over before
+     * anybody looked. So it never shows an empty form on the way to a session.
      */
     val current: Flow<CurrentSession> =
         combine(
             merge(
-                monitor.state,
-                events.invalidated.map { if (store.read() == null) SessionState.SignedOut else monitor.state.value }
+                combine(monitor.state, monitor.visit) { _, _ -> latest() },
+                events.invalidated.map {
+                    // Before the store is asked: a visit that begins after its answer does not belong to it.
+                    val now = latest()
+                    if (store.read() == null) now.copy(first = SessionState.SignedOut) else latest()
+                }
             ),
             ending
-        ) { now, _ ->
+        ) { (now, visit), _ ->
             // As it is at this moment: what this is combined from can come in late, and in any order.
             val before = ending.value?.before
-            CurrentSession(before.takeIf { now == SessionState.SignedOut } ?: now, isEnding = before != null)
-        }
+            val shown = before.takeIf { now == SessionState.SignedOut } ?: now
+            CurrentSession(shown, isEnding = before != null, visit = visit)
+        }.distinctUntilChanged()
+
+    /**
+     * Not what a flow has brought, for each comes in its own time. The visit first: then the state is that of the
+     * visit, or a later one, and a visit that is newer still is on its way.
+     */
+    private fun latest(): Pair<SessionState, String> {
+        val visit = monitor.visit.value
+        return monitor.state.value to visit
+    }
 
     /**
      * Reads the session, once at every start of the app, and again when the user asks. Never two at a time: after one

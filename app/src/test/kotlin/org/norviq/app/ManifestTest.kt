@@ -100,6 +100,7 @@ class ManifestTest {
                 "file" to "session/session.bin",
                 // DataStore writes it next to the file.
                 "file" to "session/session.bin.tmp",
+                "file" to "session/visit",
                 "file" to "datastore/settings.preferences_pb",
                 "file" to "telemetrydeck/anonymousId",
                 "sharedpref" to "posthog.xml",

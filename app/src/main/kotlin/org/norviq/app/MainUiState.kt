@@ -23,5 +23,7 @@ internal data class MainUiState(
     /** Android refused to clear the app's data. */
     val clearFailed: Boolean = false,
     /** With [Phase.SIGNED_IN]: another one is another user, or the same one anew. */
-    val sessionId: String? = null
+    val sessionId: String? = null,
+    /** With [Phase.SIGNED_OUT]: another one belongs to another person, or to the same one after a sign-in. */
+    val visit: String = ""
 )

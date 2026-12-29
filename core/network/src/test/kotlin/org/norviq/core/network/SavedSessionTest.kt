@@ -93,6 +93,16 @@ class SavedSessionTest {
     }
 
     @Test
+    fun sessionKeepsItsUserNameWhenACallRefreshesIt() {
+        fixture.run { fixture.store.write(tokens().copy(username = "valid_user")) }
+        api.expireAccessToken()
+
+        assertEquals(Item(1), fixture.run { fixture.service.item() })
+
+        assertEquals(tokens(generation = 2).copy(username = "valid_user"), fixture.store.current)
+    }
+
+    @Test
     fun callsMadeAroundAnAccountSwitchNeverCrossOver() = repeat(50) {
         fixture.run {
             api.onCall = { item() }

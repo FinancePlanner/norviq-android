@@ -1,5 +1,6 @@
 package org.norviq.core.datastore
 
+import java.io.File
 import java.io.IOException
 import java.security.GeneralSecurityException
 import java.security.KeyException
@@ -13,11 +14,13 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.yield
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
@@ -87,6 +90,35 @@ class EncryptedTokenStoreTest {
     }
 
     @Test
+    fun theUserNameIsSavedWithTheSession() {
+        fixture.run { store.write(alice.copy(username = "valid_user")) }
+        fixture.restart()
+        assertEquals(alice.copy(username = "valid_user"), read())
+
+        fixture.run { store.replace(alice.refreshToken, newerAlice.copy(username = "valid_user")) }
+        fixture.restart()
+        assertEquals(newerAlice.copy(username = "valid_user"), read())
+        assertFalse("valid_user" in fixture.file.readBytes().toString(Charsets.ISO_8859_1))
+    }
+
+    /** The first version of the app wrote no name. */
+    @Test
+    fun aSessionSavedWithoutAUserNameKeepsEverythingElse() {
+        val saved =
+            """{"accessToken":"${alice.accessToken}","refreshToken":"${alice.refreshToken}",""" +
+                """"accessExpiresAt":"${alice.accessExpiresAt}","sessionId":"${alice.sessionId}",""" +
+                """"environment":"STAGING"}"""
+        fixture.run { store.write(bob.copy(username = "valid_user")) }
+        fixture.restart()
+        fixture.file.writeBytes(fixture.cipher.encrypt(saved.encodeToByteArray(), false))
+
+        val session = read()
+
+        assertEquals(alice, session)
+        assertEquals("", session?.username)
+    }
+
+    @Test
     fun nobodyIsSignedInAtFirst() {
         assertNull(read())
         assertEquals(SessionState.SignedOut, store.state.value)
@@ -102,17 +134,18 @@ class EncryptedTokenStoreTest {
         listOf(alice.accessToken, alice.refreshToken, alice.sessionId, "oken").forEach { assertFalse(it, it in bytes) }
         assertEquals(
             "Nothing else is left behind",
-            listOf(fixture.file),
-            fixture.file.parentFile?.listFiles()?.toList()
+            setOf(fixture.file, fixture.visitFile),
+            fixture.file.parentFile?.listFiles()?.toSet()
         )
+        assertEquals("The visit is no part of the session", store.visit.value, fixture.visitFile.readText())
     }
 
     @Test
     fun savedFormPrintsNoTokens() {
         val type = Class.forName("org.norviq.core.datastore.SavedSession")
-        val constructor = type.declaredConstructors.first { it.parameterCount == 5 }.apply { isAccessible = true }
+        val constructor = type.declaredConstructors.first { it.parameterCount == 6 }.apply { isAccessible = true }
 
-        val text = constructor.newInstance("secret-a", "secret-r", null, "session", "STAGING").toString()
+        val text = constructor.newInstance("secret-a", "secret-r", null, "session", "STAGING", "secret-name").toString()
 
         assertFalse(text, "secret" in text)
     }
@@ -458,5 +491,216 @@ class EncryptedTokenStoreTest {
             assertEquals(List(5) { alice }, reads.awaitAll())
         }
         assertEquals(1, fixture.cipher.decryptions.get())
+    }
+
+    // The visit to the signed-out screens
+
+    /** What [look] sees at each change of this flow, before the store goes on. */
+    private fun <T, R> StateFlow<T>.watch(look: (T) -> R): List<R> {
+        val seen = mutableListOf<R>()
+
+        @Suppress("InjectDispatcher")
+        CoroutineScope(Dispatchers.Unconfined).launch { collect { seen += look(it) } }
+        return seen
+    }
+
+    @Test
+    fun theVisitIsKnownBeforeTheState() {
+        assertEquals("", store.visit.value)
+        val seen = store.state.watch { it to store.visit.value.isNotEmpty() }
+
+        read()
+
+        assertEquals(listOf(SessionState.Unknown to false, SessionState.SignedOut to true), seen)
+    }
+
+    @Test
+    fun aSignInAndNothingElseBeginsAnotherVisit() = forEachChange { change ->
+        val before = store.visit.value
+
+        fixture.run { store.(change.block)() }
+
+        assertNotEquals(change.name, "", store.visit.value)
+        assertEquals(change.name, change.name == "write", store.visit.value != before)
+        val after = store.visit.value
+        fixture.restart()
+        read()
+        assertEquals("${change.name}, in the next process", after, store.visit.value)
+    }
+
+    @Test
+    fun aSignInAndASignOutLeaveNothingOfTheVisitBefore() {
+        read()
+        val visits =
+            List(3) {
+                fixture.run { store.write(alice) }
+                fixture.run { store.clear() }
+                store.visit.value
+            }
+
+        assertEquals(visits, visits.distinct())
+    }
+
+    /** Or the app would show the next visit, empty and ready to be typed in, on the way to the session. */
+    @Test
+    fun theNextVisitIsNeverSeenWithoutItsSession() {
+        read()
+        val before = store.visit.value
+        val byVisit = store.visit.watch { (it != before) to store.state.value }
+        val byState = store.state.watch { (store.visit.value != before) to it }
+
+        fixture.run { store.write(alice) }
+
+        val expected = listOf(false to SessionState.SignedOut, true to aliceIsIn)
+        assertEquals(expected, byVisit)
+        assertEquals(expected, byState)
+    }
+
+    /** The process can end between the two files. Then the next one must not go on with the visit before. */
+    @Test
+    fun theNextVisitIsSavedBeforeTheSession() {
+        read()
+        val before = store.visit.value
+        val seen = mutableListOf<String>()
+        fixture.onDisk = { seen += fixture.visitFile.readText() }
+
+        fixture.run { store.write(alice) }
+
+        assertNotEquals(before, seen.single())
+        assertEquals(store.visit.value, seen.single())
+    }
+
+    @Test
+    fun aVisitThatIsNotSavedIsANewOne() {
+        val losses =
+            mapOf<String, () -> Unit>(
+                "missing" to { assertTrue(fixture.visitFile.delete()) },
+                "empty" to { fixture.visitFile.writeText("") }
+            )
+        read()
+        losses.forEach { (name, lose) ->
+            val before = store.visit.value
+            fixture.restart()
+            lose()
+
+            read()
+
+            val after = store.visit.value
+            assertNotEquals(name, "", after)
+            assertNotEquals(name, before, after)
+            fixture.restart()
+            read()
+            assertEquals("$name: saved by now", after, store.visit.value)
+        }
+        assertEquals("Nothing is wrong", emptyList<String>(), fixture.log)
+    }
+
+    @Test
+    fun aVisitThatCannotBeSavedStopsNoSignIn() {
+        assertTrue(File(fixture.visitFile, "in-the-way").mkdirs())
+        read()
+        val before = store.visit.value
+        assertNotEquals("", before)
+
+        fixture.run { store.write(alice) }
+
+        assertNotEquals(before, store.visit.value)
+        // The class of the error says enough. The message has no id either, but nobody promises that.
+        assertEquals(List(2) { "Visit not saved: java.io.FileNotFoundException" }, fixture.log)
+        assertTrue(fixture.visitFile.deleteRecursively())
+        assertHolds("write", alice)
+    }
+
+    /** A new file can be put in the place of one that cannot be written to. */
+    @Test
+    fun theVisitBeforeDoesNotComeBackFromAFileThatCannotBeWritten() {
+        read()
+        val before = store.visit.value
+        assertTrue(fixture.visitFile.setReadOnly())
+
+        fixture.run { store.write(alice) }
+        fixture.restart()
+        read()
+
+        assertNotEquals(before, store.visit.value)
+    }
+
+    /** What was typed is still there for the next try. */
+    @Test
+    fun aSignInThatFailsStaysInItsVisit() {
+        val failures =
+            mapOf<String, () -> Unit>(
+                "encrypting" to { fixture.cipher.onEncrypt = { throw GeneralSecurityException("busy") } },
+                "writing" to { fixture.onDisk = { throw IOException("disk full") } }
+            )
+        failures.forEach { (name, fail) ->
+            fixture.restart()
+            read()
+            val before = store.visit.value
+            fail()
+
+            assertThrows(name, Exception::class.java) { fixture.run { store.write(alice) } }
+
+            assertEquals(name, before, store.visit.value)
+            assertEquals(name, SessionState.SignedOut, store.state.value)
+        }
+    }
+
+    @Test
+    fun aSignInCancelledBeforeItIsWrittenStaysInItsVisit() {
+        read()
+        val before = store.visit.value
+        val gate = Gate()
+        fixture.cipher.onEncrypt = gate::pass
+
+        fixture.run {
+            val caller = launch { store.write(alice) }
+            gate.awaitArrival()
+            caller.cancel()
+            gate.open()
+            caller.join()
+        }
+
+        assertEquals(before, store.visit.value)
+        assertEquals("Nor is another one saved", before, fixture.visitFile.readText())
+    }
+
+    @Test
+    fun aSignInCancelledWhileItIsWrittenEndsTheVisit() {
+        listOf<(Gate) -> Unit>({ fixture.onDisk = it::pass }, { fixture.onWritten = it::pass }).forEach { hold ->
+            read()
+            val before = store.visit.value
+            val gate = Gate()
+            hold(gate)
+
+            fixture.run {
+                val caller = launch { store.write(alice) }
+                gate.awaitArrival()
+                caller.cancel()
+                gate.open()
+                caller.join()
+            }
+
+            assertNotEquals(before, store.visit.value)
+            assertEquals(aliceIsIn, store.state.value)
+            assertEquals(store.visit.value, fixture.visitFile.readText())
+            fixture.restart()
+        }
+    }
+
+    /** The way out when the session cannot be read. What was typed before it began has ended with it. */
+    @Test
+    fun aSignOutWithoutAReadFindsTheVisitToo() {
+        fixture.run { store.write(alice) }
+        val visit = store.visit.value
+        fixture.restart()
+        fixture.cipher.onDecrypt = { throw GeneralSecurityException("busy") }
+        assertThrows(GeneralSecurityException::class.java) { read() }
+        assertEquals("", store.visit.value)
+        val seen = store.state.watch { store.visit.value }
+
+        fixture.run { store.clear() }
+
+        assertEquals(listOf("", visit), seen)
     }
 }

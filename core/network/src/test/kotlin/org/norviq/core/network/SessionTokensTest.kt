@@ -7,9 +7,16 @@ import org.norviq.core.common.AppEnvironment
 
 class SessionTokensTest {
     @Test
-    fun toStringHidesBothTokens() {
+    fun toStringHidesBothTokensAndTheUserName() {
         val tokens =
-            SessionTokens("access-secret", "refresh-secret", Instant.EPOCH, "session-1", AppEnvironment.STAGING)
+            SessionTokens(
+                "access-secret",
+                "refresh-secret",
+                Instant.EPOCH,
+                "session-1",
+                AppEnvironment.STAGING,
+                username = "valid_user"
+            )
 
         assertEquals(
             "SessionTokens(accessToken=***, refreshToken=***, accessExpiresAt=1970-01-01T00:00:00Z, " +

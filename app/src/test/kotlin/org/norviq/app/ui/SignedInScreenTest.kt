@@ -166,7 +166,11 @@ class SignedInScreenTest {
     fun testersSeeTheEnvironmentAndThatChangingItHasFailed() {
         var environment by mutableStateOf<AppEnvironment?>(null)
         var hasFailed by mutableStateOf(true)
-        compose.setContent { NorviqTheme { SignedOutScreen(environment = environment, environmentFailed = hasFailed) } }
+        compose.setContent {
+            NorviqTheme {
+                SignedOutScreen(isLeaving = false, environment = environment, environmentFailed = hasFailed)
+            }
+        }
         val failure = compose.onNodeWithText("changing the environment is taking too long", substring = true)
         failure.assertDoesNotExist()
         compose.onNodeWithText("Environment", substring = true).assertDoesNotExist()
@@ -183,7 +187,7 @@ class SignedInScreenTest {
     fun onlyADebugBuildHasAWayInWithoutAnAccount() {
         var title by mutableStateOf<Int?>(null)
         compose.setContent {
-            NorviqTheme { SignedOutScreen(signInTitle = title, onSignIn = { pressed += "in" }) }
+            NorviqTheme { SignedOutScreen(isLeaving = false, signInTitle = title, onSignIn = { pressed += "in" }) }
         }
         compose.onNodeWithText("Signed out").assertExists()
         assertEquals(0, compose.onAllNodes(hasText("Sign out")).fetchSemanticsNodes().size)

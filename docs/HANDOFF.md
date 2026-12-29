@@ -1,0 +1,73 @@
+# Handoff
+
+Where the app stands and how to go on, for whoever picks it up next, on any machine. Tick a box in the
+commit that does the step. The detailed plans, the list of every task and the comparison with the iOS
+app are in the private repository `FinancePlanner/norviq-docs`; its
+`superpowers/plans/android/HANDOFF.md` is the longer version of this file.
+
+## Where it stands
+
+State of 29 December 2026.
+
+- **Works:** the app starts, with five tabs of placeholder screens, on phones and tablets, in English and
+  Portuguese. Network and session core, encrypted storage, design system, analytics, and every check in CI.
+- **In progress:** stage 1, sign-in and onboarding. The rules and the types underneath are there. No screen
+  uses them yet, so nobody can sign in. A debug build has a button that goes in without an account.
+- **Not started:** everything after stage 1.
+
+## Set up a machine
+
+1. Clone this repository, `norviq-ios` (as `norviq-ios/financeplan`), `norviq-web-v2` and `norviq-backend-v2`
+   side by side in one folder. The checks compare texts and colors with the first two.
+2. Clone the private documents into the same folder: `gh repo clone FinancePlanner/norviq-docs docs`.
+3. Install JDK 21, the Android SDK with command-line tools 23.0, and Python 3. Set `JAVA_HOME` and
+   `ANDROID_HOME`. The [README](../README.md) has the rest, and the case of the Mac with the external drive.
+4. `scripts/install-sdk.sh`, `scripts/install-hooks.sh`, then `scripts/ci.sh`. It has to be green before you
+   change anything. No key is needed.
+
+## What is tested
+
+- [x] Unit and screenshot tests, lint, formatting, coverage: `scripts/ci.sh`, on every pull request
+- [x] The tests that need Android, on emulators of API 26 and 37.2: on `main`, after each merge
+- [ ] Signing in with Google, Apple and X on a device
+- [ ] A release build on a real phone
+
+## Next steps, in order
+
+Stage 1, sign-in and onboarding:
+
+- [x] The signed-out visit ends with every sign-in
+- [x] Rules of the sign-in and sign-up forms
+- [x] Types on the wire: sign-in, providers, onboarding
+- [x] The user's name in the session
+- [x] Small stores: onboarding, app lock, security code, a sign-in under way with a provider
+- [ ] `core/data`: sign-in, sign-up and session start
+- [ ] Onboarding: state, funnel, answers
+- [ ] App lock: security code, lock manager, the phone's own prompt
+- [ ] Signing in with a provider in a Custom Tab
+- [ ] Linked accounts
+- [ ] Shared components for these screens
+- [ ] Screens: sign-in, sign-up, password reset, code by app or e-mail, app lock
+- [ ] Screens: questionnaire and what follows the first sign-in
+- [ ] The start of the app decides between them
+- [ ] Device tests, review of the whole stage
+
+After that: Today, settings, billing and push; portfolio and stocks; expenses and reports; Q; tax, goals and
+planning; markets, crypto and news; community; bank and broker connections; launch.
+
+## Waits for something else
+
+- Signing in with Google needs a setting in the Google console.
+- Stage 2 needs accounts for push and for purchases, and the backend part of push for Android.
+- Scanning receipts waits for the new version on iOS.
+
+## Traps
+
+- One Gradle run at a time, and none beside Xcode or an emulator: a laptop gets so slow that tests with a time
+  limit fail for no other reason.
+- Tests of races depend on the number of processors. Try 2 and 4:
+  `JAVA_TOOL_OPTIONS=-XX:ActiveProcessorCount=2`.
+- Command-line tools 12 make an emulator of Android 17 that never starts. It also wants 4 GB of memory.
+- The iOS code is the behavior spec, but its bugs are not copied. See [CLAUDE.md](../CLAUDE.md).
+- The Go handlers and their JSON tags say what is on the wire. The `openapi.yaml` of the backend is behind.
+- This repository is public. No user data, no keys, and nothing from the private documents.

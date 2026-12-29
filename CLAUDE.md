@@ -17,8 +17,10 @@ What a screen does is in the Swift code, `../norviq-ios/financeplan`, not in its
 What is on the wire is in the Go handlers and their JSON tags, `../norviq-backend-v2`. Its
 `openapi.yaml` is out of date.
 
-The plans are beside this repository, not in it: `../docs/superpowers/plans/android/README.md`. The
-state of the work is in `.superpowers/sdd/`, which git ignores. Both are only on the owner's machine.
+To go on with the work, start with [docs/HANDOFF.md](docs/HANDOFF.md). The plans are not in this
+repository, which is public: they are in the private `FinancePlanner/norviq-docs`, cloned as `../docs`,
+under `superpowers/plans/android/`. The log of the work is in `.superpowers/sdd/`, which git ignores, with
+a copy beside the plans. Nothing of either is copied here.
 
 ## Rules
 
@@ -55,8 +57,9 @@ state of the work is in `.superpowers/sdd/`, which git ignores. Both are only on
 | `:app` | The app itself: start, session, tabs, the two hubs, the debug menu |
 | `:core:model` | JSON: the envelope, errors, and the serializers of dates, decimals and IDs |
 | `:core:common` | Plain Kotlin that others need: environments, language, money and dates as text, clock, dispatchers |
+| `:core:domain` | Rules of the app in plain Kotlin: what the sign-in and sign-up forms take |
 | `:core:network` | OkHttp and Retrofit, the headers, refreshing the session, trying again |
-| `:core:datastore` | Settings, and the session, encrypted by the Keystore |
+| `:core:datastore` | Settings, the flags of onboarding, the app lock and a sign-in under way with a provider. Encrypted by the Keystore: the session and the security code |
 | `:core:analytics` | Analytics and crash reports, and what is kept from them |
 | `:core:designsystem` | Theme and components |
 | `:core:ui` | The texts |
@@ -64,8 +67,8 @@ state of the work is in `.superpowers/sdd/`, which git ignores. Both are only on
 | `:tools:detekt-rules` | Our own detekt rules |
 | `build-logic` | The convention plugins: every gate is set up here |
 
-`:core:common` and `:core:model` are plain JVM modules. A `:feature:<area>` holds the screens and view
-models of one area; there is none yet.
+`:core:common`, `:core:domain` and `:core:model` are plain JVM modules. A `:feature:<area>` holds the screens and
+view models of one area; there is none yet.
 
 ## Dead code of iOS, not to port
 
