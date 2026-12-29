@@ -132,6 +132,11 @@ class AuthDtosTest {
             """{"status":"later"}""",
             """{"status":"authenticated"}""",
             """{"status":"mfaRequired"}""",
+            """{"status":"mfaRequired","mfa":7}""",
+            """{"status":"mfaRequired","mfa":"x"}""",
+            """{"status":"mfaRequired","mfa":[]}""",
+            // One envelope is opened, not two.
+            """{"data":{"data":${bare()}}}""",
             "[]",
             "7"
         ).forEach {
@@ -140,7 +145,7 @@ class AuthDtosTest {
         }
     }
 
-    /** iOS keeps such an answer as a request for a code, and fails the sign-in if it has no challenge. */
+    /** iOS keeps such an answer as a request for a code, and fails the sign-in if it has no challenge at all. */
     @Test
     fun anAnswerThatWantsACodeIsNeverASignIn() {
         val fields = bare().drop(1)
@@ -153,7 +158,8 @@ class AuthDtosTest {
             """{"status":"mfaRequired","auth":${bare()}}""",
             """{"kind":"MFAREQUIRED",$fields""",
             """{"status":"mfaRequired",$unreadable,$fields""",
-            """{"status":"ok","kind":"mfaRequired",$fields"""
+            """{"status":"ok","kind":"mfaRequired",$fields""",
+            """{"status":"authenticated","kind":"mfaRequired","auth":${bare()}}"""
         ).forEach {
             assertThrows(it, SerializationException::class.java) { outcome(it) }
             assertThrows(it, SerializationException::class.java) { reply(it) }

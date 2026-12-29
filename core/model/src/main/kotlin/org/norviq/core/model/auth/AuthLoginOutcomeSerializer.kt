@@ -20,7 +20,8 @@ private const val MFA_REQUIRED = "mfaRequired"
 /**
  * Reads the answer to a sign-in: an outcome with a status, the same inside `data`, or a bare session, which an older
  * server sends, in the order of `AuthHTTPClient.swift`. An answer that says `mfaRequired` is never a session: without
- * a challenge that can be read it is refused, as the iOS sign-in does. Nothing writes an outcome.
+ * a challenge that can be read it is refused. The iOS sign-in does the same if there is no challenge at all; with one
+ * that it cannot read, beside the fields of a session, it signs in. Nothing writes an outcome.
  */
 object AuthLoginOutcomeSerializer : KSerializer<AuthLoginOutcome> {
     // With an element `data`, `decodeBareOrEnvelope` leaves an envelope whole, so that a status beside `data` is read.
