@@ -37,6 +37,17 @@ class OAuthRedirectActivityTest {
         .queryIntentActivities(Intent(Intent.ACTION_VIEW, address.toUri()), 0)
         .map { it.activityInfo }.filter { it.packageName == app.packageName }.map { it.name }
 
+    private val manager = checkNotNull(app.getSystemService(ActivityManager::class.java))
+
+    private fun tasks() = manager.appTasks.mapNotNull { it.taskInfo }.filter { it.numActivities > 0 }
+
+    private fun endTasks() {
+        manager.appTasks.forEach { it.finishAndRemoveTask() }
+        waitUntil("A task is still there") { tasks().isEmpty() }
+    }
+
+    private fun isInFront() = shell("dumpsys window").lines().any { "mCurrentFocus" in it && "MainActivity" in it }
+
     private fun waitUntil(what: String, isDone: () -> Boolean) {
         val end = SystemClock.uptimeMillis() + WAIT_MILLIS
         while (!isDone()) {
@@ -60,11 +71,29 @@ class OAuthRedirectActivityTest {
 
             waitUntil("The app is not in front") { scenario.state == Lifecycle.State.RESUMED }
             assertEquals(address.toUri(), redirects.take())
-            val tasks = checkNotNull(app.getSystemService(ActivityManager::class.java)).appTasks
-                .mapNotNull { it.taskInfo }.filter { it.numActivities > 0 }
-            assertEquals("Only the app is left, and once", listOf(1), tasks.map { it.numActivities })
-            assertEquals("It does not keep the address", null, tasks.single().baseIntent.data)
+            assertEquals("Only the app is left, and once", listOf(1), tasks().map { it.numActivities })
+            assertEquals("It does not keep the address", null, tasks().single().baseIntent.data)
         }
+    }
+
+    /** Neither process nor task was left. Android opens a second screen if the first was not begun as by the icon. */
+    @Test
+    fun theIconOpensNoSecondAppAfterAnAddressHasStartedIt() {
+        endTasks()
+        open("${app.packageName}://oauth/callback?code=c&state=s")
+        waitUntil("The app has not started") { isInFront() }
+        shell("input keyevent KEYCODE_HOME")
+        waitUntil("The app is still there") { !isInFront() }
+
+        shell(
+            "am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -f 0x10200000 " +
+                "-n ${app.packageName}/org.norviq.app.MainActivity"
+        )
+        waitUntil("The app is not in front") { isInFront() }
+
+        assertEquals(listOf(1), tasks().map { it.numActivities })
+        assertEquals("It does not keep the address", null, tasks().single().baseIntent.data)
+        endTasks()
     }
 
     @Test

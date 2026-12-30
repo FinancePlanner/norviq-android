@@ -54,7 +54,8 @@ class RedirectInputTest {
         assertEquals(ComponentName(app, MainActivity::class.java), opened.component)
         assertNull("Nothing that it was given goes on", opened.data)
         assertNull(opened.extras)
-        assertNull(opened.action)
+        assertEquals("As the icon does", Intent.ACTION_MAIN, opened.action)
+        assertEquals(setOf(Intent.CATEGORY_LAUNCHER), opened.categories)
         assertEquals(
             Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP,
             opened.flags

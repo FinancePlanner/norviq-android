@@ -24,17 +24,22 @@ class OAuthRedirectActivity : ComponentActivity() {
         val address = intent.data?.takeIf { it.isCallback() }
         if (address != null) {
             redirects.post(address)
-            startActivity(
-                Intent(this, MainActivity::class.java).addFlags(
-                    // The app is in another task than this activity.
-                    Intent.FLAG_ACTIVITY_NEW_TASK or
-                        Intent.FLAG_ACTIVITY_CLEAR_TOP or
-                        Intent.FLAG_ACTIVITY_SINGLE_TOP
-                )
-            )
+            startActivity(appAsByItsIcon())
         }
         finish()
     }
+
+    /**
+     * If the app was not there, its task begins with this. The icon brings back a task that began the same way, and
+     * opens a second screen in any other.
+     */
+    private fun appAsByItsIcon() = Intent(Intent.ACTION_MAIN)
+        .addCategory(Intent.CATEGORY_LAUNCHER)
+        .setClass(this, MainActivity::class.java)
+        .addFlags(
+            // The app is in another task than this activity.
+            Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+        )
 
     private fun Uri.isCallback() =
         scheme == BuildConfig.OAUTH_SCHEME && encodedAuthority == "oauth" && encodedPath == "/callback"
