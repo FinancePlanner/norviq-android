@@ -18,7 +18,7 @@ import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import org.norviq.app.BuildConfig
-import org.norviq.app.security.PromptToCome
+import org.norviq.app.security.BiometricDeviceAuthenticator
 import org.norviq.app.start.AppData
 import org.norviq.app.start.AppSignOut
 import org.norviq.app.start.DebugSignIn
@@ -59,9 +59,6 @@ internal object AppModule {
     fun now(): NowProvider = SystemNowProvider()
 
     @Provides
-    fun deviceAuthenticator(): DeviceAuthenticator = PromptToCome
-
-    @Provides
     @BuildType
     fun buildType(): String = BuildConfig.BUILD_TYPE
 
@@ -82,6 +79,14 @@ internal object AppModule {
     fun appData(@ApplicationContext context: Context): AppData = AppData {
         checkNotNull(context.getSystemService(ActivityManager::class.java)).clearApplicationUserData()
     }
+}
+
+@Module
+@InstallIn(SingletonComponent::class)
+internal interface SecurityModule {
+    /** The same instance that `MainActivity` gives its screen to. */
+    @Binds
+    fun deviceAuthenticator(authenticator: BiometricDeviceAuthenticator): DeviceAuthenticator
 }
 
 @Module

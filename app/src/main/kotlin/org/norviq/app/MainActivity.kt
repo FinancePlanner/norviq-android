@@ -1,12 +1,14 @@
 package org.norviq.app
 
 import android.content.Context
+import android.content.Intent
 import android.content.res.Configuration
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
+import androidx.biometric.registerForAuthenticationResult
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.withFrameNanos
@@ -21,6 +23,7 @@ import java.util.Locale
 import javax.inject.Inject
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import org.norviq.app.security.BiometricDeviceAuthenticator
 import org.norviq.app.start.AppStart
 import org.norviq.app.ui.DebugActions
 import org.norviq.app.ui.NorviqApp
@@ -35,8 +38,13 @@ import org.norviq.core.designsystem.theme.NorviqTheme
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
     @Inject internal lateinit var start: AppStart
+
+    @Inject internal lateinit var deviceAuthenticator: BiometricDeviceAuthenticator
     private val viewModel: MainViewModel by viewModels()
     private val debug: DebugViewModel by viewModels()
+
+    /** The library wants it made with the activity, and there may be no second one: only the last is told anything. */
+    private val devicePrompt = registerForAuthenticationResult { deviceAuthenticator.onResult(this, it) }
 
     /** The one this activity was made in. */
     private lateinit var language: AppLanguage
@@ -62,6 +70,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        deviceAuthenticator.attach(this, devicePrompt)
         setContent {
             val state by viewModel.state.collectAsStateWithLifecycle()
             NorviqTheme(state.appearance) {
@@ -103,6 +112,14 @@ class MainActivity : ComponentActivity() {
                 recreate()
             }
         }
+    }
+
+    /** The library opens the phone's screen for the PIN with this, up to Android 10. Nothing else tells of it. */
+    @Deprecated("Android wants a result contract instead. The library has one, and it leads here.")
+    override fun startActivityForResult(intent: Intent, requestCode: Int, options: Bundle?) {
+        deviceAuthenticator.onScreenOpened(this, requestCode)
+        @Suppress("DEPRECATION")
+        super.startActivityForResult(intent, requestCode, options)
     }
 }
 

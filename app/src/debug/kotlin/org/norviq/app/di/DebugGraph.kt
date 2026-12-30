@@ -16,6 +16,7 @@ import org.norviq.core.data.auth.SignOutUseCase
 import org.norviq.core.data.onboarding.OnboardingStateRepository
 import org.norviq.core.data.onboarding.QuestionnaireHandover
 import org.norviq.core.data.security.AppLockManager
+import org.norviq.core.data.security.DeviceAuthenticator
 import org.norviq.core.data.security.SecurityCodeManager
 import org.norviq.core.datastore.SessionMonitor
 import org.norviq.core.datastore.SettingsRepository
@@ -65,6 +66,8 @@ internal interface DebugDataGraph {
     fun securityCode(): SecurityCodeManager
 
     fun appLock(): AppLockManager
+
+    fun deviceAuthenticator(): DeviceAuthenticator
 
     fun sessionObservers(): Set<@JvmSuppressWildcards SessionLifecycleObserver>
 
