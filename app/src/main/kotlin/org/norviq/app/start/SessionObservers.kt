@@ -16,6 +16,7 @@ import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.plus
 import org.norviq.app.di.AppScope
+import org.norviq.app.di.ProcessLifecycle
 import org.norviq.core.data.auth.SessionEndStep
 import org.norviq.core.data.auth.SessionLifecycleObserver
 import org.norviq.core.datastore.SessionMonitor
@@ -37,7 +38,7 @@ internal class SessionObservers @Inject constructor(
     private val monitor: SessionMonitor,
     private val store: TokenStore,
     /** The whole app, whichever of its screens is open. */
-    private val process: LifecycleOwner,
+    @param:ProcessLifecycle private val process: LifecycleOwner,
     @param:AppScope private val scope: CoroutineScope
 ) : SessionEndStep {
     /** The session that the observers know of. What they do about it ends with [calls]. */

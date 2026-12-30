@@ -64,22 +64,23 @@ internal class OAuthCoordinatorImpl @Inject constructor(
 
     override suspend fun pendingPurpose(): PendingOAuthFlow.Purpose? = flows.savedPurpose()
 
-    override suspend fun resumePending(callback: Uri): ResumeResult {
-        val result = try {
-            flows.saved()?.let { finish(it, callback) }
-        } catch (e: IOException) {
-            ResumeResult.Failed(e)
-        } catch (e: OAuthException) {
-            ResumeResult.Failed(e)
-        } finally {
-            // The address goes with the caller, so nobody could finish the flow any more.
-            if (!currentCoroutineContext().isActive) flows.forgetSaved()
-        }
-        return result ?: ResumeResult.NoPendingFlow
+    override suspend fun resumePending(callback: Uri): ResumeResult = try {
+        flows.saved()?.let { finish(it, callback) } ?: ResumeResult.NoPendingFlow
+    } finally {
+        // The address goes with the caller, so nobody could finish the flow any more.
+        if (!currentCoroutineContext().isActive) flows.forgetSaved()
     }
 
     /** Null if somebody else does. */
-    private suspend fun finish(flow: PendingOAuthFlow, callback: Uri): ResumeResult? {
+    private suspend fun finish(flow: PendingOAuthFlow, callback: Uri): ResumeResult? = try {
+        exchange(flow, callback)
+    } catch (e: IOException) {
+        ResumeResult.Failed(e, flow.provider)
+    } catch (e: OAuthException) {
+        ResumeResult.Failed(e, flow.provider)
+    }
+
+    private suspend fun exchange(flow: PendingOAuthFlow, callback: Uri): ResumeResult? {
         val grant = try {
             grantFrom(callback, scheme)
         } catch (e: OAuthException) {
@@ -92,7 +93,8 @@ internal class OAuthCoordinatorImpl @Inject constructor(
         return when (flow.purpose) {
             Purpose.LOGIN -> ResumeResult.SignedIn(
                 server.signIn(flow, grant),
-                if (flow.fromQuestionnaire) SignInOrigin.QUESTIONNAIRE else SignInOrigin.LOGIN
+                if (flow.fromQuestionnaire) SignInOrigin.QUESTIONNAIRE else SignInOrigin.LOGIN,
+                flow.provider
             )
 
             Purpose.LINK -> ResumeResult.Linked(server.link(flow, grant))

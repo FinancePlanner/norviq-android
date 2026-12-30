@@ -41,6 +41,13 @@ import org.norviq.core.data.security.DeviceAuthenticator
 @Qualifier
 internal annotation class AppScope
 
+/**
+ * The [LifecycleOwner] that is the app as a whole. Without this name, a screen that asks for one and means its own
+ * would get that of the app, and nobody would notice.
+ */
+@Qualifier
+internal annotation class ProcessLifecycle
+
 @Module
 @InstallIn(SingletonComponent::class)
 internal object AppModule {
@@ -56,6 +63,7 @@ internal object AppModule {
 
     /** The app as a whole: started while any of its screens is, and not stopped by turning the phone. */
     @Provides
+    @ProcessLifecycle
     fun process(): LifecycleOwner = ProcessLifecycleOwner.get()
 
     @Provides

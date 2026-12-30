@@ -6,11 +6,11 @@ import java.util.UUID
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -32,6 +32,8 @@ import org.norviq.core.datastore.PendingOAuthFlow
 import org.norviq.core.datastore.PendingOAuthFlow.Purpose
 import org.norviq.core.datastore.SessionMonitor
 import org.norviq.core.datastore.SessionState
+import org.norviq.core.model.ApiError
+import org.norviq.core.model.ApiException
 import org.norviq.core.model.auth.AuthLoginOutcome
 import org.norviq.core.model.auth.AuthLoginOutcomeStatus
 import org.norviq.core.model.auth.AuthResponse
@@ -50,6 +52,7 @@ private val AUTH = AuthResponse(
     email = "user@example.com",
     dateOfBirth = null
 )
+private val NOTHING = ResumedSignIn.NothingToFinish
 private val LINKED = OAuthLinkResponse(OAuthProvider.GOOGLE, connected = true, message = "Linked")
 
 /** Finishes the saved flow, whatever it is for, as the real one does. */
@@ -82,7 +85,7 @@ private class FakeCoordinator : OAuthCoordinator {
         val finished = flow
         flow = null
         during()
-        return failure?.let { ResumeResult.Failed(it) } ?: when (finished?.purpose) {
+        return failure?.let { ResumeResult.Failed(it, OAuthProvider.GOOGLE) } ?: when (finished?.purpose) {
             null -> ResumeResult.NoPendingFlow
 
             Purpose.LINK -> ResumeResult.Linked(LINKED)
@@ -92,7 +95,8 @@ private class FakeCoordinator : OAuthCoordinator {
                     AuthLoginOutcome(status, session),
                     AppEnvironment.STAGING
                 ),
-                if (finished.fromQuestionnaire) SignInOrigin.QUESTIONNAIRE else SignInOrigin.LOGIN
+                if (finished.fromQuestionnaire) SignInOrigin.QUESTIONNAIRE else SignInOrigin.LOGIN,
+                finished.provider
             )
         }
     }
@@ -144,8 +148,8 @@ class OAuthResumeTest {
         redirects.post(callback())
         coordinator.flow = flowOf(Purpose.LOGIN, fromQuestionnaire = true)
 
-        resume.resumeSignIn()
-        resume.resumeSignIn()
+        assertEquals(ResumedSignIn.SignedIn, resume.resumeSignIn())
+        assertEquals(NOTHING, resume.resumeSignIn())
 
         assertEquals(listOf(Triple(AUTH, AppEnvironment.STAGING, SignInOrigin.QUESTIONNAIRE)), starter.started)
         assertEquals(listOf(callback()), coordinator.callbacks)
@@ -169,9 +173,9 @@ class OAuthResumeTest {
         redirects.post(callback())
         coordinator.flow = flowOf(Purpose.LOGIN)
 
-        repeat(2) { launch { resume.resumeSignIn() } }
-        runCurrent()
+        val results = List(2) { async { resume.resumeSignIn() } }.awaitAll()
 
+        assertEquals(setOf(ResumedSignIn.SignedIn, NOTHING), results.toSet())
         assertEquals(1, coordinator.callbacks.size)
         assertEquals(1, starter.started.size)
     }
@@ -194,7 +198,7 @@ class OAuthResumeTest {
         redirects.post(callback())
         coordinator.flow = flowOf(Purpose.LINK)
 
-        resume.resumeSignIn()
+        assertEquals(NOTHING, resume.resumeSignIn())
         assertAllIsLeft(Purpose.LINK)
 
         monitor.state.value = somebody
@@ -220,7 +224,7 @@ class OAuthResumeTest {
 
         listOf(somebody, SessionState.Unknown).forEach {
             monitor.state.value = it
-            resume.resumeSignIn()
+            assertEquals("$it", NOTHING, resume.resumeSignIn())
             assertAllIsLeft(Purpose.LOGIN)
         }
     }
@@ -249,8 +253,8 @@ class OAuthResumeTest {
         runCurrent()
         monitor.state.value = somebody
         answer.complete(Unit)
-        asked.await()
 
+        assertEquals(NOTHING, asked.await())
         assertEquals(0, starter.started.size)
         assertEquals(listOf("Not finished after the return: somebody has signed in"), warnings())
     }
@@ -262,7 +266,7 @@ class OAuthResumeTest {
         coordinator.flow = flowOf(Purpose.LOGIN)
         starter.failure = AlreadySignedInException()
 
-        resume.resumeSignIn()
+        assertEquals("As in the case before", NOTHING, resume.resumeSignIn())
 
         assertEquals(0, starter.started.size)
         assertEquals(listOf("Not finished after the return: somebody has signed in"), warnings())
@@ -271,7 +275,7 @@ class OAuthResumeTest {
     @Test
     fun withoutAnAddressNothingHappens() = test.runTest {
         coordinator.flow = flowOf(Purpose.LOGIN)
-        resume.resumeSignIn()
+        assertEquals(NOTHING, resume.resumeSignIn())
         monitor.state.value = somebody
         coordinator.flow = flowOf(Purpose.LINK)
         assertNull(resume.resumeLink())
@@ -288,9 +292,14 @@ class OAuthResumeTest {
             monitor.state.value = state
             redirects.post(callback())
             coordinator.flow = flowOf(purpose)
-            coordinator.whileLooking = { throw IOException("secret") }
+            val failure = IOException("secret")
+            coordinator.whileLooking = { throw failure }
 
-            if (purpose == Purpose.LOGIN) resume.resumeSignIn() else assertNull(resume.resumeLink())
+            if (purpose == Purpose.LOGIN) {
+                assertEquals(ResumedSignIn.Failed(failure, provider = null), resume.resumeSignIn())
+            } else {
+                assertNull(resume.resumeLink())
+            }
 
             assertAllIsLeft(purpose)
         }
@@ -319,7 +328,7 @@ class OAuthResumeTest {
     @Test
     fun anAddressWithoutAFlowGoes() = test.runTest {
         redirects.post(callback())
-        resume.resumeSignIn()
+        assertEquals(NOTHING, resume.resumeSignIn())
         assertFalse(redirects.hasAddress)
 
         monitor.state.value = somebody
@@ -335,9 +344,10 @@ class OAuthResumeTest {
     fun aFailureIsDroppedWithOneWarning() = test.runTest {
         redirects.post(callback())
         coordinator.flow = flowOf(Purpose.LOGIN)
-        coordinator.failure = IOException("secret")
+        val failure = IOException("secret")
+        coordinator.failure = failure
 
-        resume.resumeSignIn()
+        assertEquals(ResumedSignIn.Failed(failure, OAuthProvider.GOOGLE), resume.resumeSignIn())
 
         assertEquals(0, starter.started.size)
         assertEquals(listOf("Not finished after the return: java.io.IOException"), warnings())
@@ -355,16 +365,18 @@ class OAuthResumeTest {
 
     /** The screen that asks has nothing to catch it with. */
     @Test
-    fun whatIsThrownIsDroppedToo() = test.runTest {
+    fun whatIsThrownIsAFailureToo() = test.runTest {
         redirects.post(callback())
         coordinator.flow = flowOf(Purpose.LOGIN)
-        starter.failure = IOException("secret")
-        resume.resumeSignIn()
+        val full = IOException("secret")
+        starter.failure = full
+        assertEquals(ResumedSignIn.Failed(full, OAuthProvider.GOOGLE), resume.resumeSignIn())
 
         redirects.post(callback())
         coordinator.flow = flowOf(Purpose.LOGIN)
-        coordinator.during = { error("secret") }
-        resume.resumeSignIn()
+        val broken = IllegalStateException("secret")
+        coordinator.during = { throw broken }
+        assertEquals(ResumedSignIn.Failed(broken, provider = null), resume.resumeSignIn())
 
         assertEquals(0, starter.started.size)
         assertEquals(
@@ -384,7 +396,10 @@ class OAuthResumeTest {
                 coordinator.status = status
                 coordinator.session = session
 
-                resume.resumeSignIn()
+                val failed = resume.resumeSignIn() as ResumedSignIn.Failed
+
+                assertTrue("$failed", (failed.error as? ApiException)?.error is ApiError.Decoding)
+                assertEquals(OAuthProvider.GOOGLE, failed.provider)
             }
 
         assertEquals(0, starter.started.size)

@@ -14,7 +14,13 @@ import org.norviq.core.model.onboarding.OnboardingStateDto
  * [state] is that of one session. An answer that arrives after [reset] is not kept.
  */
 interface OnboardingStateRepository {
-    /** The last state that the server gave. Null before the first one, and after [reset]. */
+    /**
+     * The last state that the server gave. Null before the first one, and after [reset].
+     *
+     * Whoever collects it on `Main.immediate`, or undispatched, can run inside the lock of whoever changes it, and that
+     * can be the end of a session. So a collector must not block, and must not call back to this repository or to
+     * whatever begins or ends a session.
+     */
     val state: StateFlow<OnboardingStateDto?>
 
     /** The state as it is now, or null if it could not be read. What was known before is then kept. */

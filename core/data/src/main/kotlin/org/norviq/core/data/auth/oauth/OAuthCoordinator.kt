@@ -44,12 +44,16 @@ interface OAuthCoordinator {
 }
 
 sealed interface ResumeResult {
-    data class SignedIn(val answer: AuthAnswer<AuthLoginOutcome>, val origin: SignInOrigin) : ResumeResult
+    data class SignedIn(
+        val answer: AuthAnswer<AuthLoginOutcome>,
+        val origin: SignInOrigin,
+        val provider: OAuthProvider
+    ) : ResumeResult
 
     data class Linked(val response: OAuthLinkResponse) : ResumeResult
 
-    /** [error] is one that [OAuthCoordinator.signIn] would have thrown. */
-    data class Failed(val error: Throwable) : ResumeResult
+    /** [error] is one that [OAuthCoordinator.signIn] would have thrown, and [provider] the one that was asked. */
+    data class Failed(val error: Throwable, val provider: OAuthProvider) : ResumeResult
 
     /** None, one that is too old, or one that somebody else finishes. */
     data object NoPendingFlow : ResumeResult

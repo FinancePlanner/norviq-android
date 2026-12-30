@@ -306,6 +306,7 @@ class OAuthCoordinatorImplTest {
             val result = resume(app = app) as ResumeResult.SignedIn
 
             assertEquals(origin, result.origin)
+            assertEquals(X, result.provider)
             assertEquals(STAGING, result.answer.environment)
             assertEquals("token-123", result.answer.value.auth?.token)
             server.request().assertIs("/v1/auth/oauth/x/exchange", exchangeBody(X))
@@ -344,7 +345,21 @@ class OAuthCoordinatorImplTest {
             val result = resume(app = app) as ResumeResult.Failed
 
             assertTrue("$result", isRight((result.error as ApiException).error))
+            assertEquals(X, result.provider)
             assertNull(app.store.flow)
+        }
+    }
+
+    /** The user is to be told which provider to link, and that is known to nobody but the flow. */
+    @Test
+    fun anAccountThatHasToBeLinkedSaysToWhom() {
+        listOf(X, GOOGLE).forEach { provider ->
+            server.answer(409, """{"error":true,"reason":"ACCOUNT_EXISTS_LINK_REQUIRED"}""")
+
+            val result = resume(app = nextProcess(flowOf(Purpose.LOGIN, provider = provider))) as ResumeResult.Failed
+
+            assertEquals("ACCOUNT_EXISTS_LINK_REQUIRED", result.error.message)
+            assertEquals(provider, result.provider)
         }
     }
 
@@ -369,8 +384,10 @@ class OAuthCoordinatorImplTest {
     fun aRefusalByTheProviderEndsTheSavedFlow() {
         app.store.flow = flowOf(Purpose.LOGIN)
 
-        assertEquals(Kind.DENIED, kindOf(resume("$SCHEME://oauth/callback?error=access_denied&state=xyz")))
+        val refused = resume("$SCHEME://oauth/callback?error=access_denied&state=xyz")
 
+        assertEquals(Kind.DENIED, kindOf(refused))
+        assertEquals(X, (refused as ResumeResult.Failed).provider)
         assertNull(app.store.flow)
         assertEquals(0, server.requests)
     }
