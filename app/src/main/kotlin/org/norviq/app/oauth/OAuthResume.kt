@@ -6,6 +6,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import org.norviq.core.data.auth.AlreadySignedInException
 import org.norviq.core.data.auth.SessionStarter
 import org.norviq.core.data.auth.oauth.OAuthCoordinator
 import org.norviq.core.data.auth.oauth.ResumeResult
@@ -13,7 +14,10 @@ import org.norviq.core.datastore.PendingOAuthFlow.Purpose
 import org.norviq.core.datastore.SessionMonitor
 import org.norviq.core.datastore.SessionState
 import org.norviq.core.model.auth.AuthLoginOutcomeStatus
+import org.norviq.core.model.auth.AuthResponse
 import org.norviq.core.model.auth.OAuthLinkResponse
+
+private const val SOMEBODY_IS_IN = "somebody has signed in"
 
 /**
  * Finishes what the user has begun in a process that is gone, once the browser has come back.
@@ -40,11 +44,18 @@ internal class OAuthResume @Inject constructor(
                 auth == null -> warn("the server wants more")
 
                 // The form is there while the server is asked, and the user can have signed in with that.
-                !isNobodyIn -> warn("somebody has signed in")
+                !isNobodyIn -> warn(SOMEBODY_IS_IN)
 
-                else -> starter.start(auth, result.answer.environment, result.origin)
+                else -> start(auth, result)
             }
         }
+    }
+
+    private suspend fun start(auth: AuthResponse, result: ResumeResult.SignedIn) = try {
+        starter.start(auth, result.answer.environment, result.origin)
+    } catch (_: AlreadySignedInException) {
+        // The same a moment later, when only the starter can still see it.
+        warn(SOMEBODY_IS_IN)
     }
 
     /** For the settings of the account that is signed in. Null if there was nothing to finish, or it has failed. */

@@ -8,6 +8,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -19,6 +20,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.norviq.core.analytics.Analytics
@@ -74,6 +76,10 @@ private class FakeStore(private val steps: MutableList<String>) :
     override val visit: StateFlow<String> = MutableStateFlow("visit")
     val written = mutableListOf<SessionTokens>()
     var failure: Exception? = null
+    var readFailure: Exception? = null
+
+    /** The session that is there now. */
+    private var session: SessionTokens? = null
 
     /** Before anything is saved. */
     var duringWrite: suspend () -> Unit = {}
@@ -83,10 +89,20 @@ private class FakeStore(private val steps: MutableList<String>) :
         duringWrite()
         failure?.let { throw it }
         written += tokens
+        session = tokens
         state.value = SessionState.SignedIn(tokens.sessionId)
     }
 
-    override suspend fun read() = written.lastOrNull()
+    override suspend fun read(): SessionTokens? {
+        readFailure?.let { throw it }
+        return session
+    }
+
+    /** The session ends, by a sign-out or by the server. */
+    fun end() {
+        session = null
+        state.value = SessionState.SignedOut
+    }
 
     override suspend fun clear() = error("not used")
 
@@ -233,7 +249,10 @@ class SessionStarterImplTest {
 
     @Test
     fun everySignInIsASessionOfItsOwn() = runTest {
-        repeat(2) { signIn() }
+        repeat(2) {
+            signIn()
+            store.end()
+        }
 
         assertNotEquals(store.written[0].sessionId, store.written[1].sessionId)
     }
@@ -303,7 +322,7 @@ class SessionStarterImplTest {
     @Test
     fun aLateWordThatAliceIsOutDoesNotCostBobHisSecondAttempt() = runTest {
         signIn(ALICE)
-        store.state.value = SessionState.SignedOut
+        store.end()
         handover.offer(ANSWERS, SUMMARY)
         store.duringWrite = { observers.onDidInvalidate() }
         store.failure = IOException("disk full")
@@ -321,11 +340,10 @@ class SessionStarterImplTest {
     @Test
     fun afterAnyFailureTheEndOfASessionIsStillHeard() = runTest {
         signIn()
-        onboarding.refresh()
+        store.end()
         handover.failure = IllegalStateException("broken")
         failureOfSignIn(QUESTIONNAIRE)
         onboarding.refresh()
-        store.state.value = SessionState.SignedOut
 
         observers.onDidInvalidate()
 
@@ -384,54 +402,143 @@ class SessionStarterImplTest {
         assertEquals(List(2) { "Questionnaire not noted: java.io.IOException" }, log)
     }
 
+    /** The form, and a provider's answer that comes back meanwhile. */
     @Test
-    fun ofTwoSignInsAtOnceTheSecondWaits() = runTest {
+    fun ofTwoSignInsAtOnceTheSecondIsRefused() = runTest {
         handover.offer(ANSWERS, SUMMARY)
         val saving = CompletableDeferred<Unit>()
         store.duringWrite = saving::await
-        launch { signIn(ALICE, QUESTIONNAIRE) }
-        launch { signIn(BOB) }
+        val first = async { signIn(ALICE, QUESTIONNAIRE) }
+        val second = async { runCatching { signIn(BOB) }.exceptionOrNull() }
         runCurrent()
+        assertFalse("It waits until it is known whether the first is in", second.isCompleted)
         saving.complete(Unit)
-        runCurrent()
+        first.await()
 
+        assertTrue("${second.await()}", second.await() is AlreadySignedInException)
         assertEquals(
-            listOf("submit $ALICE", "clear", "write", "user_logged_in"),
-            steps.dropWhile { it != "submit $ALICE" }
+            listOf("required $ALICE", "bind $ALICE", "write", "user_logged_in", "submit $ALICE"),
+            steps
         )
-        assertNull("Bob is in now", uploader.running)
-        assertFalse(handover.isFor(ALICE))
+        assertEquals("One session", store.written.single(), store.read())
+        assertEquals(ANSWERS to ALICE, uploader.running)
+        assertEquals(SUMMARY, handover.take(ALICE))
     }
 
-    /** Alice was in and has left, or is in and is replaced. In neither case has the app said so yet. */
-    private fun TestScope.signInOfBobAfterAlice(hasLeft: Boolean) = launch {
+    /** Whoever it is, and wherever they sign in. Nothing of the session that is there may change. */
+    @Test
+    fun aSignInWhileSomebodyIsInChangesNothing() = runTest {
+        handover.offer(ANSWERS, SUMMARY)
+        signIn(ALICE, QUESTIONNAIRE)
+        securityCode.setCode(CODE)
+        onboarding.refresh()
+        flags.markPendingSignup(EMAIL)
+        steps.clear()
+
+        listOf(BOB to LOGIN, BOB to QUESTIONNAIRE, ALICE to LOGIN, ALICE to QUESTIONNAIRE).forEach { (user, origin) ->
+            val failure = failureOfSignIn(origin, user)
+
+            assertTrue("$user, $origin: $failure", failure is AlreadySignedInException)
+            assertFalse("A caller can tell it from a store that fails", failure is IOException)
+        }
+        background.runCurrent()
+
+        assertEquals("No note, no observer, no write and no event", emptyList<String>(), steps)
+        assertEquals(store.written.single(), store.read())
+        assertEquals(ANSWERS to ALICE, uploader.running)
+        assertEquals(STATE, onboarding.state.value)
+        assertTrue(securityCode.verify(CODE))
+        assertTrue(flags.hasPendingSignup(EMAIL))
+        assertFalse(flags.requiresQuestionnaire(BOB))
+        assertEquals(SUMMARY, handover.take(ALICE))
+    }
+
+    @Test
+    fun aRefusedSignInDropsNoOffer() = runTest {
+        signIn(ALICE)
+        handover.offer(ANSWERS, SUMMARY)
+
+        failureOfSignIn(LOGIN, BOB)
+
+        store.end()
+        signIn(BOB, QUESTIONNAIRE)
+        assertEquals(ANSWERS to BOB, uploader.running)
+    }
+
+    /** To the observers a refused sign-in has not begun, so they are not left waiting for its end. */
+    @Test
+    fun afterARefusedSignInTheEndOfTheSessionIsStillHeard() = runTest {
+        signIn(ALICE)
+        onboarding.refresh()
+        failureOfSignIn(LOGIN, BOB)
+
+        observers.onDidInvalidate()
+        assertEquals("Alice is in", STATE, onboarding.state.value)
+        store.end()
+        observers.onDidInvalidate()
+
+        assertNull(onboarding.state.value)
+    }
+
+    @Test
+    fun afterASignOutTheNextOneCanSignIn() = runTest {
+        signIn(ALICE)
+        failureOfSignIn(LOGIN, BOB)
+        store.end()
+
+        signIn(BOB)
+
+        assertEquals(2, store.written.size)
+        assertEquals(store.written.last(), store.read())
+    }
+
+    /** Then nobody knows whether somebody is in. */
+    @Test
+    fun ifTheStoreCannotBeReadNothingIsWritten() = runTest {
+        handover.offer(ANSWERS, SUMMARY)
+        securityCode.setCode(CODE)
+        onboarding.refresh()
+        store.readFailure = IOException("no answer")
+
+        val failure = failureOfSignIn(QUESTIONNAIRE)
+
+        assertSame("As the store threw it", store.readFailure, failure)
+        assertEquals(emptyList<String>(), steps)
+        assertEquals(STATE, onboarding.state.value)
+        assertTrue(securityCode.verify(CODE))
+
+        store.readFailure = null
+        signIn(origin = QUESTIONNAIRE)
+        assertEquals("The offer is still there", ANSWERS to ALICE, uploader.running)
+    }
+
+    /** Alice was in and has left. The app has not said so yet. */
+    private fun TestScope.signInOfBobAfterAlice() = launch {
         signIn(ALICE, QUESTIONNAIRE)
         onboarding.refresh()
-        if (hasLeft) store.state.value = SessionState.SignedOut
+        store.end()
         handover.offer(ANSWERS, SUMMARY)
         signIn(BOB, QUESTIONNAIRE)
     }
 
     @Test
     fun aLateWordThatAliceIsOutTakesNothingFromBob() = runTest {
-        listOf(true, false).forEach { hasLeft ->
-            signInOfBobAfterAlice(hasLeft)
-            runCurrent()
-            assertNull("What was known of Alice", onboarding.state.value)
-            onboarding.refresh()
+        signInOfBobAfterAlice()
+        runCurrent()
+        assertNull("What was known of Alice", onboarding.state.value)
+        onboarding.refresh()
 
-            observers.onDidInvalidate()
+        observers.onDidInvalidate()
 
-            assertEquals("$hasLeft", ANSWERS to BOB, uploader.running)
-            assertEquals("$hasLeft", STATE, onboarding.state.value)
-            assertEquals("$hasLeft", SUMMARY, handover.take(BOB))
-        }
+        assertEquals(ANSWERS to BOB, uploader.running)
+        assertEquals(STATE, onboarding.state.value)
+        assertEquals(SUMMARY, handover.take(BOB))
     }
 
     @Test
     fun aWordThatAliceIsOutInTheMiddleOfItTakesNothingFromBob() = runTest {
         signIn(ALICE)
-        store.state.value = SessionState.SignedOut
+        store.end()
         handover.offer(ANSWERS, SUMMARY)
         store.duringWrite = { observers.onDidInvalidate() }
 
@@ -443,10 +550,10 @@ class SessionStarterImplTest {
 
     @Test
     fun theEndOfBobIsHeardAgain() = runTest {
-        signInOfBobAfterAlice(hasLeft = true)
+        signInOfBobAfterAlice()
         runCurrent()
         onboarding.refresh()
-        store.state.value = SessionState.SignedOut
+        store.end()
 
         observers.onDidInvalidate()
 
@@ -489,7 +596,7 @@ class SessionStarterImplTest {
     fun theEndOfAliceTakesNoCodeOfBob() = runTest {
         signIn(ALICE)
         securityCode.setCode(CODE)
-        store.state.value = SessionState.SignedOut
+        store.end()
         observers.onDidInvalidate()
 
         signIn(BOB)

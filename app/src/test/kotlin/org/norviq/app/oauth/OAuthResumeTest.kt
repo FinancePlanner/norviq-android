@@ -21,6 +21,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.norviq.core.common.AppEnvironment
+import org.norviq.core.data.auth.AlreadySignedInException
 import org.norviq.core.data.auth.AuthAnswer
 import org.norviq.core.data.auth.SessionStarter
 import org.norviq.core.data.auth.SignInOrigin
@@ -249,6 +250,19 @@ class OAuthResumeTest {
         monitor.state.value = somebody
         answer.complete(Unit)
         asked.await()
+
+        assertEquals(0, starter.started.size)
+        assertEquals(listOf("Not finished after the return: somebody has signed in"), warnings())
+    }
+
+    /** After the last look that can be taken from outside. Only the starter knows, and it says so. */
+    @Test
+    fun whoSignsInAtTheLastMomentStaysSignedIn() = test.runTest {
+        redirects.post(callback())
+        coordinator.flow = flowOf(Purpose.LOGIN)
+        starter.failure = AlreadySignedInException()
+
+        resume.resumeSignIn()
 
         assertEquals(0, starter.started.size)
         assertEquals(listOf("Not finished after the return: somebody has signed in"), warnings())

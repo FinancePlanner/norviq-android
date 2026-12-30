@@ -28,10 +28,15 @@ internal class SessionStarterImpl @Inject constructor(
     private val analytics: Analytics,
     private val now: NowProvider
 ) : SessionStarter {
-    /** One sign-in at a time, or the answers of the one could go to the user of the other. */
+    /**
+     * One sign-in at a time, or the answers of the one could go to the user of the other. So nobody else can begin a
+     * session between the look at the store and the end of [begin].
+     */
     private val turn = Mutex()
 
     override suspend fun start(auth: AuthResponse, environment: AppEnvironment, origin: SignInOrigin) = turn.withLock {
+        // First of all: whoever is in keeps their answers, their upload and their code.
+        if (store.read() != null) throw AlreadySignedInException()
         val userId = auth.userId.toString().uppercase()
         val tokens = SessionTokens(
             accessToken = auth.token.trim(),

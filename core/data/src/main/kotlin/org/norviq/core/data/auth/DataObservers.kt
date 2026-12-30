@@ -49,8 +49,8 @@ internal class DataObservers(
     }
 
     /**
-     * A session is about to be saved. Whoever was in before is not any more, or is about to be replaced: when this
-     * returns, every observer has been told so.
+     * A session is about to be saved. Whoever was in before is not any more: when this returns, every observer has been
+     * told so.
      */
     fun beforeStart() = synchronized(lock) {
         isStarting = true
