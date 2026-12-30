@@ -1,7 +1,14 @@
 package org.norviq.app
 
+import android.content.Context
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import dagger.Lazy
+import dagger.hilt.android.EntryPointAccessors
 import java.util.Base64
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalForInheritanceCoroutinesApi
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.awaitCancellation
@@ -15,11 +22,17 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import org.norviq.app.di.DebugDataGraph
+import org.norviq.app.di.DebugGraph
+import org.norviq.app.start.BeforeSignOut
+import org.norviq.app.start.SessionAccess
+import org.norviq.app.start.SessionNotices
 import org.norviq.core.analytics.Analytics
 import org.norviq.core.common.AppEnvironment
 import org.norviq.core.common.AppLanguage
 import org.norviq.core.common.Appearance
 import org.norviq.core.common.DispatcherProvider
+import org.norviq.core.data.auth.SessionEndStep
 import org.norviq.core.datastore.AppSettings
 import org.norviq.core.datastore.SessionMonitor
 import org.norviq.core.datastore.SessionState
@@ -120,6 +133,47 @@ internal class FakeSession(private var saved: SessionTokens? = null) :
         }
     }
 }
+
+/**
+ * Waits until the real [app], which has just started, has made what it follows the session with, and the HTTP client
+ * that comes with it. It makes them in the background, and cannot any more once the test is over and Android is gone.
+ *
+ * It does not wait for what the app does with them, such as reading the session or the settings, nor for what is made
+ * only when somebody asks for it.
+ */
+internal fun awaitStartOf(app: Context) {
+    EntryPointAccessors.fromApplication<DebugGraph>(app).client()
+    EntryPointAccessors.fromApplication<DebugDataGraph>(app).sessionEndSteps()
+}
+
+/** The app as a whole, which a test brings to the front and sends away again. For the main thread. */
+internal class FakeProcess : LifecycleOwner {
+    override val lifecycle = LifecycleRegistry(this)
+
+    fun comeToTheFront() {
+        lifecycle.currentState = Lifecycle.State.STARTED
+    }
+
+    fun leave() {
+        lifecycle.currentState = Lifecycle.State.CREATED
+    }
+}
+
+/** What is done before a sign-out: [steps], and what [analytics] is told. */
+internal fun beforeSignOut(
+    scope: CoroutineScope,
+    steps: Set<SessionEndStep> = emptySet(),
+    analytics: Analytics = FakeAnalytics()
+) = BeforeSignOut(Lazy { steps }, Lazy { analytics }, scope)
+
+/** The app's access to [session]. Without anything else, nobody has to know of a sign-out. */
+internal fun accessTo(
+    session: FakeSession,
+    scope: CoroutineScope,
+    monitor: SessionMonitor = session,
+    before: BeforeSignOut = beforeSignOut(scope),
+    notices: SessionNotices = SessionNotices(session, session)
+) = SessionAccess(session, monitor, session, before, notices, scope)
 
 /** Writes down what it is told. Like the real one, it says that the user is forgotten only once it has started. */
 internal class FakeAnalytics : Analytics {

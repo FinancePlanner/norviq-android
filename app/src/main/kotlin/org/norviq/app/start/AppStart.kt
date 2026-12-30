@@ -12,13 +12,13 @@ import org.norviq.core.analytics.CrashReporter
 
 /**
  * What happens when the app starts, in this order: crash reports, then the settings and the saved session off the main
- * thread, and after the first frame analytics. All but the first are [Lazy], so that a crash while one is made is
- * reported too.
+ * thread, and after the first frame analytics. All but the first are [Lazy], or hold nothing that is not, so that a
+ * crash while one is made is reported too.
  */
 @Singleton
 internal class AppStart @Inject constructor(
     private val crashReporter: CrashReporter,
-    private val environment: Lazy<SessionEnvironment>,
+    private val followers: SessionFollowers,
     private val session: Lazy<SessionAccess>,
     private val identity: Lazy<SessionIdentity>,
     private val analytics: Lazy<Analytics>,
@@ -29,8 +29,7 @@ internal class AppStart @Inject constructor(
     /** The first thing `Application.onCreate` does. */
     fun onCreate() {
         crashReporter.start()
-        // Reads the settings as well. The first screen needs them, and waits for what is left of that.
-        scope.launch { environment.get().follow() }
+        followers.startIn(scope)
         session.get().read()
         scope.launch { identity.get().follow() }
     }

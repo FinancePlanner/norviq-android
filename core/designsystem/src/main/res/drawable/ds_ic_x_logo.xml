@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The X mark, its corners measured by eye on XLogo.imageset of iOS. Tinted where it is drawn. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="72"
+    android:viewportHeight="72">
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M0,0H22L40.9,26L63,0H70L43.9,30.2L72,72H50L31,45.4L7,72H0L27.9,41ZM9,4.5L53,67.5H63L19,4.5Z" />
+</vector>

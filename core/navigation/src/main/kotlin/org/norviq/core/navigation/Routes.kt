@@ -18,6 +18,9 @@ enum class AppDestination(@StringRes val title: Int) {
     SETTINGS(R.string.settings),
     BROKERS(R.string.brokers_and_imports),
 
+    /** No hub has it: only the security section of the settings leads there. */
+    SECURITY_CODE(R.string.security_code),
+
     // Plan
     GOALS(R.string.goals),
     NET_WORTH_FORECAST(R.string.net_worth_forecast_ff3cd4),

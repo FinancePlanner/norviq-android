@@ -8,7 +8,8 @@ import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import java.io.IOException
-import java.time.Instant
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -16,6 +17,13 @@ import kotlinx.coroutines.flow.map
 
 /** The name of the file, and what a log calls it. */
 internal const val APP_LOCK = "app_lock"
+
+/**
+ * When the app was left, as the phone counts it: [sinceBoot] is the time since its start, which goes on while it
+ * sleeps, and [bootCount] is how often it had been started by then. Unlike the clock, no app and no setting of the
+ * phone can change either.
+ */
+data class TimeOfLeaving(val bootCount: Int, val sinceBoot: Duration)
 
 /**
  * What the app lock has to know in the next process too.
@@ -35,9 +43,10 @@ interface AppLockPreferences {
     suspend fun setBiometricLockEnabled(enabled: Boolean)
 
     /** When the app was left, to the millisecond. Null if it is in use, or nobody knows. */
-    suspend fun backgroundedAt(): Instant?
+    suspend fun backgroundedAt(): TimeOfLeaving?
 
-    suspend fun setBackgroundedAt(time: Instant)
+    /** Both parts of [time] in one step, and [clear] forgets both in one. */
+    suspend fun setBackgroundedAt(time: TimeOfLeaving)
 
     /**
      * How many wrong security codes there have been since the count was last set to 0.
@@ -79,11 +88,19 @@ internal class DataStoreAppLockPreferences(
         store.edit { it[ENABLED] = enabled }
     }
 
-    override suspend fun backgroundedAt(): Instant? =
-        store.savedOrNothing(APP_LOCK, log)[BACKGROUNDED_AT]?.let(Instant::ofEpochMilli)
+    override suspend fun backgroundedAt(): TimeOfLeaving? {
+        val saved = store.savedOrNothing(APP_LOCK, log)
+        val bootCount = saved[LEFT_BOOT_COUNT]
+        val sinceBoot = saved[LEFT_SINCE_BOOT]
+        // One without the other says nothing.
+        return if (bootCount == null || sinceBoot == null) null else TimeOfLeaving(bootCount, sinceBoot.milliseconds)
+    }
 
-    override suspend fun setBackgroundedAt(time: Instant) {
-        store.edit { it[BACKGROUNDED_AT] = time.toEpochMilli() }
+    override suspend fun setBackgroundedAt(time: TimeOfLeaving) {
+        store.edit {
+            it[LEFT_BOOT_COUNT] = time.bootCount
+            it[LEFT_SINCE_BOOT] = time.sinceBoot.inWholeMilliseconds
+        }
     }
 
     override suspend fun failedCodeAttempts(): Int = store.saved().failedAttempts
@@ -96,12 +113,16 @@ internal class DataStoreAppLockPreferences(
     }
 
     override suspend fun clear() {
-        store.edit { it -= BACKGROUNDED_AT }
+        store.edit {
+            it -= LEFT_BOOT_COUNT
+            it -= LEFT_SINCE_BOOT
+        }
     }
 }
 
 private val ENABLED = booleanPreferencesKey("use_biometric_lock")
-private val BACKGROUNDED_AT = longPreferencesKey("app_lock_backgrounded_at")
+private val LEFT_BOOT_COUNT = intPreferencesKey("app_lock_left_boot_count")
+private val LEFT_SINCE_BOOT = longPreferencesKey("app_lock_left_since_boot_millis")
 private val FAILED_ATTEMPTS = intPreferencesKey("app_lock_failed_code_attempts")
 
 private val Preferences.failedAttempts: Int get() = this[FAILED_ATTEMPTS] ?: 0

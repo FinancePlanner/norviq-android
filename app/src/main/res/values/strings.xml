@@ -1,8 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Texts iOS does not have. The others are in core/ui. -->
 <resources>
-    <string name="app_name" translatable="false">Norviq</string>
-
     <!-- In place of the screens to come. The second is below the name of the screen. -->
     <string name="app_signed_out">Signed out</string>
     <string name="app_coming_later">Coming in a later build</string>

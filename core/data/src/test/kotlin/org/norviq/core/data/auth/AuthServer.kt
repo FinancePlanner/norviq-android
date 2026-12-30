@@ -19,6 +19,7 @@ import org.norviq.core.common.AppEnvironment.STAGING
 import org.norviq.core.model.ApiException
 import org.norviq.core.network.EnvironmentProvider
 import org.norviq.core.network.HttpStack
+import org.norviq.core.network.SessionEvents
 import org.norviq.core.network.SessionTokens
 import org.norviq.core.network.TokenStore
 import retrofit2.create
@@ -27,26 +28,34 @@ private const val WAIT_SECONDS = 30L
 
 /**
  * [AuthRepositoryImpl] on the app's own HTTP client, with a server of ours in every environment. Somebody is signed in,
- * so that a call which sends the token, or touches the session, is caught.
+ * so that a call which sends the token, or touches the session, is caught. A test of what a call does to the session
+ * brings its own [store].
  */
-internal class AuthServer : ExternalResource() {
+internal class AuthServer(private val store: () -> TokenStore = { SignedInStore }) : ExternalResource() {
     private lateinit var server: MockWebServer
     private lateinit var http: HttpStack
     lateinit var api: AuthApi
     lateinit var repository: AuthRepository
+    lateinit var linking: AccountLinkingApi
 
     /** What the settings say. */
     @Volatile var environment = STAGING
+    val environments = object : EnvironmentProvider {
+        override fun current(): AppEnvironment = environment
+    }
+
+    val sessionEvents: SessionEvents get() = http.sessionEvents
+
+    /** How many have arrived so far. */
+    val requests: Int get() = server.requestCount
 
     override fun before() {
         server = MockWebServer().apply { start(InetAddress.getByName("127.0.0.1"), 0) }
-        val environments = object : EnvironmentProvider {
-            override fun current(): AppEnvironment = environment
-        }
         // By address: "localhost" is tried over IPv6 first, where another program may have the same port.
-        http = HttpStack(SignedInStore, environments) { server.url("/").newBuilder().host("127.0.0.1").build() }
+        http = HttpStack(store(), environments) { server.url("/").newBuilder().host("127.0.0.1").build() }
         api = http.retrofit.create()
         repository = AuthRepositoryImpl(api)
+        linking = http.retrofit.create()
     }
 
     override fun after() {
@@ -90,7 +99,7 @@ internal class AuthServer : ExternalResource() {
     }
 }
 
-/** Signed in, and stays so: no call of [AuthApi] has anything to do with the session. */
+/** Signed in, and stays so: no call in these tests changes the session. */
 private object SignedInStore : TokenStore {
     override val generation: Long get() = 0
 

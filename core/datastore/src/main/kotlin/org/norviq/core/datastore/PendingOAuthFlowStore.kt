@@ -30,6 +30,9 @@ data class PendingOAuthFlow(
     val fromQuestionnaire: Boolean = false
 ) {
     enum class Purpose { LOGIN, LINK }
+
+    override fun toString(): String = "PendingOAuthFlow(flowId=***, provider=$provider, redirectUri=$redirectUri, " +
+        "purpose=$purpose, startedAtEpochSec=$startedAtEpochSec, fromQuestionnaire=$fromQuestionnaire)"
 }
 
 /**

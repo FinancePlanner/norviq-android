@@ -23,5 +23,7 @@ internal interface AnalyticsSink {
 internal class Accepts(
     val event: (String) -> Boolean = { false },
     val properties: Boolean = false,
+    /** Whether a property may also be a list of strings. Without it a list is left out. */
+    val lists: Boolean = false,
     val identity: Boolean = false
 )

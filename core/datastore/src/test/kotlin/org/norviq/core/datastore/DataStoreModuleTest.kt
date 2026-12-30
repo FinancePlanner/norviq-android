@@ -2,6 +2,7 @@ package org.norviq.core.datastore
 
 import java.io.File
 import java.time.Instant
+import kotlin.time.Duration.Companion.hours
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
@@ -61,7 +62,7 @@ class DataStoreModuleTest {
             }
             DataStoreModule.appLockPreferences(context, dispatchers).run {
                 setBiometricLockEnabled(false)
-                setBackgroundedAt(Instant.ofEpochMilli(1))
+                setBackgroundedAt(TimeOfLeaving(bootCount = 7, sinceBoot = 1.hours))
                 addFailedCodeAttempt()
             }
             DataStoreModule.pendingOAuthFlowStore(context, dispatchers) { Instant.EPOCH }.save(
@@ -79,7 +80,8 @@ class DataStoreModuleTest {
                 ),
                 "app_lock" to listOf(
                     "use_biometric_lock",
-                    "app_lock_backgrounded_at",
+                    "app_lock_left_boot_count",
+                    "app_lock_left_since_boot_millis",
                     "app_lock_failed_code_attempts"
                 ),
                 "oauth_pending" to listOf("flow")

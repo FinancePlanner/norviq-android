@@ -22,6 +22,7 @@ import org.norviq.core.navigation.AppDestination.NOTIFICATIONS
 import org.norviq.core.navigation.AppDestination.REPORTS
 import org.norviq.core.navigation.AppDestination.RETIREMENT
 import org.norviq.core.navigation.AppDestination.SCENARIOS
+import org.norviq.core.navigation.AppDestination.SECURITY_CODE
 import org.norviq.core.navigation.AppDestination.SETTINGS
 import org.norviq.core.navigation.AppDestination.SIMULATOR
 import org.norviq.core.navigation.AppDestination.TAX
@@ -160,8 +161,8 @@ class HubModelsTest {
     fun everyDestinationHasAWayIn() {
         val pushed = both.rows.mapNotNull { (it.action as? HubAction.Push)?.destination }
 
-        // Those two open from Wealth and from Today, whose screens are to come.
-        assertEquals(listOf(CRYPTO, NOTIFICATIONS), AppDestination.entries - pushed.toSet())
+        // The first opens from the security settings, the others from Wealth and from Today. All to come.
+        assertEquals(listOf(SECURITY_CODE, CRYPTO, NOTIFICATIONS), AppDestination.entries - pushed.toSet())
     }
 
     @Test

@@ -11,4 +11,7 @@
     <string name="ds_try_again">Tentar novamente</string>
     <string name="ds_loading">A carregar…</string>
     <string name="ds_upgrade_to_pro">Atualizar para Pro</string>
+    <string name="ds_toast_success">Sucesso. %1$s</string>
+    <string name="ds_toast_error">Erro. %1$s</string>
+    <string name="ds_toast_info">Informação. %1$s</string>
 </resources>

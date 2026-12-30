@@ -21,6 +21,8 @@ import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.norviq.app.ALICE
 import org.norviq.app.FakeSession
+import org.norviq.app.accessTo
+import org.norviq.app.beforeSignOut
 import org.norviq.app.sessionOf
 import org.norviq.core.common.DefaultDispatcherProvider
 import org.norviq.core.datastore.EncryptedTokenStore
@@ -62,7 +64,9 @@ class StuckStoreTest {
         before.cancelAndJoin()
         val process = Job()
         val store = store(process, isStuck = true)
-        val access = SessionAccess(store, store, FakeSession(), backgroundScope)
+        val events = FakeSession()
+        val noSteps = beforeSignOut(backgroundScope)
+        val access = SessionAccess(store, store, events, noSteps, SessionNotices(events, store), backgroundScope)
 
         access.read()
         runCurrent()
@@ -88,7 +92,7 @@ class StuckStoreTest {
     @Test
     fun nobodyIsSignedOutLongAfterTheScreenIsGone() = runTest {
         val session = FakeSession(sessionOf(ALICE)).apply { readMillis = 70_000 }
-        val access = SessionAccess(session, session, session, backgroundScope)
+        val access = accessTo(session, backgroundScope)
         access.read()
         advanceTimeBy(15_001)
 
@@ -106,7 +110,7 @@ class StuckStoreTest {
     @Test
     fun signingOutGoesOnWithoutTheScreen() = runTest {
         val session = FakeSession(sessionOf(ALICE)).apply { readMillis = 20_000 }
-        val access = SessionAccess(session, session, session, backgroundScope)
+        val access = accessTo(session, backgroundScope)
         access.read()
         advanceTimeBy(15_001)
 

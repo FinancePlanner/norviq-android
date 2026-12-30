@@ -58,9 +58,9 @@ import org.norviq.app.MainUiState
 import org.norviq.app.MainViewModel
 import org.norviq.app.Phase
 import org.norviq.app.SKIP_SPLASH
+import org.norviq.app.accessTo
 import org.norviq.app.sessionOf
 import org.norviq.app.start.AppData
-import org.norviq.app.start.SessionAccess
 import org.norviq.app.start.SplashTime
 import org.norviq.core.common.AppEnvironment
 import org.norviq.core.common.AppLanguage
@@ -421,7 +421,7 @@ class NorviqAppTest {
     @Test
     fun aSignInShowsNoEmptyFormOnItsWay() {
         val session = FakeSession()
-        val access = SessionAccess(session, session, session, MainScope())
+        val access = accessTo(session, MainScope())
         access.read()
         val saved = SavedStateHandle(mapOf(SKIP_SPLASH to true))
         val main = MainViewModel(saved, "debug", access, FakeSettings(), SplashTime(), AppData { true })

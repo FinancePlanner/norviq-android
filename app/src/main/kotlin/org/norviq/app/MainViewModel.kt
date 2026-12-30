@@ -19,6 +19,7 @@ import org.norviq.app.start.SignOut
 import org.norviq.app.start.SplashTime
 import org.norviq.core.common.AppEnvironment
 import org.norviq.core.common.BuildType
+import org.norviq.core.data.auth.SignOutUseCase
 import org.norviq.core.datastore.SessionState
 import org.norviq.core.datastore.SettingsRepository
 
@@ -77,6 +78,8 @@ internal class MainViewModel @Inject constructor(
                 sessionId = (session.state as? SessionState.SignedIn)?.sessionId.takeIf { phase == Phase.SIGNED_IN },
                 visit = session.visit
             )
+        }.combine(session.notices.notice) { state, notice ->
+            state.copy(notice = notice)
         }.stateIn(
             viewModelScope,
             SharingStarted.Eagerly,
@@ -122,8 +125,14 @@ internal class MainViewModel @Inject constructor(
      * Ends the session [sessionId], the one the button was shown in. The button can be pressed a last time while its
      * screen goes, and then it does nothing. None is for [Phase.STORE_ERROR], where nobody knows which it is: signing
      * out is the way out there, for it works without the Keystore.
+     *
+     * [source] is what asked for it, if that was a screen of the user's.
      */
-    fun signOut(sessionId: String? = null) = endSession(sessionId)
+    fun signOut(sessionId: String? = null, source: SignOutUseCase.Source? = null) =
+        endSession(sessionId, source = source)
+
+    /** The user has read why they have to sign in again. */
+    fun dismissNotice() = session.notices.dismiss()
 
     fun onDismissSignOutFailure() = wayOut.update { it.copy(signOutFailed = false) }
 
@@ -138,12 +147,16 @@ internal class MainViewModel @Inject constructor(
         }
     }
 
-    private fun endSession(sessionId: String?, follow: (suspend () -> Unit)? = null) {
+    private fun endSession(
+        sessionId: String?,
+        follow: (suspend () -> Unit)? = null,
+        source: SignOutUseCase.Source? = null
+    ) {
         val now = state.value
         if (!now.phase.canEnd || now.sessionId != sessionId) return
         // Pressed twice before the screen could show that it is working.
         if (wayOut.value.signingOutIn != null) return
-        val ending = session.signOut(follow)
+        val ending = session.signOut(follow, source)
         wayOut.update { it.copy(signingOutIn = now.phase) }
         viewModelScope.launch {
             val result = ending.await()

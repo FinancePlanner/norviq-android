@@ -12,6 +12,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
@@ -32,14 +33,13 @@ fun NorviqButton(
     loading: Boolean = false
 ) {
     val colors = NorviqTheme.colors
-    val waiting = stringResource(R.string.ds_loading)
     Button(
         onClick = onClick,
         modifier =
             modifier
                 .fillMaxWidth()
                 .heightIn(min = MinTouchTarget)
-                .semantics { if (loading) stateDescription = waiting },
+                .loadingState(loading),
         enabled = enabled && !loading,
         shape = NorviqTheme.shapes.card,
         colors =
@@ -50,12 +50,7 @@ fun NorviqButton(
         contentPadding = PaddingValues(horizontal = NorviqTheme.spacing.lg, vertical = 15.dp)
     ) {
         if (loading) {
-            CircularProgressIndicator(
-                modifier = Modifier.size(20.dp).clearAndSetSemantics {},
-                color = colors.onTint,
-                strokeWidth = 2.dp,
-                trackColor = colors.onTint.copy(alpha = 0.3f)
-            )
+            ButtonSpinner(colors.onTint)
             Spacer(Modifier.width(NorviqTheme.spacing.sm))
         }
         Text(
@@ -64,4 +59,22 @@ fun NorviqButton(
             textAlign = TextAlign.Center
         )
     }
+}
+
+/** The ring in a button that waits. A screen reader is told by [loadingState] instead. */
+@Composable
+fun ButtonSpinner(color: Color, modifier: Modifier = Modifier) {
+    CircularProgressIndicator(
+        modifier = modifier.size(20.dp).clearAndSetSemantics {},
+        color = color,
+        strokeWidth = 2.dp,
+        trackColor = color.copy(alpha = 0.3f)
+    )
+}
+
+/** Has a screen reader say that a button is waiting. */
+@Composable
+fun Modifier.loadingState(loading: Boolean): Modifier {
+    val waiting = stringResource(R.string.ds_loading)
+    return semantics { if (loading) stateDescription = waiting }
 }

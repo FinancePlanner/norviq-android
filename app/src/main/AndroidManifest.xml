@@ -2,6 +2,13 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
+    <!-- From Android 11 on, an app has to say what it looks for: here a browser that has Custom Tabs. -->
+    <queries>
+        <intent>
+            <action android:name="android.support.customtabs.action.CustomTabsService" />
+        </intent>
+    </queries>
+
     <!-- supportsRtl: both languages of the app are left-to-right, whatever the phone speaks. -->
     <application
         android:name=".NorviqApplication"
@@ -23,6 +30,30 @@
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!--
+            The way back from a sign-in with a provider. Any app and any web page can open it.
+            In a task of its own: a task keeps the address it was begun with, and one that is not in Recents stays
+            out of there. The task of the app must have neither.
+        -->
+        <activity
+            android:name=".oauth.OAuthRedirectActivity"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data
+                    android:host="oauth"
+                    android:path="/callback"
+                    android:scheme="${oauthScheme}" />
             </intent-filter>
         </activity>
     </application>

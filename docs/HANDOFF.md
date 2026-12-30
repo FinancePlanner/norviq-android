@@ -43,12 +43,17 @@ Stage 1, sign-in and onboarding:
 - [x] Small stores: onboarding, app lock, security code, a sign-in under way with a provider
 - [x] An answer of the server knows whether it came from production or staging
 - [x] `core/data`: the requests for sign-in, sign-up, password reset and codes
-- [ ] `core/data`: session start and sign-out
-- [ ] Onboarding: state, funnel, answers
-- [ ] App lock: security code, lock manager, the phone's own prompt
-- [ ] Signing in with a provider in a Custom Tab
-- [ ] Linked accounts
-- [ ] Shared components for these screens
+- [x] `core/data`: session start and sign-out
+- [x] Onboarding: the state on the server, and which step comes next
+- [x] Onboarding: the answers go up after the sign-in
+- [x] App lock: the security code
+- [x] App lock: when the app locks and what opens it. No screen shows it yet
+- [x] App lock: the phone's own prompt for the finger, the face or the PIN
+- [x] Signing in with a provider: the flow, and finishing it in another process. Nothing calls it yet
+- [x] Signing in with a provider: the browser, a Custom Tab, and the way back into the app. No screen calls it yet, and
+  it has not run with a real account
+- [x] Linked accounts: the list, and connecting one. No screen uses it yet
+- [x] Shared components for these screens. No screen uses them yet
 - [ ] Screens: sign-in, sign-up, password reset, code by app or e-mail, app lock
 - [ ] Screens: questionnaire and what follows the first sign-in
 - [ ] The start of the app decides between them
@@ -61,6 +66,8 @@ planning; markets, crypto and news; community; bank and broker connections; laun
 
 - Signing in with Google needs a setting in the Google console.
 - Stage 2 needs accounts for push and for purchases, and the backend part of push for Android.
+- No public release before the Apple logo (`core/designsystem/src/main/res/drawable/ds_ic_apple_logo.xml`) is
+  replaced by Apple's own artwork. For that the owner has to accept Apple's licence.
 
 ## Traps
 

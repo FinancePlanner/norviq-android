@@ -18,7 +18,11 @@ class HttpStack(store: TokenStore, environments: EnvironmentProvider, urlOf: (Ap
     private val now = SystemNowProvider()
     private val headers = HeadersInterceptor(userAgentOf("1.0"), English)
     private val refreshClient = NetworkModule.refreshClient(headers)
-    private val guard = SessionGuard(store, environments, origins, SessionEventBus())
+    private val events = SessionEventBus()
+    private val guard = SessionGuard(store, environments, origins, events)
+
+    /** Where the client says that it has ended a session. */
+    val sessionEvents: SessionEvents = events
     private val refresher =
         NetworkModule.tokenRefresher(store, origins, now, refreshClient, DefaultDispatcherProvider())
     private val client: OkHttpClient =

@@ -359,7 +359,7 @@ class CompositeAnalyticsTest {
                 "infinite" to Double.NEGATIVE_INFINITY,
                 "float nan" to Float.NaN,
                 "null" to null,
-                "list" to listOf("a"),
+                "list of numbers" to listOf(1),
                 "map" to mapOf("a" to 1),
                 "object" to Any(),
                 "char" to 'c'
@@ -375,6 +375,78 @@ class CompositeAnalyticsTest {
         }
         val refused = properties.keys - setOf("text", "longest", "count", "big", "ratio", "flag")
         refused.forEach { assertFalse(it, "$it=" in sent) }
+    }
+
+    @Test
+    fun aListOfStringsLeavesWholeAndInOrder() {
+        val analytics = analytics()
+
+        analytics.start()
+        analytics.track(
+            "onboarding.answered",
+            mapOf("step" to "pain_points", "count" to 2, "values" to listOf("scattered", "overweight"))
+        )
+        analytics.track("event", mapOf("longest" to listOf("x".repeat(200)), "none" to emptyList<String>()))
+        runBackground()
+
+        assertEquals(
+            listOf(
+                "start",
+                "track onboarding.answered {step=pain_points, count=2, values=[scattered, overweight]}",
+                "track event {longest=[${"x".repeat(200)}], none=[]}"
+            ),
+            sink.calls
+        )
+    }
+
+    /** A part of a list would say something that nobody answered. */
+    @Test
+    fun aListWithSomethingElseInItIsLeftOutWhole() {
+        val analytics = analytics()
+        val refused = mapOf(
+            "number" to listOf("a", 1),
+            "null" to listOf("a", null),
+            "too long" to listOf("a", "x".repeat(201)),
+            "nested" to listOf(listOf("a")),
+            "amount" to listOf(BigDecimal("1.5")),
+            "set" to setOf("a"),
+            "array" to arrayOf("a"),
+            "map" to mapOf("a" to "b")
+        )
+
+        analytics.start()
+        analytics.track("event", refused + ("symbol" to "NVDA"))
+        runBackground()
+
+        assertEquals("track event {symbol=NVDA}", sink.calls.last())
+    }
+
+    @Test
+    fun aSinkThatTakesNoListsGetsTheEventWithoutThem() {
+        val scalars = RecordingSink("scalars", Accepts(event = { true }, properties = true))
+        val analytics = analytics(scalars, sink)
+
+        analytics.start()
+        analytics.track("event", mapOf("symbol" to "NVDA", "values" to listOf("scattered")))
+        analytics.track("lists only", mapOf("values" to emptyList<String>()))
+        runBackground()
+
+        assertEquals(listOf("start", "track event {symbol=NVDA}", "track lists only"), scalars.calls)
+        assertEquals("track event {symbol=NVDA, values=[scattered]}", sink.calls[1])
+    }
+
+    /** A call waits for its turn, and the caller may go on filling its list. */
+    @Test
+    fun aListThatTheCallerChangesLaterIsSentAsItWas() {
+        val analytics = analytics()
+        val values = mutableListOf("scattered")
+        analytics.track("event", mapOf("values" to values))
+        values += "overweight"
+
+        analytics.start()
+        runBackground()
+
+        assertEquals("track event {values=[scattered]}", sink.calls.last())
     }
 
     @Test

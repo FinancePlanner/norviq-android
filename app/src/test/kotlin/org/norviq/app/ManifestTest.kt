@@ -121,4 +121,60 @@ class ManifestTest {
 
         assertEquals(buildType, "", activity.getAttributeNS(ANDROID, "configChanges"))
     }
+
+    private fun Element.named(attribute: String): String = getAttributeNS(ANDROID, attribute)
+
+    /** The server sends a browser back to this address and no other. A bank comes back to another path, later. */
+    @Test
+    fun onlyTheAddressOfThisBuildOpensTheWayBackFromAProvider() = forEachBuildType { buildType ->
+        val filters = manifest(buildType).all("intent-filter").filter { it.all("data").isNotEmpty() }
+        val filter = filters.single { "oauth" in it.all("data").map { data -> data.named("host") } }
+        val activity = filter.parentNode as Element
+
+        assertEquals("org.norviq.app.oauth.OAuthRedirectActivity", activity.named("name"))
+        assertEquals("true", activity.named("exported"))
+        assertEquals(listOf("android.intent.action.VIEW"), filter.all("action").map { it.named("name") })
+        assertEquals(
+            setOf("android.intent.category.DEFAULT", "android.intent.category.BROWSABLE"),
+            filter.all("category").map { it.named("name") }.toSet()
+        )
+        val data = filter.all("data").single().attributes
+        assertEquals(
+            buildType,
+            mapOf(
+                "android:scheme" to schemes.getValue(buildType),
+                "android:host" to "oauth",
+                "android:path" to "/callback"
+            ),
+            (0 until data.length).associate { data.item(it).nodeName to data.item(it).nodeValue }
+        )
+        val everyScheme = manifest(buildType).all("data").map { it.named("scheme") }
+        assertTrue("$buildType: $everyScheme", everyScheme.none { it.startsWith("norviqa") })
+    }
+
+    private val schemes = mapOf(
+        "debug" to "org.norviq.app.debug",
+        "beta" to "org.norviq.app.beta",
+        "release" to "org.norviq.app"
+    )
+
+    /** The task of the app would keep the address with the code, and would not be in Recents. */
+    @Test
+    fun theWayBackHasATaskOfItsOwn() = forEachBuildType { buildType ->
+        val activity = manifest(buildType).all("activity").single {
+            "OAuthRedirectActivity" in it.named("name")
+        }
+
+        assertTrue(buildType, activity.hasAttributeNS(ANDROID, "taskAffinity"))
+        assertEquals(buildType, "", activity.named("taskAffinity"))
+        assertEquals(buildType, "true", activity.named("excludeFromRecents"))
+    }
+
+    /** Without it, Android 11 and later say that there is no browser. */
+    @Test
+    fun theAppSeesTheBrowsersThatHaveCustomTabs() = forEachBuildType { buildType ->
+        val actions = manifest(buildType).all("queries").flatMap { it.all("action") }.map { it.named("name") }
+
+        assertTrue("$buildType: $actions", "android.support.customtabs.action.CustomTabsService" in actions)
+    }
 }

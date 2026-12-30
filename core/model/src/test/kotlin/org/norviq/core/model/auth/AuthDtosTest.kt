@@ -8,6 +8,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.norviq.core.model.NorviqJson
 import org.norviq.core.model.decodeBareOrEnvelope
@@ -411,6 +412,16 @@ class AuthDtosTest {
 
             assertFalse(printed, "secret" in printed || "2006" in printed)
         }
+    }
+
+    @Test
+    fun theIdOfAFlowIsNotPrinted() {
+        val id = UUID.fromString(CHALLENGE)
+
+        listOf(
+            OAuthStartResponse(id, "https://x/authorize", 600),
+            OAuthExchangeRequest(id, "code-123", "state-123", "https://x/cb")
+        ).map { it.toString() }.forEach { assertTrue(it, "flowId=***" in it) }
     }
 
     @Test

@@ -49,7 +49,7 @@ internal class PostHogSink(
     private val setUp: (PostHogAndroidConfig) -> Unit = { PostHogAndroid.setup(context, it) }
 ) : AnalyticsSink {
     override val name = "PostHog"
-    override val accepts = Accepts(event = { true }, properties = true, identity = true)
+    override val accepts = Accepts(event = { true }, properties = true, lists = true, identity = true)
 
     /** Whether the user who signed out before the start is not forgotten yet. The SDK sends from several threads. */
     @Volatile

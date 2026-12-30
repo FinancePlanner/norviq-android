@@ -102,6 +102,22 @@ class SavedSessionTest {
         assertEquals(tokens(generation = 2).copy(username = "valid_user"), fixture.store.current)
     }
 
+    /** As in the app. A test of a caller that must not be cut off means nothing if the store cannot be. */
+    @Test
+    fun aSignInThatIsCancelledBeforeItIsWrittenHasNotHappened() = fixture.run {
+        fixture.store.read()
+        val sealing = Gate()
+        fixture.cipher.onEncrypt = sealing::pass
+        val signIn = launch { fixture.store.write(otherAccount) }
+        sealing.awaitArrival()
+
+        signIn.cancel()
+        sealing.open()
+        signIn.join()
+
+        assertEquals(tokens(), fixture.store.current)
+    }
+
     @Test
     fun callsMadeAroundAnAccountSwitchNeverCrossOver() = repeat(50) {
         fixture.run {

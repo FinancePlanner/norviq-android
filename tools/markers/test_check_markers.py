@@ -159,6 +159,30 @@ class CheckMarkersTest(unittest.TestCase):
             self.check({}, dump=dump().replace("'Ldi1;'", "'Lxx;'"))[1],
         )
 
+    def test_a_marker_that_is_gone_is_not_said_to_be_there(self):
+        gone = dump(("a", BOTH)).replace("'Ldi1;'", "'Lxx;'")
+        says, wrong = self.check({"login": "a"}, dump=gone)
+        self.assertEqual(["@NoAuth is gone. See core/network/consumer-rules.pro."], wrong)
+        self.assertEqual([], [line for line in says if line.startswith("@NoAuth is there")])
+
+        self.uses = {"MfaCapable": 0, "NoAuth": 0}
+        gone = dump().replace("'Ldi1;'", "'Lxx;'")
+        says, wrong = self.check({}, javap="", usage="org.norviq.Other", dump=gone)
+        self.assertEqual(["@NoAuth is gone. See core/network/consumer-rules.pro."], wrong)
+        self.assertEqual(["@MfaCapable is there. No method carries it yet."], says)
+
+    def test_a_method_that_the_lists_call_removed_and_the_app_still_has_fails(self):
+        # The whole interface, with one of the two markers of a sign-in lost.
+        self.assertEqual(
+            ["be.a: is in the app with @NoAuth, and R8 has not listed it as kept."],
+            self.check({}, ("a", {"NoAuth"}))[1],
+        )
+        # One method of it.
+        self.assertEqual(
+            ["be.b: is in the app with @MfaCapable, @NoAuth, and R8 has not listed it as kept."],
+            self.check({"login": "a"}, ("a", BOTH), ("b", BOTH))[1],
+        )
+
     def test_a_use_in_the_source_that_was_not_compiled_fails(self):
         self.uses = {"MfaCapable": 3, "NoAuth": 3}
         self.assertEqual(

@@ -143,7 +143,7 @@ internal class ClientFixture(private vararg val stores: StoreKind = StoreKind.en
     }
 
     /** Finds the session saved, as after a restart, and has not read it yet. */
-    private fun encryptedStore(duringChange: () -> Unit): TokenStore {
+    private fun encryptedStore(duringChange: ChangeHook): TokenStore {
         val file = File(directory, "session.bin")
         val io = dispatchers.io
         runBlocking {
@@ -162,9 +162,10 @@ internal class ClientFixture(private vararg val stores: StoreKind = StoreKind.en
         val hooked = Hooked()
         store = EncryptedTokenStore(file, cipher, CoroutineScope(process + hooked), hooked)
         // DataStore works on the dispatcher of its scope, and goes to that of the caller to ask what the file shall
-        // have. If they are not the same one, every change is handed over between its two steps. That is certain only
-        // then: a thread of DataStore that is still awake after the last change takes the next one without a dispatch.
-        return ChangedOn(Hooked(), store)
+        // have. If they are not the same one, every change that succeeds is handed over between its two steps. That is
+        // certain only then: a thread of DataStore that is still awake after the last change takes the next one without
+        // a dispatch. Only a test with a hook needs it.
+        return ChangedOn(Hooked(), duringChange, store)
     }
 
     override fun before() {

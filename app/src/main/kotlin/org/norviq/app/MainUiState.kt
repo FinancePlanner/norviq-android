@@ -7,6 +7,9 @@ import org.norviq.core.common.Appearance
 /** What the whole app shows. */
 internal enum class Phase { SPLASH, SIGNED_OUT, SIGNED_IN, STORE_ERROR }
 
+/** Why the user has to sign in again, where it was not their own choice. */
+internal enum class SessionNotice { SESSION_EXPIRED, TOO_MANY_CODE_ATTEMPTS }
+
 internal data class MainUiState(
     val phase: Phase,
     val appearance: Appearance,
@@ -25,5 +28,7 @@ internal data class MainUiState(
     /** With [Phase.SIGNED_IN]: another one is another user, or the same one anew. */
     val sessionId: String? = null,
     /** With [Phase.SIGNED_OUT]: another one belongs to another person, or to the same one after a sign-in. */
-    val visit: String = ""
+    val visit: String = "",
+    /** Until the user has read it. */
+    val notice: SessionNotice? = null
 )

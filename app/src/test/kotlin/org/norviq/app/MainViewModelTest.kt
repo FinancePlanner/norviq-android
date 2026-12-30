@@ -75,7 +75,7 @@ class MainViewModelTest {
 
     /** The app as it starts: the session is read, and the view model comes with the first screen. */
     private fun start(session: FakeSession, buildType: String = "debug", skipSplash: Boolean? = null): MainViewModel {
-        val access = SessionAccess(session, session, session, scope.backgroundScope)
+        val access = accessTo(session, scope.backgroundScope)
         access.read()
         return viewModel(access, buildType, skipSplash)
     }
@@ -146,7 +146,7 @@ class MainViewModelTest {
     @Test
     fun theSplashIsShownOnceForEachStartOfTheApp() = scope.runTest {
         val session = FakeSession()
-        val access = SessionAccess(session, session, session, backgroundScope).also { it.read() }
+        val access = accessTo(session, backgroundScope).also { it.read() }
         viewModel(access)
         advanceTimeBy(2_001)
 
@@ -365,7 +365,7 @@ class MainViewModelTest {
     @Test
     fun aSignOutIsNotStillWaitingWhenTheUserHasChosenOtherwise() = scope.runTest {
         val session = stuck(readMillis = 70_000)
-        val access = SessionAccess(session, session, session, backgroundScope)
+        val access = accessTo(session, backgroundScope)
         val screen = ViewModelStore()
         val first = viewModel(access, skipSplash = true).also { screen.put("first", it) }
         access.read()
@@ -634,7 +634,7 @@ class MainViewModelTest {
     @Test
     fun theEnvironmentAlsoChangesWithoutTheScreen() = scope.runTest {
         val session = FakeSession(sessionOf(ALICE)).apply { clearMillis = 1_000 }
-        val access = SessionAccess(session, session, session, backgroundScope).also { it.read() }
+        val access = accessTo(session, backgroundScope).also { it.read() }
         val screen = ViewModelStore()
         val viewModel = viewModel(access, skipSplash = true).also { screen.put("main", it) }
         runCurrent()
@@ -666,7 +666,7 @@ class MainViewModelTest {
     @Test
     fun nobodyCanSignInBeforeTheEnvironmentHasChanged() = scope.runTest {
         val session = FakeSession(sessionOf(ALICE))
-        val access = SessionAccess(session, session, session, backgroundScope).also { it.read() }
+        val access = accessTo(session, backgroundScope).also { it.read() }
         val viewModel = viewModel(access, skipSplash = true)
         runCurrent()
         settings.beforeEnvironment = { delay(5_000) }
@@ -713,7 +713,7 @@ class MainViewModelTest {
     fun aChangeThatIsCutShortLeavesNoSessionBehind() = scope.runTest {
         val session = FakeSession(sessionOf(ALICE))
         val process = CoroutineScope(backgroundScope.coroutineContext + Job())
-        val access = SessionAccess(session, session, session, process).also { it.read() }
+        val access = accessTo(session, process).also { it.read() }
         val viewModel = viewModel(access, skipSplash = true)
         runCurrent()
         settings.beforeEnvironment = { delay(5_000) }

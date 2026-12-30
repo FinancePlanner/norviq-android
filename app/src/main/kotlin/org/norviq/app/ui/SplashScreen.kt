@@ -2,7 +2,6 @@ package org.norviq.app.ui
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,7 +10,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -20,7 +18,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -29,6 +26,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import org.norviq.app.R
+import org.norviq.core.designsystem.component.NorviqFullLogo
 import org.norviq.core.designsystem.component.Overline
 import org.norviq.core.designsystem.theme.NorviqTheme
 import org.norviq.core.ui.R as Strings
@@ -49,12 +47,7 @@ internal fun SplashScreen(isSlow: Boolean, modifier: Modifier = Modifier) {
             verticalArrangement = Arrangement.spacedBy(spacing.lg),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            // The app's own theme decides, which is not always the phone's.
-            Image(
-                painterResource(if (isDark) R.drawable.app_lockup_on_dark else R.drawable.app_lockup_on_light),
-                contentDescription = stringResource(R.string.app_name),
-                modifier = Modifier.widthIn(max = 236.dp)
-            )
+            NorviqFullLogo(width = 236.dp)
             Overline(stringResource(Strings.string.discipline_creates_freedom))
         }
         Column(
