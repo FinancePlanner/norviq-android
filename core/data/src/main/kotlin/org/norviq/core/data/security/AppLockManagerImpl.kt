@@ -39,10 +39,10 @@ internal class AppLockManagerImpl(
             withTimeoutOrNull(MAX_WAIT) { state.launchDecided.join() } ?: state.endLaunch(isOpen = false)
             return
         }
-        // In every process, whether or not the answer below needs it.
-        storage.askForBootCount()
         var isOpen = false
         try {
+            // In every process, whether or not the answer below needs it.
+            storage.askForBootCount()
             isOpen = !hasRestoredSession ||
                 !isEnabled ||
                 scope.isCertain(log) { storage.wasLeftJustNow() || methods.areNone() }

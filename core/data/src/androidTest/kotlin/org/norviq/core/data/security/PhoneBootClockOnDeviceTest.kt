@@ -11,14 +11,16 @@ import org.junit.Test
 
 /** Only a real Android counts its starts. An app that may not read them would be locked at every start. */
 class PhoneBootClockOnDeviceTest {
-    private val clock = PhoneBootClock(InstrumentationRegistry.getInstrumentation().targetContext.contentResolver)
+    private val settings = InstrumentationRegistry.getInstrumentation().targetContext.contentResolver
+    private val clock = PhoneBootClock(settings)
 
     @Test
     fun androidSaysHowOftenItWasStarted() {
         val count = clock.bootCount()
 
         assertNotNull("It does not say", count)
-        assertEquals("And says it again", count, clock.bootCount())
+        // Another one, which has nothing kept and has to ask again.
+        assertEquals("And says it again", count, PhoneBootClock(settings).bootCount())
     }
 
     @Test
