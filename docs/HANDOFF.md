@@ -47,7 +47,8 @@ Stage 1, sign-in and onboarding:
 - [x] Onboarding: the state on the server, and which step comes next
 - [x] Onboarding: the answers go up after the sign-in
 - [x] App lock: the security code
-- [ ] App lock: lock manager, the phone's own prompt
+- [x] App lock: when the app locks and what opens it. No screen shows it yet
+- [ ] App lock: the phone's own prompt, in place of `PromptToCome`, which always fails
 - [ ] Signing in with a provider in a Custom Tab
 - [ ] Linked accounts
 - [ ] Shared components for these screens

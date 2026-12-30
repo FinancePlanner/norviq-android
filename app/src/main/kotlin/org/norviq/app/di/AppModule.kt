@@ -18,6 +18,7 @@ import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import org.norviq.app.BuildConfig
+import org.norviq.app.security.PromptToCome
 import org.norviq.app.start.AppData
 import org.norviq.app.start.AppSignOut
 import org.norviq.app.start.DebugSignIn
@@ -31,6 +32,7 @@ import org.norviq.core.common.NowProvider
 import org.norviq.core.common.SystemNowProvider
 import org.norviq.core.data.auth.SessionEndStep
 import org.norviq.core.data.auth.SignOutUseCase
+import org.norviq.core.data.security.DeviceAuthenticator
 
 /** The scope of work that goes on whatever screen is open, off the main thread. */
 @Qualifier
@@ -55,6 +57,9 @@ internal object AppModule {
 
     @Provides
     fun now(): NowProvider = SystemNowProvider()
+
+    @Provides
+    fun deviceAuthenticator(): DeviceAuthenticator = PromptToCome
 
     @Provides
     @BuildType

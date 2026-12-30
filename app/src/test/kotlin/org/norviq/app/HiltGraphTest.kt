@@ -88,6 +88,21 @@ class HiltGraphTest {
         }
     }
 
+    /** The code that may be there, as above, is enough to lock the app, whatever the phone can ask for. */
+    @Test
+    fun theEndOfASessionOpensTheLock() = runBlocking {
+        val sealed = List(64) { 0 }
+        File(app.filesDir, "security_code.bin").writeText("""{"app_security_code_hash":$sealed}""")
+        withTimeout(TimeUnit.SECONDS.toMillis(10)) {
+            data.appLock().lockAtLaunch(hasRestoredSession = true, isEnabled = true)
+        }
+        assertTrue(data.appLock().isLocked.value)
+
+        data.sessionObservers().single().onDidInvalidate()
+
+        assertFalse(data.appLock().isLocked.value)
+    }
+
     @Test
     fun beforeASignOutTheServerAndTheObserversAreTold() {
         assertEquals(
