@@ -45,7 +45,7 @@ Stage 1, sign-in and onboarding:
 - [x] `core/data`: the requests for sign-in, sign-up, password reset and codes
 - [x] `core/data`: session start and sign-out
 - [x] Onboarding: the state on the server, and which step comes next
-- [ ] Onboarding: the answers go up after the sign-in
+- [x] Onboarding: the answers go up after the sign-in
 - [ ] App lock: security code, lock manager, the phone's own prompt
 - [ ] Signing in with a provider in a Custom Tab
 - [ ] Linked accounts
