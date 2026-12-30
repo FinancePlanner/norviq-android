@@ -11,6 +11,7 @@ import org.norviq.core.analytics.Analytics
 import org.norviq.core.analytics.CrashReporter
 import org.norviq.core.common.DispatcherProvider
 import org.norviq.core.common.NowProvider
+import org.norviq.core.data.auth.AccountLinkingRepository
 import org.norviq.core.data.auth.AuthRepository
 import org.norviq.core.data.auth.SessionEndStep
 import org.norviq.core.data.auth.SessionLifecycleObserver
@@ -87,6 +88,8 @@ internal interface DebugOAuthGraph {
     fun pendingFlow(): PendingOAuthFlowStore
 
     fun coordinator(): OAuthCoordinator
+
+    fun accountLinking(): AccountLinkingRepository
 
     fun browser(): OAuthBrowser
 

@@ -61,6 +61,7 @@ class HiltGraphTest {
             data.sessionStarter(),
             data.signOut(),
             oauth.coordinator(),
+            oauth.accountLinking(),
             oauth.resume()
         ).forEach { assertNotNull(it) }
         assertEquals(AppEnvironment.LOCAL, graph.settings().settings.value.environment)

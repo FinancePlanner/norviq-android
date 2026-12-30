@@ -163,13 +163,13 @@ class OAuthCoordinatorImplTest {
         }
     }
 
-    /** A wrong state is answered with a 401 too. */
+    /** A wrong state is answered with a 401 too. The list is an ordinary call. */
     @Test
     fun aRefusedLinkIsNotTheEndOfTheSession() {
-        val calls = AccountLinkingApi::class.java.declaredMethods
+        val marked = AccountLinkingApi::class.java.declaredMethods
+            .associate { it.name to it.isAnnotationPresent(UnauthorizedIsAnswer::class.java) }
 
-        assertEquals(2, calls.size)
-        calls.forEach { assertTrue(it.name, it.isAnnotationPresent(UnauthorizedIsAnswer::class.java)) }
+        assertEquals(mapOf("identities" to false, "linkStart" to true, "linkExchange" to true), marked)
     }
 
     @Test

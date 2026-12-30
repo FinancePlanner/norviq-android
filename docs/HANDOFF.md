@@ -52,7 +52,7 @@ Stage 1, sign-in and onboarding:
 - [x] Signing in with a provider: the flow, and finishing it in another process. Nothing calls it yet
 - [x] Signing in with a provider: the browser, a Custom Tab, and the way back into the app. No screen calls it yet, and
   it has not run with a real account
-- [ ] Linked accounts
+- [x] Linked accounts: the list, and connecting one. No screen uses it yet
 - [ ] Shared components for these screens
 - [ ] Screens: sign-in, sign-up, password reset, code by app or e-mail, app lock
 - [ ] Screens: questionnaire and what follows the first sign-in

@@ -10,6 +10,8 @@ import dagger.multibindings.IntoSet
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
 import org.norviq.core.data.auth.AccountLinkingApi
+import org.norviq.core.data.auth.AccountLinkingRepository
+import org.norviq.core.data.auth.AccountLinkingRepositoryImpl
 import org.norviq.core.data.auth.SessionLifecycleObserver
 import org.norviq.core.data.auth.oauth.OAuthCoordinator
 import org.norviq.core.data.auth.oauth.OAuthCoordinatorImpl
@@ -25,6 +27,9 @@ internal interface OAuthModule {
     /** Needs what only the app has: an `OAuthBrowser`, and the strings named `oauthScheme` and `oauthAppClient`. */
     @Binds
     fun oauthCoordinator(coordinator: OAuthCoordinatorImpl): OAuthCoordinator
+
+    @Binds
+    fun accountLinkingRepository(repository: AccountLinkingRepositoryImpl): AccountLinkingRepository
 
     /** The same instance: a flow goes with the session. */
     @Binds
