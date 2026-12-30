@@ -41,6 +41,8 @@ internal class PendingFlows(
     /** Nothing in the file counts, even if it could not be removed from there. */
     private var isVoid = false
 
+    private val hasLeftOver get() = current == null && !isVoid
+
     /** Takes the place of the attempt before, and of what an earlier process has saved. */
     suspend fun begin(purpose: Purpose): Attempt = turn.withLock {
         forget()
@@ -74,11 +76,18 @@ internal class PendingFlows(
     }
 
     /** What an earlier process has left. */
-    suspend fun saved(): PendingOAuthFlow? = turn.withLock { leftOver() }
+    suspend fun saved(): PendingOAuthFlow? = turn.withLock { if (hasLeftOver) storage.load() else null }
+
+    /**
+     * What that is for.
+     *
+     * @throws java.io.IOException if the storage fails or does not answer: there may be one or none.
+     */
+    suspend fun savedPurpose(): Purpose? = turn.withLock { if (hasLeftOver) storage.loadOrThrow()?.purpose else null }
 
     /** False if [flow] is no longer there: somebody else has taken it, or it has ended. */
     suspend fun takeSaved(flow: PendingOAuthFlow): Boolean = turn.withLock {
-        (leftOver() == flow).also { if (it) forget() }
+        (hasLeftOver && storage.load() == flow).also { if (it) forget() }
     }
 
     /**
@@ -108,8 +117,6 @@ internal class PendingFlows(
             }
         }
     }
-
-    private suspend fun leftOver(): PendingOAuthFlow? = if (current != null || isVoid) null else storage.load()
 
     private fun requireCurrent(attempt: Attempt) {
         if (current !== attempt) throw OAuthException(Kind.CANCELLED)

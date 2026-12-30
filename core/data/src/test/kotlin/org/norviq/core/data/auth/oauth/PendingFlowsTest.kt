@@ -1,6 +1,7 @@
 package org.norviq.core.data.auth.oauth
 
 import android.net.Uri
+import java.io.IOException
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.coroutines.cancellation.CancellationException
@@ -23,6 +24,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.currentTime
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
@@ -558,6 +560,75 @@ class PendingFlowsTest {
             log
         )
         assertEquals(25.seconds.inWholeMilliseconds, currentTime)
+    }
+
+    /** Whoever asks what to do with an address must not take "I cannot say" for "there is none". */
+    @Test
+    fun whetherAFlowIsThereIsSaidOrNotKnown() = runTest {
+        val store = FakeFlowStore()
+        val log = mutableListOf<String>()
+        val callers = CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler))
+        val flows = PendingFlows(store, callers, log::add)
+        suspend fun ask() = withTimeout(6.seconds) { callers.async { runCatching { flows.savedPurpose() } }.await() }
+
+        assertEquals(Result.success(null), ask())
+        store.flow = flowOf(Purpose.LINK)
+        assertEquals(Result.success(Purpose.LINK), ask())
+
+        store.during = { withContext(NonCancellable) { awaitCancellation() } }
+        assertTrue("Hangs", ask().exceptionOrNull() is IOException)
+        assertEquals(5.seconds.inWholeMilliseconds, currentTime)
+        store.during = { error("broken $FLOW") }
+        assertTrue("Fails", ask().exceptionOrNull() is IOException)
+        assertEquals(
+            listOf("no answer", "java.lang.IllegalStateException").map { "Flow not looked up: $it" },
+            log
+        )
+
+        store.during = {}
+        assertEquals("It is left as it is", Result.success(Purpose.LINK), ask())
+        val attempt = flows.begin(Purpose.LOGIN)
+        store.flow = flowOf(Purpose.LOGIN)
+        assertEquals("That is of a call under way", Result.success(null), ask())
+        flows.end(attempt)
+        store.flow = flowOf(Purpose.LOGIN)
+        assertEquals("What could not be removed does not count", Result.success(null), ask())
+    }
+
+    /** Between the two somebody can begin anew, and the file can still have the old one if it could not be removed. */
+    @Test
+    fun aFlowThatNoLongerCountsIsNotTaken() = runTest {
+        val left = flowOf(Purpose.LOGIN)
+        val store = FakeFlowStore().apply { flow = left }
+        val flows = PendingFlows(store, backgroundScope) {}
+        assertEquals(left, flows.saved())
+
+        val attempt = flows.begin(Purpose.LOGIN)
+        store.flow = left
+        assertFalse("A call is under way", flows.takeSaved(left))
+        flows.end(attempt)
+        store.flow = left
+        assertFalse("It is void", flows.takeSaved(left))
+    }
+
+    /** The caller leaves at once, however long the storage takes, and nothing is lost. */
+    @Test
+    fun whoeverAsksWhetherAFlowIsThereCanBeCancelled() = runTest {
+        val store = FakeFlowStore().apply {
+            flow = flowOf(Purpose.LINK)
+            during = { withContext(NonCancellable) { awaitCancellation() } }
+        }
+        val scope = CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler))
+        val flows = PendingFlows(store, scope) {}
+        val asked = scope.async { flows.savedPurpose() }
+        runCurrent()
+
+        asked.cancel()
+        runCurrent()
+
+        assertTrue(asked.getCompletionExceptionOrNull() is CancellationException)
+        assertEquals(0, currentTime)
+        assertEquals(Purpose.LINK, store.flow?.purpose)
     }
 
     /** Nobody waits for it any more, and nobody would catch it. */

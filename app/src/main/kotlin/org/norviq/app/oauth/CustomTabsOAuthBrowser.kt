@@ -1,6 +1,7 @@
 package org.norviq.app.oauth
 
 import android.app.Activity
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
 import android.util.Log
@@ -46,8 +47,8 @@ internal class CustomTabsOAuthBrowser @Inject constructor(
     private val redirects: OAuthRedirectBus,
     private val dispatchers: DispatcherProvider
 ) : OAuthBrowser {
-    /** One time that [screen] is in front. The next time is another one. */
-    private class Front(val screen: Activity)
+    /** One time that a screen is in front. The next time is another one. A call keeps it, so it does not say which. */
+    private class Front
 
     /** Null while something else is in front. */
     private val front = MutableStateFlow<Front?>(null)
@@ -59,16 +60,18 @@ internal class CustomTabsOAuthBrowser @Inject constructor(
     @MainThread
     fun attach(screen: ComponentActivity) {
         screens += screen
+        var last: Front? = null
         screen.lifecycle.addObserver(
             LifecycleEventObserver { _, event ->
                 when (event) {
                     Lifecycle.Event.ON_RESUME -> {
                         screens -= screen
                         screens += screen
-                        front.value = Front(screen)
+                        last = Front()
+                        front.value = last
                     }
 
-                    Lifecycle.Event.ON_PAUSE -> if (front.value?.screen === screen) front.value = null
+                    Lifecycle.Event.ON_PAUSE -> if (front.value === last) front.value = null
 
                     Lifecycle.Event.ON_DESTROY -> screens -= screen
 
@@ -102,16 +105,28 @@ internal class CustomTabsOAuthBrowser @Inject constructor(
     private fun open(url: String) {
         val screen = screens.lastOrNull { it.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) }
         val isOpen = screen != null && try {
-            val tab = CustomTabsIntent.Builder().setEphemeralBrowsingEnabled(true).build()
-            // By name, or an app of the provider that opens such addresses could take it.
-            tab.intent.setPackage(browserFor(screen))
-            tab.launchUrl(screen, url.toUri())
+            openFrom(screen, url)
             true
         } catch (e: Exception) {
             Log.w("OAuth", "Browser not opened: ${e.javaClass.name}")
             false
         }
         if (!isOpen) throw OAuthException(Kind.UNABLE_TO_START)
+    }
+
+    private fun openFrom(screen: Activity, url: String) {
+        val tab = CustomTabsIntent.Builder().setEphemeralBrowsingEnabled(true).build()
+        // By name, or an app of the provider that opens such addresses could take it.
+        val browser = browserFor(screen)
+        try {
+            tab.intent.setPackage(browser)
+            tab.launchUrl(screen, url.toUri())
+        } catch (e: ActivityNotFoundException) {
+            if (browser == null) throw e
+            // It has Custom Tabs, and still opens no pages.
+            tab.intent.setPackage(null)
+            tab.launchUrl(screen, url.toUri())
+        }
     }
 
     /** The default browser if it has Custom Tabs, or else any that has. Null if there is none: Android decides. */

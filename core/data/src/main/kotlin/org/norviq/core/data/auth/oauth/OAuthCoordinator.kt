@@ -3,6 +3,7 @@ package org.norviq.core.data.auth.oauth
 import android.net.Uri
 import org.norviq.core.data.auth.AuthAnswer
 import org.norviq.core.data.auth.SignInOrigin
+import org.norviq.core.datastore.PendingOAuthFlow
 import org.norviq.core.model.auth.AuthLoginOutcome
 import org.norviq.core.model.auth.OAuthLinkResponse
 import org.norviq.core.model.auth.OAuthProvider
@@ -24,6 +25,13 @@ interface OAuthCoordinator {
 
     /** Links [provider] to the account that is signed in. */
     suspend fun link(provider: OAuthProvider): OAuthLinkResponse
+
+    /**
+     * What the flow of a process that is gone is for, or null if there is none that [resumePending] would finish.
+     *
+     * @throws java.io.IOException if the storage fails, or does not answer in time: there may be one then.
+     */
+    suspend fun pendingPurpose(): PendingOAuthFlow.Purpose?
 
     /**
      * Finishes the flow of a process that is gone, with the address that the browser came back to. While a [signIn] or

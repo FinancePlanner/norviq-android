@@ -29,7 +29,6 @@ import org.norviq.core.data.auth.oauth.OAuthException
 import org.norviq.core.data.auth.oauth.ResumeResult
 import org.norviq.core.datastore.PendingOAuthFlow
 import org.norviq.core.datastore.PendingOAuthFlow.Purpose
-import org.norviq.core.datastore.PendingOAuthFlowStore
 import org.norviq.core.datastore.SessionMonitor
 import org.norviq.core.datastore.SessionState
 import org.norviq.core.model.auth.AuthLoginOutcome
@@ -52,18 +51,13 @@ private val AUTH = AuthResponse(
 )
 private val LINKED = OAuthLinkResponse(OAuthProvider.GOOGLE, connected = true, message = "Linked")
 
-private class SavedFlow(var flow: PendingOAuthFlow?) : PendingOAuthFlowStore {
-    override suspend fun save(flow: PendingOAuthFlow) = error("not used")
-
-    var loads = 0
-
-    override suspend fun load(): PendingOAuthFlow? = flow.also { loads++ }
-
-    override suspend fun clear() = error("not used")
-}
-
 /** Finishes the saved flow, whatever it is for, as the real one does. */
-private class FakeCoordinator(private val saved: SavedFlow) : OAuthCoordinator {
+private class FakeCoordinator : OAuthCoordinator {
+    var flow: PendingOAuthFlow? = null
+    var looks = 0
+
+    /** The storage at work, which can fail. */
+    var whileLooking: suspend () -> Unit = {}
     val callbacks = mutableListOf<Uri>()
     var status = AuthLoginOutcomeStatus.AUTHENTICATED
     var session: AuthResponse? = AUTH
@@ -76,12 +70,18 @@ private class FakeCoordinator(private val saved: SavedFlow) : OAuthCoordinator {
 
     override suspend fun link(provider: OAuthProvider) = error("not used")
 
+    override suspend fun pendingPurpose(): Purpose? {
+        looks++
+        whileLooking()
+        return flow?.purpose
+    }
+
     override suspend fun resumePending(callback: Uri): ResumeResult {
         callbacks += callback
-        val flow = saved.flow
-        saved.flow = null
+        val finished = flow
+        flow = null
         during()
-        return failure?.let { ResumeResult.Failed(it) } ?: when (flow?.purpose) {
+        return failure?.let { ResumeResult.Failed(it) } ?: when (finished?.purpose) {
             null -> ResumeResult.NoPendingFlow
 
             Purpose.LINK -> ResumeResult.Linked(LINKED)
@@ -91,7 +91,7 @@ private class FakeCoordinator(private val saved: SavedFlow) : OAuthCoordinator {
                     AuthLoginOutcome(status, session),
                     AppEnvironment.STAGING
                 ),
-                if (flow.fromQuestionnaire) SignInOrigin.QUESTIONNAIRE else SignInOrigin.LOGIN
+                if (finished.fromQuestionnaire) SignInOrigin.QUESTIONNAIRE else SignInOrigin.LOGIN
             )
         }
     }
@@ -119,11 +119,10 @@ private class FakeSessionMonitor : SessionMonitor {
 class OAuthResumeTest {
     private val test = TestScope()
     private val redirects = OAuthRedirectBus(test.backgroundScope)
-    private val saved = SavedFlow(null)
     private val monitor = FakeSessionMonitor()
-    private val coordinator = FakeCoordinator(saved)
+    private val coordinator = FakeCoordinator()
     private val starter = FakeStarter(monitor)
-    private val resume = OAuthResume(redirects, saved, monitor, coordinator, starter)
+    private val resume = OAuthResume(redirects, monitor, coordinator, starter)
     private val somebody = SessionState.SignedIn("somebody")
 
     private fun flowOf(purpose: Purpose, fromQuestionnaire: Boolean = false) =
@@ -134,7 +133,7 @@ class OAuthResumeTest {
     /** Nothing was asked for, and all is there for whoever it is for. */
     private fun assertAllIsLeft(purpose: Purpose) {
         assertEquals(emptyList<Uri>(), coordinator.callbacks)
-        assertEquals(purpose, saved.flow?.purpose)
+        assertEquals(purpose, coordinator.flow?.purpose)
         assertTrue(redirects.hasAddress)
         assertEquals(0, starter.started.size)
     }
@@ -142,7 +141,7 @@ class OAuthResumeTest {
     @Test
     fun aSignInIsFinishedOnce() = test.runTest {
         redirects.post(callback())
-        saved.flow = flowOf(Purpose.LOGIN, fromQuestionnaire = true)
+        coordinator.flow = flowOf(Purpose.LOGIN, fromQuestionnaire = true)
 
         resume.resumeSignIn()
         resume.resumeSignIn()
@@ -156,7 +155,7 @@ class OAuthResumeTest {
     @Test
     fun aSignInFromTheFormIsOneFromTheForm() = test.runTest {
         redirects.post(callback())
-        saved.flow = flowOf(Purpose.LOGIN)
+        coordinator.flow = flowOf(Purpose.LOGIN)
 
         resume.resumeSignIn()
 
@@ -167,7 +166,7 @@ class OAuthResumeTest {
     @Test
     fun ofTwoWhoAskAtOnceOneFinishes() = test.runTest {
         redirects.post(callback())
-        saved.flow = flowOf(Purpose.LOGIN)
+        coordinator.flow = flowOf(Purpose.LOGIN)
 
         repeat(2) { launch { resume.resumeSignIn() } }
         runCurrent()
@@ -180,7 +179,7 @@ class OAuthResumeTest {
     fun aLinkIsFinishedOnce() = test.runTest {
         monitor.state.value = somebody
         redirects.post(callback())
-        saved.flow = flowOf(Purpose.LINK)
+        coordinator.flow = flowOf(Purpose.LINK)
 
         assertEquals(LINKED, resume.resumeLink())
         assertNull(resume.resumeLink())
@@ -192,7 +191,7 @@ class OAuthResumeTest {
     @Test
     fun aLinkIsLeftForTheSettings() = test.runTest {
         redirects.post(callback())
-        saved.flow = flowOf(Purpose.LINK)
+        coordinator.flow = flowOf(Purpose.LINK)
 
         resume.resumeSignIn()
         assertAllIsLeft(Purpose.LINK)
@@ -205,7 +204,7 @@ class OAuthResumeTest {
     fun aSignInIsLeftByTheSettings() = test.runTest {
         monitor.state.value = somebody
         redirects.post(callback())
-        saved.flow = flowOf(Purpose.LOGIN)
+        coordinator.flow = flowOf(Purpose.LOGIN)
 
         assertNull(resume.resumeLink())
 
@@ -216,7 +215,7 @@ class OAuthResumeTest {
     @Test
     fun whileSomebodyIsInOrMayBeNoSignInIsFinished() = test.runTest {
         redirects.post(callback())
-        saved.flow = flowOf(Purpose.LOGIN)
+        coordinator.flow = flowOf(Purpose.LOGIN)
 
         listOf(somebody, SessionState.Unknown).forEach {
             monitor.state.value = it
@@ -228,7 +227,7 @@ class OAuthResumeTest {
     @Test
     fun aLinkNeedsSomebody() = test.runTest {
         redirects.post(callback())
-        saved.flow = flowOf(Purpose.LINK)
+        coordinator.flow = flowOf(Purpose.LINK)
 
         listOf(SessionState.SignedOut, SessionState.Unknown).forEach {
             monitor.state.value = it
@@ -241,7 +240,7 @@ class OAuthResumeTest {
     @Test
     fun whoSignsInMeanwhileStaysSignedIn() = test.runTest {
         redirects.post(callback())
-        saved.flow = flowOf(Purpose.LOGIN)
+        coordinator.flow = flowOf(Purpose.LOGIN)
         val answer = CompletableDeferred<Unit>()
         coordinator.during = { answer.await() }
 
@@ -257,15 +256,49 @@ class OAuthResumeTest {
 
     @Test
     fun withoutAnAddressNothingHappens() = test.runTest {
-        saved.flow = flowOf(Purpose.LOGIN)
+        coordinator.flow = flowOf(Purpose.LOGIN)
         resume.resumeSignIn()
         monitor.state.value = somebody
-        saved.flow = flowOf(Purpose.LINK)
+        coordinator.flow = flowOf(Purpose.LINK)
         assertNull(resume.resumeLink())
 
         assertEquals(emptyList<Uri>(), coordinator.callbacks)
-        assertEquals(Purpose.LINK, saved.flow?.purpose)
-        assertEquals("That is every start of the app, and the file is encrypted", 0, saved.loads)
+        assertEquals(Purpose.LINK, coordinator.flow?.purpose)
+        assertEquals("That is every start of the app, and the file is encrypted", 0, coordinator.looks)
+    }
+
+    /** It has hung, say. There may be a flow, so nothing is lost, and the next who asks can still finish it. */
+    @Test
+    fun ifNobodyCanSayWhetherThereIsAFlowAllIsLeft() = test.runTest {
+        listOf(SessionState.SignedOut to Purpose.LOGIN, somebody to Purpose.LINK).forEach { (state, purpose) ->
+            monitor.state.value = state
+            redirects.post(callback())
+            coordinator.flow = flowOf(purpose)
+            coordinator.whileLooking = { throw IOException("secret") }
+
+            if (purpose == Purpose.LOGIN) resume.resumeSignIn() else assertNull(resume.resumeLink())
+
+            assertAllIsLeft(purpose)
+        }
+        assertEquals(List(2) { "Not finished after the return: java.io.IOException" }, warnings())
+
+        coordinator.whileLooking = {}
+        assertEquals(LINKED, resume.resumeLink())
+    }
+
+    @Test
+    fun aCallerWhoLeavesWhileItIsLookedUpIsNoFailure() = test.runTest {
+        redirects.post(callback())
+        coordinator.flow = flowOf(Purpose.LOGIN)
+        coordinator.whileLooking = { awaitCancellation() }
+
+        val asked = async { resume.resumeSignIn() }
+        runCurrent()
+        asked.cancelAndJoin()
+
+        assertTrue(asked.isCancelled)
+        assertEquals(emptyList<String>(), warnings())
+        assertAllIsLeft(Purpose.LOGIN)
     }
 
     /** Some other app has sent it, or it came too late. It is a secret all the same, and goes. */
@@ -287,7 +320,7 @@ class OAuthResumeTest {
     @Test
     fun aFailureIsDroppedWithOneWarning() = test.runTest {
         redirects.post(callback())
-        saved.flow = flowOf(Purpose.LOGIN)
+        coordinator.flow = flowOf(Purpose.LOGIN)
         coordinator.failure = IOException("secret")
 
         resume.resumeSignIn()
@@ -298,7 +331,7 @@ class OAuthResumeTest {
         ShadowLog.clear()
         monitor.state.value = somebody
         redirects.post(callback())
-        saved.flow = flowOf(Purpose.LINK)
+        coordinator.flow = flowOf(Purpose.LINK)
         coordinator.failure = OAuthException(OAuthException.Kind.DENIED)
 
         assertNull(resume.resumeLink())
@@ -310,12 +343,12 @@ class OAuthResumeTest {
     @Test
     fun whatIsThrownIsDroppedToo() = test.runTest {
         redirects.post(callback())
-        saved.flow = flowOf(Purpose.LOGIN)
+        coordinator.flow = flowOf(Purpose.LOGIN)
         starter.failure = IOException("secret")
         resume.resumeSignIn()
 
         redirects.post(callback())
-        saved.flow = flowOf(Purpose.LOGIN)
+        coordinator.flow = flowOf(Purpose.LOGIN)
         coordinator.during = { error("secret") }
         resume.resumeSignIn()
 
@@ -333,7 +366,7 @@ class OAuthResumeTest {
         listOf(AuthLoginOutcomeStatus.MFA_REQUIRED to AUTH, AuthLoginOutcomeStatus.AUTHENTICATED to null)
             .forEach { (status, session) ->
                 redirects.post(callback())
-                saved.flow = flowOf(Purpose.LOGIN)
+                coordinator.flow = flowOf(Purpose.LOGIN)
                 coordinator.status = status
                 coordinator.session = session
 
@@ -347,7 +380,7 @@ class OAuthResumeTest {
     @Test
     fun aCallerWhoIsGoneIsNoFailure() = test.runTest {
         redirects.post(callback())
-        saved.flow = flowOf(Purpose.LOGIN)
+        coordinator.flow = flowOf(Purpose.LOGIN)
         coordinator.during = { awaitCancellation() }
 
         val asked = async { resume.resumeSignIn() }

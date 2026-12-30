@@ -10,7 +10,6 @@ import org.norviq.core.data.auth.SessionStarter
 import org.norviq.core.data.auth.oauth.OAuthCoordinator
 import org.norviq.core.data.auth.oauth.ResumeResult
 import org.norviq.core.datastore.PendingOAuthFlow.Purpose
-import org.norviq.core.datastore.PendingOAuthFlowStore
 import org.norviq.core.datastore.SessionMonitor
 import org.norviq.core.datastore.SessionState
 import org.norviq.core.model.auth.AuthLoginOutcomeStatus
@@ -25,7 +24,6 @@ import org.norviq.core.model.auth.OAuthLinkResponse
 @Singleton
 internal class OAuthResume @Inject constructor(
     private val redirects: OAuthRedirectBus,
-    private val flows: PendingOAuthFlowStore,
     private val monitor: SessionMonitor,
     private val coordinator: OAuthCoordinator,
     private val starter: SessionStarter
@@ -66,10 +64,10 @@ internal class OAuthResume @Inject constructor(
         return result
     }
 
-    /** Without any flow an address is for nobody, and goes. */
+    /** Without any flow an address is for nobody, and goes. If nobody can say whether there is one, it stays. */
     private suspend fun takeFor(purpose: Purpose): Uri? {
         if (!redirects.hasAddress) return null
-        return when (flows.load()?.purpose) {
+        return when (coordinator.pendingPurpose()) {
             purpose -> redirects.take()
 
             null -> {

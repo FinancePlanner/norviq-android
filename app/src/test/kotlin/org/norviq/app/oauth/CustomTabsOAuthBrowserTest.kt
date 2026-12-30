@@ -1,26 +1,12 @@
 package org.norviq.app.oauth
 
 import android.content.ActivityNotFoundException
-import android.content.ComponentName
 import android.content.Intent
-import android.content.IntentFilter
-import android.net.Uri
-import android.os.Bundle
-import androidx.activity.ComponentActivity
 import androidx.browser.customtabs.CustomTabsIntent
-import androidx.browser.customtabs.CustomTabsService
-import java.lang.ref.WeakReference
-import kotlin.time.Duration.Companion.milliseconds
-import kotlin.time.Duration.Companion.minutes
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
-import kotlinx.coroutines.test.StandardTestDispatcher
-import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
-import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -29,89 +15,14 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.norviq.core.common.DefaultDispatcherProvider
-import org.norviq.core.data.auth.oauth.OAuthException
 import org.norviq.core.data.auth.oauth.OAuthException.Kind
-import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.RuntimeEnvironment
-import org.robolectric.Shadows.shadowOf
-import org.robolectric.android.controller.ActivityController
 import org.robolectric.shadows.ShadowLog
 
-private const val PAGE = "https://accounts.example.com/authorize?state=secret-state"
-
-/** Has the browser as `MainActivity` has it. */
-internal class StartingActivity : ComponentActivity() {
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        checkNotNull(browser).attach(this)
-    }
-
-    @Deprecated("As in Android")
-    override fun startActivityForResult(intent: Intent, requestCode: Int, options: Bundle?) {
-        refusal?.let { throw it(intent) }
-        starts++
-        @Suppress("DEPRECATION")
-        super.startActivityForResult(intent, requestCode, options)
-    }
-
-    /** Robolectric does not say which screen has started something. */
-    var starts = 0
-        private set
-
-    companion object {
-        var browser: CustomTabsOAuthBrowser? = null
-        var refusal: ((Intent) -> Exception)? = null
-    }
-}
-
+/** What is opened, from where, and what happens if it cannot be. */
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
-class CustomTabsOAuthBrowserTest {
-    private val test = TestScope()
-    private val packages = shadowOf(RuntimeEnvironment.getApplication().packageManager)
-    private val redirects = OAuthRedirectBus(test.backgroundScope)
-    private val browser = CustomTabsOAuthBrowser(
-        redirects,
-        DefaultDispatcherProvider(main = StandardTestDispatcher(test.testScheduler))
-    )
-
-    /** Not that of the test, which a call that fails would end. */
-    private val callers = CoroutineScope(SupervisorJob() + StandardTestDispatcher(test.testScheduler))
-
-    private fun open(): ActivityController<StartingActivity> {
-        StartingActivity.browser = browser
-        StartingActivity.refusal = null
-        return Robolectric.buildActivity(StartingActivity::class.java).setup()
-    }
-
-    /** Asks, and lets it come to the tab. */
-    private fun ask(): Deferred<Uri> = callers.async { browser.authenticate(PAGE, SCHEME) }.also { test.runCurrent() }
-
-    private fun ActivityController<*>.isCovered() = apply { pause().stop() }
-
-    private fun ActivityController<*>.isBack() = apply { restart().start().resume() }
-
-    private fun assertWaits(call: Deferred<Uri>) {
-        test.runCurrent()
-        assertFalse("Already ended", call.isCompleted)
-    }
-
-    private fun assertEnds(expected: Kind, call: Deferred<Uri>) {
-        test.runCurrent()
-        assertTrue("Still waits", call.isCompleted)
-        assertEquals(expected, (call.getCompletionExceptionOrNull() as OAuthException).kind)
-    }
-
-    private fun assertGets(expected: Uri, call: Deferred<Uri>) {
-        test.runCurrent()
-        assertTrue("Still waits", call.isCompleted)
-        assertEquals(expected, call.getCompleted())
-    }
-
-    private fun opened(): Intent? = shadowOf(RuntimeEnvironment.getApplication()).nextStartedActivity
-
+class CustomTabsOAuthBrowserTest : BrowserFixture() {
     @Test
     fun theTabIsOpenedFromTheScreenAndKeepsNothing() = test.runTest {
         open()
@@ -123,26 +34,6 @@ class CustomTabsOAuthBrowserTest {
         assertTrue(intent.getBooleanExtra(CustomTabsIntent.EXTRA_ENABLE_EPHEMERAL_BROWSING, false))
         assertEquals("In the task of the app", 0, intent.flags and Intent.FLAG_ACTIVITY_NEW_TASK)
         assertNull("One tab", opened())
-    }
-
-    private fun install(name: String, opensPages: Boolean, hasTabs: Boolean) {
-        if (opensPages) {
-            val page = ComponentName(name, "$name.Page")
-            packages.addActivityIfNotPresent(page)
-            packages.addIntentFilterForActivity(
-                page,
-                IntentFilter(Intent.ACTION_VIEW).apply {
-                    addCategory(Intent.CATEGORY_DEFAULT)
-                    addDataScheme("http")
-                    addDataScheme("https")
-                }
-            )
-        }
-        if (hasTabs) {
-            val tabs = ComponentName(name, "$name.Tabs")
-            packages.addServiceIfNotPresent(tabs)
-            packages.addIntentFilterForService(tabs, IntentFilter(CustomTabsService.ACTION_CUSTOM_TABS_CONNECTION))
-        }
     }
 
     /** By name: an app can have made itself the one for the addresses of a provider. */
@@ -166,194 +57,45 @@ class CustomTabsOAuthBrowserTest {
         assertEquals("a.default", checkNotNull(opened()).`package`)
     }
 
+    /** It says that it has Custom Tabs, and is switched off for pages, for example. */
     @Test
-    fun theAddressEndsTheWait() = test.runTest {
+    fun aBrowserThatDoesNotOpenThePageIsNotInsistedOn() = test.runTest {
         val screen = open()
+        install("a.tabs", opensPages = false, hasTabs = true)
+        val tried = mutableListOf<String?>()
+        StartingActivity.refusal = { intent ->
+            tried += intent.`package`
+            ActivityNotFoundException().takeIf { intent.`package` != null }
+        }
+
         val call = ask()
-        screen.isCovered()
-        advanceTimeBy(5.minutes)
+
+        assertEquals(listOf("a.tabs", null), tried)
+        assertEquals(1, screen.get().starts)
+        val intent = checkNotNull(opened())
+        assertEquals(PAGE, intent.dataString)
+        assertTrue(intent.getBooleanExtra(CustomTabsIntent.EXTRA_ENABLE_EPHEMERAL_BROWSING, false))
         assertWaits(call)
-
-        redirects.post(callback())
-
-        assertGets(callback(), call)
-        assertNull("Nobody else finds it", redirects.take())
     }
 
     @Test
-    fun whoComesBackWithoutAnAddressHasCancelled() = test.runTest {
-        val screen = open()
-        val call = ask()
-        screen.isCovered()
-        advanceTimeBy(1.minutes)
-
-        screen.isBack()
-        runCurrent()
-        advanceTimeBy(749.milliseconds)
-        assertWaits(call)
-
-        advanceTimeBy(1.milliseconds)
-        assertEnds(Kind.CANCELLED, call)
-    }
-
-    @Test
-    fun anAddressThatComesAMomentAfterTheAppIsInTime() = test.runTest {
-        val screen = open()
-        val call = ask()
-        screen.isCovered()
-        screen.isBack()
-        runCurrent()
-        advanceTimeBy(500.milliseconds)
-
-        redirects.post(callback())
-
-        assertGets(callback(), call)
-    }
-
-    /** The app is not even stopped then, and nobody has looked in between. */
-    @Test
-    fun aTabThatIsClosedAtOnceIsNoticed() = test.runTest {
-        val screen = open()
-        val call = ask()
-
-        screen.pause().resume()
-        advanceTimeBy(751.milliseconds)
-
-        assertEnds(Kind.CANCELLED, call)
-    }
-
-    /** It is in front for a moment longer, until Android opens the tab. A slow phone takes its time. */
-    @Test
-    fun theScreenThatTheTabIsOpenedFromHasNotComeBack() = test.runTest {
+    fun ifNobodyOpensThePageItIsNotTriedForEver() = test.runTest {
         open()
-        val call = ask()
+        val tried = mutableListOf<String?>()
+        suspend fun packagesTriedUntilItEnds(refusal: Exception): List<String?> {
+            tried.clear()
+            StartingActivity.refusal = {
+                tried += it.`package`
+                refusal
+            }
+            assertEnds(Kind.UNABLE_TO_START, ask())
+            return tried.toList()
+        }
 
-        advanceTimeBy(5.minutes)
-
-        assertWaits(call)
-    }
-
-    /** Beside another app two screens can be in front at once, on Android 10 and later. */
-    @Test
-    fun oneScreenThatIsLeftDoesNotHideTheOther() = test.runTest {
-        val first = open()
-        val call = ask()
-        first.isCovered().isBack()
-        val second = open()
-
-        first.pause()
-        advanceTimeBy(751.milliseconds)
-
-        assertEnds(Kind.CANCELLED, call)
-        second.pause()
-    }
-
-    /** Android makes the screen anew when the user is back. */
-    @Test
-    fun aPhoneThatWasTurnedInTheTabIsComeBackToAsWell() = test.runTest {
-        val old = open()
-        val call = ask()
-        old.isCovered().destroy()
-        assertWaits(call)
-
-        open()
-        advanceTimeBy(751.milliseconds)
-
-        assertEnds(Kind.CANCELLED, call)
-    }
-
-    @Test
-    fun anAddressIsForTheCallAlsoAfterThePhoneWasTurned() = test.runTest {
-        val old = open()
-        val call = ask()
-        old.isCovered().destroy()
-
-        redirects.post(callback())
-        open()
-
-        assertGets(callback(), call)
-    }
-
-    /** While it is made anew under the tab, a screen is in front for a moment on older phones. */
-    @Test
-    fun aScreenThatIsCoveredAgainAtOnceIsNoReturn() = test.runTest {
-        val screen = open()
-        val call = ask()
-        screen.isCovered().isBack()
-        runCurrent()
-        advanceTimeBy(700.milliseconds)
-        screen.isCovered()
-        advanceTimeBy(5.minutes)
-        assertWaits(call)
-
-        screen.isBack()
-        advanceTimeBy(751.milliseconds)
-
-        assertEnds(Kind.CANCELLED, call)
-    }
-
-    /** A browser beside the app never covers it. */
-    @Test
-    fun nobodyWaitsForEver() = test.runTest {
-        open()
-        val call = ask()
-
-        advanceTimeBy(10.minutes)
-        assertWaits(call)
-        advanceTimeBy(1.minutes + 1.milliseconds)
-
-        assertEnds(Kind.CANCELLED, call)
-    }
-
-    @Test
-    fun anAddressWithAnotherSchemeIsIgnored() = test.runTest {
-        open()
-        val call = ask()
-
-        redirects.post(Uri.parse("norviqa://oauth/callback?code=c&state=s"))
-        assertWaits(call)
-
-        redirects.post(callback())
-        assertGets(callback(), call)
-    }
-
-    @Test
-    fun anAddressFromBeforeIsNotForThisCall() = test.runTest {
-        val screen = open()
-        redirects.post(callback("old"))
-
-        val call = ask()
-        assertWaits(call)
-
-        screen.isCovered().isBack()
-        advanceTimeBy(751.milliseconds)
-        assertEnds(Kind.CANCELLED, call)
-        assertNull(redirects.take())
-    }
-
-    @Test
-    fun aSecondCallEndsTheFirst() = test.runTest {
-        open()
-        val first = ask()
-        val second = ask()
-
-        assertEnds(Kind.CANCELLED, first)
-        assertWaits(second)
-        redirects.post(callback())
-        assertGets(callback(), second)
-    }
-
-    /** What comes then is for the next process, or for nobody. */
-    @Test
-    fun aCallThatIsCalledOffNoLongerWaits() = test.runTest {
-        open()
-        val call = ask()
-
-        call.cancel()
-        runCurrent()
-        redirects.post(callback())
-
-        assertEquals(callback(), redirects.take())
+        assertEquals("Nothing else to try", listOf(null), packagesTriedUntilItEnds(ActivityNotFoundException()))
+        install("a.tabs", opensPages = false, hasTabs = true)
+        assertEquals(listOf("a.tabs", null), packagesTriedUntilItEnds(ActivityNotFoundException()))
+        assertEquals("It is there", listOf("a.tabs"), packagesTriedUntilItEnds(SecurityException()))
     }
 
     @Test
@@ -430,26 +172,5 @@ class CustomTabsOAuthBrowserTest {
         runCurrent()
         assertEquals(PAGE, opened()?.dataString)
         call.cancel()
-    }
-
-    /** The browser lives as long as the app. */
-    @Test
-    fun aScreenThatIsGoneIsNotKept() = test.runTest {
-        fun openAndLeave(): WeakReference<StartingActivity> {
-            val controller = open()
-            val call = ask()
-            val gone = WeakReference(controller.get())
-            controller.pause().stop().destroy().close()
-            call.cancel()
-            return gone
-        }
-        val gone = openAndLeave()
-        runCurrent()
-
-        repeat(20) {
-            if (gone.get() != null) System.gc()
-        }
-
-        assertNull(gone.get())
     }
 }

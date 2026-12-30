@@ -1,9 +1,11 @@
 package org.norviq.app.oauth
 
 import android.net.Uri
+import java.lang.ref.WeakReference
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.job
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -99,5 +101,33 @@ class OAuthRedirectBusTest {
         runCurrent()
 
         assertFalse(redirects.hasAddress)
+    }
+
+    /** The code in it signs somebody in, so it is not kept in memory by whoever counted its time. */
+    @Test
+    fun nothingHoldsAnAddressThatIsUsedOrReplaced() = test.runTest {
+        assertIsLetGo("Taken") { redirects.take() }
+        assertIsLetGo("A call begins") { redirects.end(redirects.begin(SCHEME)) }
+        assertIsLetGo("Another one comes", timersAfter = 1) { redirects.post(callback("newer")) }
+        assertEquals("That is the one that stays", callback("newer"), redirects.take())
+        assertIsLetGo("Its time is over") { advanceTimeBy(11.minutes) }
+    }
+
+    private fun TestScope.assertIsLetGo(what: String, timersAfter: Int = 0, step: () -> Unit) {
+        val address = callback("used").let {
+            redirects.post(it)
+            WeakReference(it)
+        }
+        runCurrent()
+
+        step()
+        runCurrent()
+
+        val timers = backgroundScope.coroutineContext.job.children.count { it.isActive }
+        assertEquals("$what: timers", timersAfter, timers)
+        repeat(20) {
+            if (address.get() != null) System.gc()
+        }
+        assertNull(what, address.get())
     }
 }

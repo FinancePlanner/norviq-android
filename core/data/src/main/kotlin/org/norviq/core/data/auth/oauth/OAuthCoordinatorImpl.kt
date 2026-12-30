@@ -62,6 +62,8 @@ internal class OAuthCoordinatorImpl @Inject constructor(
         }
     }
 
+    override suspend fun pendingPurpose(): PendingOAuthFlow.Purpose? = flows.savedPurpose()
+
     override suspend fun resumePending(callback: Uri): ResumeResult {
         val result = try {
             flows.saved()?.let { finish(it, callback) }

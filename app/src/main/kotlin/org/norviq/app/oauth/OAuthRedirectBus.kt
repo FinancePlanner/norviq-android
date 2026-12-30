@@ -6,6 +6,7 @@ import javax.inject.Singleton
 import kotlin.time.Duration.Companion.minutes
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.norviq.app.di.AppScope
@@ -32,29 +33,25 @@ internal class OAuthRedirectBus @Inject constructor(@param:AppScope private val 
     private var call: Call? = null
     private var left: Uri? = null
 
+    /** Has the address too, so it is stopped as soon as that is not left any more. */
+    private var timer: Job? = null
+
     /** One has come while nobody waited. */
     val hasAddress: Boolean get() = synchronized(lock) { left != null }
 
     fun post(address: Uri) {
         val waiting = synchronized(lock) {
-            if (call == null) left = address
+            if (call == null) leave(address)
             call
         }
-        if (waiting == null) {
-            scope.launch {
-                delay(MAX_AGE)
-                synchronized(lock) { if (left === address) left = null }
-            }
-        } else if (address.scheme == waiting.scheme) {
-            waiting.address.complete(address)
-        }
+        if (waiting != null && address.scheme == waiting.scheme) waiting.address.complete(address)
     }
 
     /** Whoever waited before gets `CANCELLED`, and what has come until now is for nobody any more. */
     fun begin(scheme: String): Call {
         val next = Call(scheme)
         val before = synchronized(lock) {
-            left = null
+            leave(null)
             call.also { call = next }
         }
         before?.address?.completeExceptionally(OAuthException(Kind.CANCELLED))
@@ -64,5 +61,18 @@ internal class OAuthRedirectBus @Inject constructor(@param:AppScope private val 
     /** Has to be called however the wait has ended. */
     fun end(over: Call) = synchronized(lock) { if (call === over) call = null }
 
-    fun take(): Uri? = synchronized(lock) { left.also { left = null } }
+    fun take(): Uri? = synchronized(lock) { left.also { leave(null) } }
+
+    /** For whoever has the [lock]. */
+    private fun leave(address: Uri?) {
+        timer?.cancel()
+        left = address
+        timer = address?.let {
+            scope.launch {
+                delay(MAX_AGE)
+                // One that was stopped can be past its delay, and another address there by now.
+                synchronized(lock) { if (left === it) leave(null) }
+            }
+        }
+    }
 }
