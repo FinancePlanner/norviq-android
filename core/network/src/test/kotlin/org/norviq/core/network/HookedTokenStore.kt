@@ -16,12 +16,26 @@ internal enum class StoreKind {
     ENCRYPTED
 }
 
-/** A [TokenStore] with hooks that run, or throw, at the moments that matter. */
-internal class HookedTokenStore(create: (duringChange: () -> Unit) -> TokenStore) : TokenStore {
-    /** Runs in the middle of a session start or end, at least once in each. */
-    @Volatile var duringChange: () -> Unit = {}
+/** What a test does in the middle of a session start or end, if it does anything. */
+internal class ChangeHook : () -> Unit {
+    @Volatile var action: (() -> Unit)? = null
 
-    private val store = create { duringChange() }
+    override fun invoke() {
+        action?.invoke()
+    }
+}
+
+/** A [TokenStore] with hooks that run, or throw, at the moments that matter. */
+internal class HookedTokenStore(create: (duringChange: ChangeHook) -> TokenStore) : TokenStore {
+    private val changeHook = ChangeHook()
+
+    /**
+     * Runs in the middle of a session start or end, at least once in each that succeeds. One that fails or is cancelled
+     * may never get that far. While this is set, a change cannot be cancelled: see [ChangedOn].
+     */
+    var duringChange: (() -> Unit)? by changeHook::action
+
+    private val store = create(changeHook)
 
     /** What a test sees without going through the hooks. */
     val current: SessionTokens? get() = runBlocking { store.read() }
@@ -63,9 +77,15 @@ internal class HookedTokenStore(create: (duringChange: () -> Unit) -> TokenStore
     }
 }
 
-/** [store], whose sessions start and end on [dispatcher], whoever asks for it. */
-internal class ChangedOn(private val dispatcher: CoroutineDispatcher, private val store: TokenStore) :
-    TokenStore by store {
+/**
+ * [store], whose sessions start and end on [dispatcher], whoever asks for it, as long as [hook] has something to do.
+ * Without that this is [store] as it is, whose changes can be cancelled like those of the app.
+ */
+internal class ChangedOn(
+    private val dispatcher: CoroutineDispatcher,
+    private val hook: ChangeHook,
+    private val store: TokenStore
+) : TokenStore by store {
     override suspend fun write(tokens: SessionTokens) = change { write(tokens) }
 
     override suspend fun clear() = change { clear() }
@@ -73,8 +93,11 @@ internal class ChangedOn(private val dispatcher: CoroutineDispatcher, private va
     override suspend fun clearIf(expectedRefreshToken: String): Boolean = change { clearIf(expectedRefreshToken) }
 
     /** On its way back from another dispatcher, a cancelled caller would throw after the change was made. */
-    private suspend fun <T> change(block: suspend TokenStore.() -> T): T =
+    private suspend fun <T> change(block: suspend TokenStore.() -> T): T = if (hook.action == null) {
+        store.block()
+    } else {
         withContext(NonCancellable) { withContext(dispatcher) { store.block() } }
+    }
 }
 
 /** Not a cipher, but it can fail or wait like one. */
