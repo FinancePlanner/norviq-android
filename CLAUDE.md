@@ -40,7 +40,7 @@ a copy beside the plans. Nothing of either is copied here.
 - Android Lint: every warning is an error, and `:app` checks all modules it takes in. Only a missing
   translation is let through, as a note. Text written into a layout or a composable is an error.
 - No text in code. It comes from the iOS catalog, through `tools/strings`. The resource files are
-  generated.
+  generated. What the catalog does not have is written by hand into `strings_stage1.xml` of `:core:ui`.
 - No color or size of the design system by hand either. `tools/tokens` generates them from the file that
   web, iOS and Android share.
 - Money: `Double` where Swift has `Double`, `BigDecimal` where Swift has `Decimal`, never `Float`.
@@ -90,7 +90,7 @@ before you call a stage done.
 | `:core:data` | The calls to the API and what the screens ask of them, sign-in so far. A test of an API runs on the app's own HTTP client: `HttpStack`, in the test fixtures of `:core:network` |
 | `:core:analytics` | Analytics and crash reports, and what is kept from them |
 | `:core:designsystem` | Theme and components |
-| `:core:ui` | The texts |
+| `:core:ui` | The texts, the building blocks of sign-in and onboarding, and the slots that later stages fill |
 | `:core:navigation` | Tabs, destinations, and where a request leads |
 | `:tools:detekt-rules` | Our own detekt rules |
 | `build-logic` | The convention plugins: every gate is set up here |

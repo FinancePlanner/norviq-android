@@ -29,6 +29,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.Hyphens
 import androidx.compose.ui.unit.dp
 import org.norviq.app.R
+import org.norviq.core.designsystem.component.sizeThatFits
 import org.norviq.core.designsystem.theme.NorviqTheme
 
 /** Of its usual size. A word that is still too long is hyphenated, if the phone can do that. */

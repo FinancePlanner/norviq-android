@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import org.norviq.core.designsystem.component.sizeThatFits
 import org.norviq.core.navigation.AppTab
 
 /** The labels grow no further, as in Android's own bar: five of them share the width of the phone. */

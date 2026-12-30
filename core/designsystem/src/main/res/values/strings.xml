@@ -22,4 +22,12 @@
     <string name="ds_loading">Loading…</string>
 
     <string name="ds_upgrade_to_pro">Upgrade to Pro</string>
+
+    <!-- The name of the app, spoken for its logo. -->
+    <string name="ds_norviq" translatable="false">Norviq</string>
+
+    <!-- Spoken; %1$s is the message of a toast. -->
+    <string name="ds_toast_success">Success. %1$s</string>
+    <string name="ds_toast_error">Error. %1$s</string>
+    <string name="ds_toast_info">Info. %1$s</string>
 </resources>

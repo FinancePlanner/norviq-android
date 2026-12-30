@@ -57,6 +57,11 @@ object NorviqTheme {
         @Composable @ReadOnlyComposable
         get() = LocalColors.current
 
+    /** Whether the app is dark, which it can be while the phone is light. Resources with `-night` cannot tell. */
+    val isDark: Boolean
+        @Composable @ReadOnlyComposable
+        get() = LocalColors.current === DarkColors
+
     val spacing: Spacing get() = DefaultSpacing
 
     val shapes: NorviqShapes get() = DefaultShapes

@@ -26,7 +26,8 @@ Compose:
   active: true
   CompositionLocalAllowlist:
     # The palette of NorviqTheme, which every composable reads through NorviqTheme.colors.
-    allowedCompositionLocals: LocalColors
+    # And LocalAppCovered of core/ui: every signed-in screen with a window of its own reads it.
+    allowedCompositionLocals: LocalColors,LocalAppCovered
 
 # tools/detekt-rules
 norviq:

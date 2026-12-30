@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Written by hand: texts of stage 1 that the iOS catalog does not have. strings.xml is generated from it. -->
+<resources>
+    <string name="continue_with_apple">Continue with Apple</string>
+    <string name="continue_with_google">Continue with Google</string>
+</resources>

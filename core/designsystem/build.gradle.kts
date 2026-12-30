@@ -5,6 +5,8 @@ plugins {
 }
 
 android {
+    // ComposeTest: what the modules with composables of their own test them on.
+    testFixtures.enable = true
     // ThemeTokensTest compares the generated Kotlin with tokens.json.
     sourceSets.named("test") { resources.srcDir("tokens") }
 }
@@ -16,6 +18,10 @@ dependencies {
     implementation(libs.androidx.compose.material3)
 
     testImplementation(libs.kotlinx.serialization.json)
+
+    testFixturesImplementation(platform(libs.androidx.compose.bom))
+    testFixturesImplementation(libs.androidx.compose.ui.test.junit4)
+    testFixturesApi(libs.robolectric)
 
     // Only an emulator or a phone has Android's own currency data.
     androidTestImplementation(testFixtures(projects.core.common))

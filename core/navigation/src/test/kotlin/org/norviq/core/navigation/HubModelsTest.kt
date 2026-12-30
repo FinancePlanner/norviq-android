@@ -22,6 +22,7 @@ import org.norviq.core.navigation.AppDestination.NOTIFICATIONS
 import org.norviq.core.navigation.AppDestination.REPORTS
 import org.norviq.core.navigation.AppDestination.RETIREMENT
 import org.norviq.core.navigation.AppDestination.SCENARIOS
+import org.norviq.core.navigation.AppDestination.SECURITY_CODE
 import org.norviq.core.navigation.AppDestination.SETTINGS
 import org.norviq.core.navigation.AppDestination.SIMULATOR
 import org.norviq.core.navigation.AppDestination.TAX
@@ -161,7 +162,7 @@ class HubModelsTest {
         val pushed = both.rows.mapNotNull { (it.action as? HubAction.Push)?.destination }
 
         // Those two open from Wealth and from Today, whose screens are to come.
-        assertEquals(listOf(CRYPTO, NOTIFICATIONS), AppDestination.entries - pushed.toSet())
+        assertEquals(listOf(SECURITY_CODE, CRYPTO, NOTIFICATIONS), AppDestination.entries - pushed.toSet())
     }
 
     @Test

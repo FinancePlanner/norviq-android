@@ -1,4 +1,4 @@
-package org.norviq.app.ui
+package org.norviq.core.designsystem.component
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -16,7 +16,7 @@ private const val STEP = 0.02f
  * the share [smallest] of it, that is the size.
  */
 @Composable
-internal fun sizeThatFits(
+fun sizeThatFits(
     texts: List<String>,
     style: TextStyle,
     width: Dp,

@@ -16,8 +16,9 @@ class StringsTest {
     fun everyStringIsTranslated() {
         val english = strings("en-US")
         val portuguese = strings("pt-PT")
-        assertEquals(11, english.size)
-        assertEquals(emptyList<String>(), english.keys.filter { english[it] == portuguese[it] })
+        assertEquals(15, english.size)
+        // The name of the app is the same in every language.
+        assertEquals(listOf("ds_norviq"), english.keys.filter { english[it] == portuguese[it] })
         val placeholder = Regex("%\\S*[a-z]")
         assertEquals(
             english.mapValues { (_, text) -> placeholder.findAll(text).map { it.value }.toList() },
