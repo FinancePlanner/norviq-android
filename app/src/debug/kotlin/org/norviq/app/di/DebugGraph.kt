@@ -3,7 +3,10 @@ package org.norviq.app.di
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
+import javax.inject.Named
 import okhttp3.OkHttpClient
+import org.norviq.app.oauth.OAuthRedirectBus
+import org.norviq.app.oauth.OAuthResume
 import org.norviq.core.analytics.Analytics
 import org.norviq.core.analytics.CrashReporter
 import org.norviq.core.common.DispatcherProvider
@@ -13,6 +16,8 @@ import org.norviq.core.data.auth.SessionEndStep
 import org.norviq.core.data.auth.SessionLifecycleObserver
 import org.norviq.core.data.auth.SessionStarter
 import org.norviq.core.data.auth.SignOutUseCase
+import org.norviq.core.data.auth.oauth.OAuthBrowser
+import org.norviq.core.data.auth.oauth.OAuthCoordinator
 import org.norviq.core.data.onboarding.OnboardingStateRepository
 import org.norviq.core.data.onboarding.QuestionnaireHandover
 import org.norviq.core.data.security.AppLockManager
@@ -70,9 +75,28 @@ internal interface DebugDataGraph {
 
     fun deviceAuthenticator(): DeviceAuthenticator
 
-    fun pendingOAuthFlow(): PendingOAuthFlowStore
-
     fun sessionObservers(): Set<@JvmSuppressWildcards SessionLifecycleObserver>
 
     fun sessionEndSteps(): Set<@JvmSuppressWildcards SessionEndStep>
+}
+
+/** And for a sign-in with a provider, from both. */
+@EntryPoint
+@InstallIn(SingletonComponent::class)
+internal interface DebugOAuthGraph {
+    fun pendingFlow(): PendingOAuthFlowStore
+
+    fun coordinator(): OAuthCoordinator
+
+    fun browser(): OAuthBrowser
+
+    fun redirects(): OAuthRedirectBus
+
+    fun resume(): OAuthResume
+
+    @Named("oauthScheme")
+    fun scheme(): String
+
+    @Named("oauthAppClient")
+    fun appClient(): String
 }

@@ -23,6 +23,7 @@ import java.util.Locale
 import javax.inject.Inject
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import org.norviq.app.oauth.CustomTabsOAuthBrowser
 import org.norviq.app.security.BiometricDeviceAuthenticator
 import org.norviq.app.start.AppStart
 import org.norviq.app.ui.DebugActions
@@ -40,6 +41,8 @@ class MainActivity : ComponentActivity() {
     @Inject internal lateinit var start: AppStart
 
     @Inject internal lateinit var deviceAuthenticator: BiometricDeviceAuthenticator
+
+    @Inject internal lateinit var oauthBrowser: CustomTabsOAuthBrowser
     private val viewModel: MainViewModel by viewModels()
     private val debug: DebugViewModel by viewModels()
 
@@ -71,6 +74,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         deviceAuthenticator.attach(this, devicePrompt)
+        oauthBrowser.attach(this)
         setContent {
             val state by viewModel.state.collectAsStateWithLifecycle()
             NorviqTheme(state.appearance) {

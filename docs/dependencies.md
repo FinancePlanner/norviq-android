@@ -2,7 +2,7 @@
 
 Every library and Gradle plugin declared in `gradle/libs.versions.toml`, plus the one plugin in
 `settings.gradle.kts`. License and publisher come from each artifact's published POM, read on
-2026-12-24, on 2026-12-26 for the entries added then, and on 2026-12-30 for `androidx.biometric`. A new or upgraded entry changes this table in the same commit.
+2026-12-24, on 2026-12-26 for the entries added then, and on 2026-12-30 for `androidx.biometric` and `androidx.browser`. A new or upgraded entry changes this table in the same commit.
 
 **Owner approval: pending.** No scanner vetted this list; the owner approves it by hand.
 
@@ -25,6 +25,7 @@ Every library and Gradle plugin declared in `gradle/libs.versions.toml`, plus th
 | `androidx.activity:activity-compose` | 1.13.0 | Apache-2.0 | The Android Open Source Project | `ComponentActivity.setContent`, back handling |
 | `androidx.annotation:annotation` | 1.11.0 | Apache-2.0 | The Android Open Source Project | `@StringRes` in the navigation models. Compose brings it anyway |
 | `androidx.biometric:biometric` | 1.4.0 | Apache-2.0 | The Android Open Source Project | Asks for the fingerprint, the face or the PIN of the phone, for the app lock. Raises `androidx.fragment` from 1.5.4 to 1.6.2 and brings no other library: the `androidx.appcompat` it needs is there already. Adds the permissions `USE_BIOMETRIC` and `USE_FINGERPRINT`, which Android grants without asking |
+| `androidx.browser:browser` | 1.10.0 | Apache-2.0 | The Android Open Source Project | Opens the page of a sign-in provider in a Custom Tab. Brings no other library and raises none: all it needs is there already |
 | `androidx.compose:compose-bom` | 2026.11.01 | Apache-2.0 | The Android Open Source Project (from its group; the POM names nobody) | Pins every Compose artifact to one tested set |
 | `androidx.compose.material3:material3` | 1.5.0 | Apache-2.0 | The Android Open Source Project | Material 3 components |
 | `androidx.compose.ui:ui` | 1.13.0 | Apache-2.0 | The Android Open Source Project | Compose UI core |

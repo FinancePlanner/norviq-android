@@ -13,11 +13,13 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import dagger.multibindings.IntoSet
 import java.io.File
+import javax.inject.Named
 import javax.inject.Qualifier
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import org.norviq.app.BuildConfig
+import org.norviq.app.oauth.CustomTabsOAuthBrowser
 import org.norviq.app.security.BiometricDeviceAuthenticator
 import org.norviq.app.start.AppData
 import org.norviq.app.start.AppSignOut
@@ -32,6 +34,7 @@ import org.norviq.core.common.NowProvider
 import org.norviq.core.common.SystemNowProvider
 import org.norviq.core.data.auth.SessionEndStep
 import org.norviq.core.data.auth.SignOutUseCase
+import org.norviq.core.data.auth.oauth.OAuthBrowser
 import org.norviq.core.data.security.DeviceAuthenticator
 
 /** The scope of work that goes on whatever screen is open, off the main thread. */
@@ -78,6 +81,25 @@ internal object AppModule {
     @Provides
     fun appData(@ApplicationContext context: Context): AppData = AppData {
         checkNotNull(context.getSystemService(ActivityManager::class.java)).clearApplicationUserData()
+    }
+}
+
+/** What only the app knows of a sign-in with a provider. */
+@Module
+@InstallIn(SingletonComponent::class)
+internal interface OAuthModule {
+    /** The same instance that `MainActivity` gives its screen to. */
+    @Binds
+    fun browser(browser: CustomTabsOAuthBrowser): OAuthBrowser
+
+    companion object {
+        @Provides
+        @Named("oauthScheme")
+        fun scheme(): String = BuildConfig.OAUTH_SCHEME
+
+        @Provides
+        @Named("oauthAppClient")
+        fun appClient(): String = BuildConfig.OAUTH_APP_CLIENT
     }
 }
 

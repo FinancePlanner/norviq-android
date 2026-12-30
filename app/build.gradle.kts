@@ -33,6 +33,16 @@ android {
         }
     }
 
+    // What the server calls each build. It has the address to send a browser back to under that name.
+    mapOf("debug" to "android-debug", "beta" to "android-beta", "release" to "android").forEach { (name, client) ->
+        buildTypes.getByName(name) {
+            val scheme = defaultConfig.applicationId + applicationIdSuffix.orEmpty()
+            manifestPlaceholders["oauthScheme"] = scheme
+            buildConfigField("String", "OAUTH_SCHEME", "\"$scheme\"")
+            buildConfigField("String", "OAUTH_APP_CLIENT", "\"$client\"")
+        }
+    }
+
     buildFeatures.buildConfig = true
 
     // The app's language need not be the phone's, so Google Play has to deliver both.
@@ -69,6 +79,7 @@ dependencies {
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.annotation)
     implementation(libs.androidx.biometric)
+    implementation(libs.androidx.browser)
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.lifecycle.process)
     implementation(libs.androidx.lifecycle.runtime.compose)

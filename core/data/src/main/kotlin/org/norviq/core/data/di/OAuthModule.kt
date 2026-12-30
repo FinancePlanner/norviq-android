@@ -22,10 +22,7 @@ import retrofit2.create
 @Module
 @InstallIn(SingletonComponent::class)
 internal interface OAuthModule {
-    /**
-     * Whoever asks for it needs what only the app has: an `OAuthBrowser`, and the strings named `oauthScheme` and
-     * `oauthAppClient`. Until then nobody can.
-     */
+    /** Needs what only the app has: an `OAuthBrowser`, and the strings named `oauthScheme` and `oauthAppClient`. */
     @Binds
     fun oauthCoordinator(coordinator: OAuthCoordinatorImpl): OAuthCoordinator
 

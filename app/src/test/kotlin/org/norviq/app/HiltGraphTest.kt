@@ -1,6 +1,7 @@
 package org.norviq.app
 
 import android.content.Context
+import android.net.Uri
 import dagger.hilt.android.EntryPointAccessors
 import java.io.File
 import java.util.concurrent.TimeUnit
@@ -19,7 +20,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.norviq.app.di.DebugDataGraph
 import org.norviq.app.di.DebugGraph
+import org.norviq.app.di.DebugOAuthGraph
 import org.norviq.core.common.AppEnvironment
+import org.norviq.core.data.auth.oauth.ResumeResult
 import org.norviq.core.data.onboarding.QuestionnaireSummary
 import org.norviq.core.datastore.PendingOAuthFlow
 import org.norviq.core.datastore.SessionState
@@ -39,6 +42,7 @@ class HiltGraphTest {
     private val app: Context = RuntimeEnvironment.getApplication()
     private val graph get() = EntryPointAccessors.fromApplication<DebugGraph>(app)
     private val data get() = EntryPointAccessors.fromApplication<DebugDataGraph>(app)
+    private val oauth get() = EntryPointAccessors.fromApplication<DebugOAuthGraph>(app)
 
     @Before
     fun awaitStart() = awaitStartOf(app)
@@ -55,7 +59,9 @@ class HiltGraphTest {
             data.authRepository(),
             data.onboardingState(),
             data.sessionStarter(),
-            data.signOut()
+            data.signOut(),
+            oauth.coordinator(),
+            oauth.resume()
         ).forEach { assertNotNull(it) }
         assertEquals(AppEnvironment.LOCAL, graph.settings().settings.value.environment)
         assertSame("One store for all", graph.tokenStore(), graph.sessionMonitor())
@@ -106,24 +112,57 @@ class HiltGraphTest {
         assertFalse(data.appLock().isLocked.value)
     }
 
+    private fun linkFlow() = PendingOAuthFlow(
+        flowId = "flow-1",
+        provider = OAuthProvider.GOOGLE,
+        redirectUri = "https://x/cb",
+        purpose = PendingOAuthFlow.Purpose.LINK,
+        startedAtEpochSec = graph.now().now().epochSecond
+    )
+
     /** Of a process that is gone. Whoever comes next must not finish it. */
     @Test
     fun theEndOfASessionForgetsTheFlowWithAProvider() = runBlocking {
-        val flow = PendingOAuthFlow(
-            flowId = "flow-1",
-            provider = OAuthProvider.GOOGLE,
-            redirectUri = "https://x/cb",
-            purpose = PendingOAuthFlow.Purpose.LINK,
-            startedAtEpochSec = graph.now().now().epochSecond
-        )
+        val flow = linkFlow()
         withTimeout(TimeUnit.SECONDS.toMillis(10)) {
-            data.pendingOAuthFlow().save(flow)
-            assertEquals(flow, data.pendingOAuthFlow().load())
+            oauth.pendingFlow().save(flow)
+            assertEquals(flow, oauth.pendingFlow().load())
 
             data.sessionObservers().single().onDidInvalidate()
 
-            while (data.pendingOAuthFlow().load() != null) delay(1)
+            while (oauth.pendingFlow().load() != null) delay(1)
         }
+    }
+
+    /**
+     * That who is told of the end is also who the coordinator asks, or a link under way would go on in the next
+     * session. Whatever is in the file after an end counts for nothing then, so there is no flow for the address. One
+     * that is found would be `Failed`: the address has no code in it, so that nothing is sent here in any case.
+     */
+    @Test
+    fun theEndOfASessionTakesTheFlowOfALinkFromTheCoordinator() = runBlocking {
+        val address = Uri.parse("${BuildConfig.OAUTH_SCHEME}://oauth/callback?state=s")
+        val coordinator = oauth.coordinator()
+        withTimeout(TimeUnit.SECONDS.toMillis(10)) {
+            oauth.pendingFlow().save(linkFlow())
+            assertTrue("It is found", coordinator.resumePending(address) is ResumeResult.Failed)
+
+            data.sessionObservers().single().onDidInvalidate()
+            // Has its turn after the end.
+            assertEquals(ResumeResult.NoPendingFlow, coordinator.resumePending(address))
+            oauth.pendingFlow().save(linkFlow())
+
+            assertEquals(ResumeResult.NoPendingFlow, coordinator.resumePending(address))
+        }
+    }
+
+    /** `MainActivity` gives its screen to the one, and the way back its address to the other. */
+    @Test
+    fun aSignInWithAProviderHasOneBrowserAndOneWayBack() {
+        assertSame(oauth.browser(), oauth.browser())
+        assertSame(oauth.redirects(), oauth.redirects())
+        assertEquals("org.norviq.app.debug", oauth.scheme())
+        assertEquals("android-debug", oauth.appClient())
     }
 
     @Test
