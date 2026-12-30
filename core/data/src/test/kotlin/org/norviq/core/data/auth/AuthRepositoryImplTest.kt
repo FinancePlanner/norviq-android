@@ -2,11 +2,14 @@ package org.norviq.core.data.auth
 
 import java.time.LocalDate
 import java.util.UUID
+import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
 import mockwebserver3.RecordedRequest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -156,6 +159,28 @@ class AuthRepositoryImplTest {
         assertFailsAsEveryCall { login(EMAIL, PASSWORD) }
         assertFailsAsEveryCall { verifyMfa(CHALLENGE, CODE) }
         assertFailsAsEveryCall { oauthExchange(OAuthProvider.GOOGLE, exchange) }
+    }
+
+    /** Whoever asked has gone. As an [ApiException] it would be shown as a sign-in that failed. */
+    @Test
+    fun aCancelledSignInStaysACancellation() {
+        var thrown: CancellationException? = null
+
+        server.run {
+            val asked = launch(start = CoroutineStart.UNDISPATCHED) {
+                try {
+                    server.repository.login(EMAIL, PASSWORD)
+                } catch (e: CancellationException) {
+                    thrown = e
+                    throw e
+                }
+            }
+            server.request()
+            asked.cancel()
+            asked.join()
+        }
+
+        assertNotNull("No answer has come, so it cannot have returned", thrown)
     }
 
     @Test

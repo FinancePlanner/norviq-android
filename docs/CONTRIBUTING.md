@@ -74,7 +74,8 @@ gone, and the script fails. Then it looks at every API method that carries one, 
 - A method that is still in the app needs each of its markers there, or the script fails and names both.
 - A method that nothing calls yet was removed by R8, so no call can go out without its marker. The script names it and
   goes on. Look at that list after connecting a screen: what the screen calls must have moved to "on a method".
-- If it cannot tell which of the two it is, it fails.
+- If it cannot tell which of the two it is, it fails. So it does if the app has a method with a marker that R8 did not list
+  as kept.
 
 It cannot see whether the call goes out as it should. **Once there is a screen to sign in with,** sign in with the beta on
 an emulator: only that proves it.

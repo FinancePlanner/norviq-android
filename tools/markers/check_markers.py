@@ -7,6 +7,7 @@ written. What became of the method comes from R8's own lists: mapping.txt has wh
 - A method that was kept needs each of its markers in the app, where Retrofit can read it at run time.
 - One that was removed cannot be called without its marker. It is passed over, and named.
 - One that is in both lists or in neither is an error, for then nobody knows.
+- A method in the app that has a marker, and that R8 did not list as kept, is an error too: the lists are wrong then.
 
 The marker itself has to be in the app in any case, which the rules in core/network/consumer-rules.pro see to.
 """
@@ -104,17 +105,21 @@ def check(markers, uses, javap, mapping, usage, dump):
     compiled, mapped, gone = compiled_methods(javap), kept(mapping), removed(usage)
     names = {mapped[f"{PACKAGE}.{marker}"][0]: marker for marker in markers if f"{PACKAGE}.{marker}" in mapped}
     app = app_methods(dump, names)
+    missing = {marker for marker in markers if not any(names[name] == marker for name in names if name in app)}
     for marker in markers:
-        if not any(names[name] == marker for name in names if name in app):
+        if marker in missing:
             wrong.append(f"@{marker} is gone. See core/network/consumer-rules.pro.")
 
     live, uncalled = {m: [] for m in markers}, {m: [] for m in markers}
+    known = set()
     for owner, methods in compiled.items():
         short = owner.rsplit(".", 1)[-1]
         expected = {}
         for method, marked in methods.items():
             label = f"{short}.{signature(method).split(' ')[1].split('(')[0]}"
             in_app = owner in mapped and mapped[owner][1].get(method)
+            if in_app:
+                known.add((mapped[owner][0], in_app))
             is_gone = owner in gone and (gone[owner] is None or method in gone[owner])
             is_in_both = is_gone and (in_app or (owner in mapped and gone[owner] is None))
             if marked and (is_in_both or not (in_app or is_gone)):
@@ -126,7 +131,8 @@ def check(markers, uses, javap, mapping, usage, dump):
                 for marker in marked:
                     uncalled[marker].append(label)
 
-        # R8 can give two methods one name, and dexdump does not say which is which. So they are compared together.
+        # R8 can give two methods one name, and dexdump does not say which is which. So they are compared together, and
+        # markers that two of them have swapped are not seen.
         found = app.get(mapped[owner][0], Counter()) if owner in mapped else Counter()
         for name, group in expected.items():
             in_app = Counter({marks: count for (n, marks), count in found.items() if n == name})
@@ -141,15 +147,21 @@ def check(markers, uses, javap, mapping, usage, dump):
             if not lost and in_app != Counter(marks for _, marks in group if marks):
                 wrong.append(f"{', '.join(label for label, _ in group)}: cannot tell which has which marker.")
 
+    for owner, methods in app.items():
+        for name, marks in methods:
+            if (owner, name) not in known:
+                found = ", ".join(f"@{marker}" for marker in sorted(marks))
+                wrong.append(f"{owner}.{name}: is in the app with {found}, and R8 has not listed it as kept.")
+
     for marker in markers:
         count = sum(marker in marked for methods in compiled.values() for marked in methods.values())
         if count < uses[marker]:
             wrong.append(f"@{marker}: {uses[marker]} lines use it, and only {count} compiled methods have it.")
-        if live[marker]:
+        if live[marker] and marker not in missing:
             says.append(f"@{marker} is there, and on a method: {', '.join(sorted(live[marker]))}.")
         if uncalled[marker]:
             says.append(f"@{marker}: {len(uncalled[marker])} not called yet: {', '.join(sorted(uncalled[marker]))}.")
-        if not count:
+        if not count and marker not in missing:
             says.append(f"@{marker} is there. No method carries it yet.")
     return says, wrong
 
