@@ -59,10 +59,11 @@ interface AppLockManager {
     suspend fun enforceIfNeeded(isAuthenticated: Boolean?, isEnabled: Boolean): AppLockResult
 
     /**
-     * Asks for the phone's own unlock for something else than the lock, which stays as it is. If the app is open and
-     * away when the user has proved who they are, the absence begins anew: the phone's screen for its PIN can cover the
-     * app for longer than 30 seconds. An answer that comes only after the return is too late for that: the return has
-     * locked the app already. The PIN screen of Android 10 and older answers that late.
+     * Asks for the phone's own unlock for something else than the lock. If that is up already, it stays.
+     *
+     * The phone's screen for its PIN can cover the app for longer than 30 seconds, which is no absence once the user
+     * has proved who they are. If the app is still away then, the absence begins anew. If the return has locked it
+     * meanwhile, it is opened: the PIN screen of Android 10 and older answers only after the return.
      */
     suspend fun authenticateDevice(title: String): DeviceAuthResult
 

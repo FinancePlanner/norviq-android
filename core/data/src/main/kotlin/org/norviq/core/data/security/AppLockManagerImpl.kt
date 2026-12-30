@@ -19,8 +19,8 @@ internal val MAX_WAIT = 5.seconds
 private const val TITLE = "Unlock Norviq"
 
 /**
- * [LockState] decides, and this asks what has to be waited for: the user, and the storage. Only [LockState.open] and
- * [LockState.clear] open the app.
+ * [LockState] decides, and this asks what has to be waited for: the user, and the storage. Only [LockState.open],
+ * [LockState.clear] and a proof given to [LockState.whileAsking] open the app.
  */
 internal class AppLockManagerImpl(
     private val state: LockState,

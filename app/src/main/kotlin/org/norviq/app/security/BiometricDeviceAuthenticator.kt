@@ -36,11 +36,16 @@ internal val MAX_SILENCE = 2.seconds
  *
  * A question ends with the first of these: the user answers, the app is left, its screen goes (also when the phone is
  * turned or the language changes), or whoever asked stops waiting. Only the phone's own screen for the PIN, which it
- * has up to Android 10, may cover the app meanwhile.
+ * has up to Android 10, may cover the app meanwhile, until another screen of the app comes to the front.
  *
  * The library does not say which question a result is for. It gives it to whoever asked last, on a new screen too if
  * the old one was made anew. So there are two things here: the [Question] somebody waits for, and the [Prompt] the
- * library has still to report. As long as there is one of either, nothing else is asked.
+ * library has still to report, one for each screen. While somebody waits nobody else is asked, and while a prompt is
+ * not reported nobody is asked on its screen.
+ *
+ * With one exception, or a library that never reports would end it for good: [MAX_SILENCE] after the next question
+ * was asked, a prompt that is not a PIN screen is given up. If its result comes after all, on the same screen, it is
+ * taken for that of the question which is there by then.
  *
  * All of it happens on the main thread, whoever asks.
  */
@@ -50,6 +55,7 @@ internal class BiometricDeviceAuthenticator @Inject constructor(
     private val dispatchers: DispatcherProvider
 ) : DeviceAuthenticator {
     private class Screen(val activity: ComponentActivity, val launcher: AuthenticationResultLauncher) {
+        val store = activity.viewModelStore
         val isInSight get() = activity.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
     }
 
@@ -72,7 +78,11 @@ internal class BiometricDeviceAuthenticator @Inject constructor(
     /** The one that was used last is the last. */
     private val screens = mutableListOf<Screen>()
     private var question: Question? = null
-    private var prompt: Prompt? = null
+
+    /** What the library has still to report, by its [Prompt.store]. */
+    private val prompts = mutableMapOf<ViewModelStore, Prompt>()
+
+    private val screenToAskOn get() = screens.lastOrNull { it.isInSight }
 
     /** A phone with a screen lock can always be asked for that, whether or not it knows a finger or a face. */
     override fun availability(): Availability {
@@ -101,19 +111,20 @@ internal class BiometricDeviceAuthenticator @Inject constructor(
      * cannot be taken away, and may be open somewhere still and answer at any time.
      */
     private suspend fun isLastPromptOver(): Boolean {
-        val last = prompt ?: return true
+        val last = prompts[screenToAskOn?.store] ?: return true
         val isOver = withTimeoutOrNull(MAX_SILENCE) { last.isOver.await() } != null
         if (!isOver && !last.hasPinScreen) forget(last)
         return isOver
     }
 
     private suspend fun CoroutineScope.ask(mine: Question, title: String): DeviceAuthResult {
-        // Out of sight, the library would keep the question and ask it when the app is back.
-        val screen = screens.lastOrNull { it.isInSight } ?: return DeviceAuthResult.FAILED
-        val shown = Prompt(screen.activity.viewModelStore)
+        // Out of sight, the library would keep the question and ask it when the app is back. And it can be another
+        // screen by now than the one that was waited for.
+        val screen = screenToAskOn?.takeIf { it.store !in prompts } ?: return DeviceAuthResult.FAILED
+        val shown = Prompt(screen.store)
         mine.screen = screen
         mine.prompt = shown
-        prompt = shown
+        prompts[screen.store] = shown
         val request = biometricRequest(title, Biometric.Fallback.DeviceCredential) {
             setMinStrength(Biometric.Strength.Class2)
         }
@@ -139,7 +150,7 @@ internal class BiometricDeviceAuthenticator @Inject constructor(
     }
 
     private fun forget(over: Prompt) {
-        if (prompt === over) prompt = null
+        if (prompts[over.store] === over) prompts -= over.store
         over.isOver.complete(Unit)
     }
 
@@ -169,18 +180,27 @@ internal class BiometricDeviceAuthenticator @Inject constructor(
                 screens -= screen
                 screens += screen
                 if (shown?.isCovered == true) shown.isBack.complete(Unit)
+                // The PIN screen lies under this one now, and so does the screen that would hear of a return.
+                question?.takeIf { it.screen !== screen && it.prompt?.isCovered == true }
+                    ?.let { end(it, DeviceAuthResult.FAILED) }
             }
 
             Lifecycle.Event.ON_PAUSE -> shown?.isCovered = shown.hasPinScreen
 
-            Lifecycle.Event.ON_STOP -> if (shown?.hasPinScreen == false) end(asked, DeviceAuthResult.FAILED)
+            Lifecycle.Event.ON_STOP -> when (shown?.hasPinScreen) {
+                // It can have opened while the app was paused already.
+                true -> shown.isCovered = true
+
+                false -> end(asked, DeviceAuthResult.FAILED)
+
+                null -> Unit
+            }
 
             Lifecycle.Event.ON_DESTROY -> {
                 screens -= screen
                 if (asked != null) end(asked, DeviceAuthResult.FAILED)
                 // If it is made anew, the library goes on there. Otherwise nobody is left to report to.
-                val last = prompt?.takeIf { it.store === screen.activity.viewModelStore }
-                if (last != null && !screen.activity.isChangingConfigurations) forget(last)
+                if (!screen.activity.isChangingConfigurations) prompts[screen.store]?.let(::forget)
             }
 
             else -> Unit
@@ -189,19 +209,19 @@ internal class BiometricDeviceAuthenticator @Inject constructor(
 
     /**
      * [activity] opens a screen, which gives back a result unless the [requestCode] is below 0. One that does, while
-     * it is asked on, is the phone's own screen for the PIN: the library opens it up to Android 10, and nothing else
-     * of the app does meanwhile.
+     * the library has a prompt there, is the phone's own screen for the PIN: the library opens it up to Android 10, and
+     * nothing else of the app does meanwhile. The question can be over by then, just before.
      */
     @MainThread
     fun onScreenOpened(activity: ComponentActivity, requestCode: Int) {
         if (requestCode < 0) return
-        question?.takeIf { it.screen?.activity === activity }?.prompt?.hasPinScreen = true
+        prompts[activity.viewModelStore]?.hasPinScreen = true
     }
 
     /** What the library reports to [activity]: how its last prompt ended, whether or not somebody waits for that. */
     @MainThread
     fun onResult(activity: ComponentActivity, result: AuthenticationResult) {
-        val over = prompt?.takeIf { it.store === activity.viewModelStore } ?: return
+        val over = prompts[activity.viewModelStore] ?: return
         forget(over)
         question?.takeIf { it.prompt === over }?.answer?.complete(result.toDeviceAuthResult())
     }

@@ -7,6 +7,7 @@ import android.os.SystemClock
 import android.util.Log
 import android.view.Surface
 import android.view.accessibility.AccessibilityNodeInfo
+import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
 import dagger.hilt.android.EntryPointAccessors
@@ -19,6 +20,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assume.assumeNotNull
+import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Test
 import org.norviq.app.di.DebugDataGraph
@@ -42,6 +44,7 @@ import org.norviq.core.data.security.DeviceAuthenticator.Availability
 class DevicePromptSmokeTest {
     private val phone = InstrumentationRegistry.getInstrumentation().uiAutomation
     private val pin = InstrumentationRegistry.getArguments().getString("pin")
+    private val activity = "${app.packageName}/${MainActivity::class.java.name}"
     private val device = EntryPointAccessors.fromApplication<DebugDataGraph>(app).deviceAuthenticator()
 
     /** Up to Android 10 it is an activity of the settings, and stops ours. Later it is only drawn over the app. */
@@ -81,6 +84,10 @@ class DevicePromptSmokeTest {
     /** Asks, and waits until the prompt has taken the keys from the app and has drawn itself. */
     private fun ask(scenario: ActivityScenario<MainActivity>): Deferred<DeviceAuthResult> {
         waitUntil("The app is not in front") { scenario.hasFocus() }
+        return ask()
+    }
+
+    private fun ask(): Deferred<DeviceAuthResult> {
         val asked = MainScope().async { device.authenticate("Unlock Norviq") }
         waitUntil("No prompt") { focus().let { "null" !in it && "MainActivity" !in it } }
         SystemClock.sleep(SETTLE_MILLIS)
@@ -95,7 +102,6 @@ class DevicePromptSmokeTest {
     )
 
     private fun tapIcon() {
-        val activity = "${app.packageName}/${MainActivity::class.java.name}"
         shell(
             "am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -f 0x10200000 -n $activity"
         )
@@ -148,12 +154,42 @@ class DevicePromptSmokeTest {
             tapIcon()
             SystemClock.sleep(SETTLE_MILLIS)
             Log.i("DevicePrompt", "Back in the app: ended ${asked.isCompleted}, ${focus()}")
-            if (!asked.isCompleted && "MainActivity" !in focus()) typePin()
-            runBlocking { withTimeout(WAIT_MILLIS) { asked.await() } }
+            val isStillThere = !asked.isCompleted && "MainActivity" !in focus()
+            if (isStillThere) typePin()
+            assertEnds(if (isStillThere) AUTHENTICATED else FAILED, asked)
 
             val next = ask(scenario)
             typePin()
             assertEnds(AUTHENTICATED, next)
+        }
+    }
+
+    /** As a store or a notification opens the app: not as the icon does, so there is a second one, over the first. */
+    @Test
+    fun aSecondScreenOverThePinScreenCanAskAndTheFirstOneAfterIt() {
+        assumeTrue(hasPinScreen)
+        launchAsIcon().use { first ->
+            val asked = ask(first)
+            shell("input keyevent KEYCODE_HOME")
+            SystemClock.sleep(SETTLE_MILLIS)
+            assertFalse(asked.isCompleted)
+
+            shell("am start -W -n $activity")
+            assertEnds(FAILED, asked)
+            waitUntil("No second screen") { "MainActivity" in focus() }
+            assertEquals("Under the PIN screen", Lifecycle.State.CREATED, first.state)
+            val next = ask()
+            typePin()
+            assertEnds(AUTHENTICATED, next)
+
+            waitUntil("The second screen is not in front") { "MainActivity" in focus() }
+            shell("input keyevent KEYCODE_BACK")
+            waitUntil("The first PIN screen is gone") { "ConfirmLockPassword" in focus() }
+            Log.i("DevicePrompt", "Back from the second screen: ${focus()}")
+            typePin()
+            val last = ask(first)
+            typePin()
+            assertEnds(AUTHENTICATED, last)
         }
     }
 

@@ -87,17 +87,28 @@ internal class LockState(private val storage: LockStorage, sinceBoot: () -> Dura
     /**
      * What [ask] gives, which asks the user. If there is a question already, [ask] is left out for [ifBusy].
      *
-     * If the answer [isProof] of who the user is, and does not open the lock itself, the time that it took is no
-     * absence of an open app: the phone can have a screen of its own for the PIN.
+     * If the answer [isProof] of who the user is, for something else than the lock, the time that it took is no
+     * absence: the phone can have a screen of its own for the PIN. So the absence begins anew, and a lock that has gone
+     * up during the question is opened. One that was up before stays, and so does that of a session that began later.
      */
     suspend fun <T> whileAsking(ifBusy: T, isProof: (T) -> Boolean = { false }, ask: suspend () -> T): T {
         val mine = Any()
-        val isFirst = synchronized(monitor) { (question == null).also { if (it) question = mine } }
+        var before: Lock? = null
+        val isFirst = synchronized(monitor) {
+            before = lock
+            (question == null).also { if (it) question = mine }
+        }
         if (!isFirst) return ifBusy
         try {
             val answer = ask()
             synchronized(monitor) {
-                if (question === mine && lock == null && isProof(answer)) absence.beginAnew()
+                if (question === mine && isProof(answer)) {
+                    if (lock == null) {
+                        absence.beginAnew()
+                    } else if (lock !== before) {
+                        open()
+                    }
+                }
             }
             return answer
         } finally {

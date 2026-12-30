@@ -37,6 +37,15 @@ class AppLockAwayTest {
         assertFalse("Open, for now", app.isLocked.value)
     }
 
+    /** The settings ask, and wait for what the user does. */
+    private fun AppLockManager.askForSomethingElse(): CompletableDeferred<DeviceAuthResult> {
+        val answer = CompletableDeferred<DeviceAuthResult>()
+        phone.device.answer = answer::await
+        phone.test.launch { authenticateDevice("title") }
+        phone.test.runCurrent()
+        return answer
+    }
+
     /** An absence that begins at the end of [openWhileAway], as this process and the next one judge it. */
     private suspend fun FakePhone.assertAbsenceBegins(openedWhileAway: suspend () -> AppLockManager) {
         mapOf(9.hours to LOCKED, 30.seconds + 1.milliseconds to LOCKED, 30.seconds to NOT_REQUIRED).forEach {
@@ -120,6 +129,83 @@ class AppLockAwayTest {
 
         assertTrue(app.isLocked.value)
         assertNull(preferences.leftAt)
+    }
+
+    /** The session has ended meanwhile, so it is a proof for nobody who is here now. */
+    @Test
+    fun aProofForAnEarlierSessionBeginsNoAbsenceAnew() = test {
+        val app = startOpen()
+        val answer = app.askForSomethingElse()
+        app.beAwayFor(20.seconds)
+        app.onDidInvalidate()
+        answer.complete(AUTHENTICATED)
+        test.runCurrent()
+        device.answer = { FAILED }
+        wait(11.seconds)
+
+        assertEquals(LOCKED, app.comeBack())
+    }
+
+    /** Up to Android 10 the answer of the PIN screen comes only after the return, which has locked the app by then. */
+    @Test
+    fun aProofOpensTheLockThatWentUpDuringTheQuestion() = test {
+        val app = startOpen()
+        val answer = app.askForSomethingElse()
+        app.beAwayFor(34.seconds)
+        assertEquals(LOCKED, app.comeBack())
+        assertEquals("Not asked twice", 1, device.asked.size)
+
+        answer.complete(AUTHENTICATED)
+        test.runCurrent()
+
+        assertFalse(app.isLocked.value)
+        app.beAwayFor(30.seconds + 1.milliseconds)
+        device.answer = { FAILED }
+        assertEquals("And it locks again", LOCKED, app.comeBack())
+    }
+
+    @Test
+    fun withoutAProofTheLockThatWentUpDuringTheQuestionStays() = test {
+        listOf(FAILED, UNAVAILABLE).forEach { result ->
+            val app = startOpen()
+            val answer = app.askForSomethingElse()
+            app.beAwayFor(34.seconds)
+            app.comeBack()
+
+            answer.complete(result)
+            test.runCurrent()
+
+            assertTrue("$result", app.isLocked.value)
+        }
+    }
+
+    /** It was asked for something else, and whoever asked knew that the app was locked. */
+    @Test
+    fun aProofForSomethingElseDoesNotOpenALockThatWasUpBefore() = test {
+        val app = startLocked()
+        val answer = app.askForSomethingElse()
+        app.beAwayFor(34.seconds)
+        app.comeBack()
+
+        answer.complete(AUTHENTICATED)
+        test.runCurrent()
+
+        assertTrue(app.isLocked.value)
+    }
+
+    @Test
+    fun aProofForAnEarlierSessionDoesNotOpenTheLockOfTheNext() = test {
+        val app = startOpen()
+        val answer = app.askForSomethingElse()
+        app.beAwayFor(34.seconds)
+        app.onDidInvalidate()
+        device.answer = { FAILED }
+        assertEquals(LOCKED, app.comeBack())
+
+        answer.complete(AUTHENTICATED)
+        test.runCurrent()
+
+        assertTrue(app.isLocked.value)
     }
 
     @Test

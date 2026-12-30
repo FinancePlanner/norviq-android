@@ -381,6 +381,37 @@ class BiometricDeviceAuthenticatorTest {
         screen.pause().stop().destroy()
     }
 
+    /** Side by side, both are in sight, and so is the prompt. */
+    @Test
+    fun usingAnotherScreenDoesNotEndTheQuestion() = test.runTest {
+        val first = open()
+        val second = open()
+        val asked = ask()
+
+        second.pause()
+        first.pause().resume()
+
+        assertWaits(asked)
+        device.onResult(second.get(), YES)
+        assertEnds(AUTHENTICATED, asked)
+    }
+
+    /** Nobody is left who could report it. */
+    @Test
+    fun theEndOfAScreenEndsTheWaitForItsLastPrompt() = test.runTest {
+        val first = open()
+        val second = open()
+        ask().cancel()
+        val next = ask()
+        assertEquals(1, second.get().library.requests.size)
+
+        second.pause().stop().destroy()
+
+        assertWaits(next)
+        assertEquals("Asked at once", 1, first.get().library.requests.size)
+        next.cancel()
+    }
+
     /** Up to Android 10 the PIN has a screen of its own. */
     @Test
     fun thePhonesOwnPinScreenDoesNotEndTheQuestion() = test.runTest {
@@ -436,6 +467,103 @@ class BiometricDeviceAuthenticatorTest {
         assertWaits(last)
         assertEquals(2, screen.get().library.requests.size)
         last.cancel()
+    }
+
+    /** Nothing tells of a pause then: the app has been paused already. */
+    @Test
+    fun aPinScreenThatOpensOverAPausedScreenIsComeBackFromToo() = test.runTest {
+        val screen = open().pause()
+        val asked = ask()
+        device.onScreenOpened(screen.get(), PIN_SCREEN)
+        screen.stop().start().resume()
+
+        advanceTimeBy(MAX_SILENCE)
+
+        assertEnds(FAILED, asked)
+    }
+
+    /**
+     * The user has left the PIN screen where it was, and something has opened the app once more, over it. The first
+     * screen hears nothing of that.
+     */
+    @Test
+    fun aPinScreenUnderAnotherScreenOfTheAppDoesNotStandInItsWay() = test.runTest {
+        val first = open()
+        val asked = ask()
+        device.onScreenOpened(first.get(), PIN_SCREEN)
+        first.pause().stop()
+
+        val second = open()
+
+        assertEnds(FAILED, asked)
+        val next = ask()
+        assertEquals("Asked at once", 1, second.get().library.requests.size)
+        device.onResult(first.get(), YES)
+        assertWaits(next)
+        device.onResult(second.get(), YES)
+        assertEnds(AUTHENTICATED, next)
+    }
+
+    /** Its PIN screen lies over it, and may be answered or not. */
+    @Test
+    fun backOnTheFirstScreenTheUserCanBeAskedOnceItsPinScreenHasAnswered() = test.runTest {
+        val first = open()
+        val asked = ask()
+        device.onScreenOpened(first.get(), PIN_SCREEN)
+        first.pause().stop()
+        val second = open()
+        assertEnds(FAILED, asked)
+        second.pause().stop().destroy()
+        first.start().resume()
+
+        val early = ask()
+        advanceTimeBy(MAX_SILENCE)
+        assertEnds(FAILED, early)
+        assertEquals("Its yes could be taken for one to this", 1, first.get().library.requests.size)
+
+        device.onResult(first.get(), YES)
+        val next = ask()
+        assertWaits(next)
+        assertEquals(2, first.get().library.requests.size)
+        device.onResult(first.get(), YES)
+        assertEnds(AUTHENTICATED, next)
+    }
+
+    /** While somebody waits for the last prompt of one screen, another one comes that has not reported either. */
+    @Test
+    fun aScreenThatComesMeanwhileIsNotAskedOnBeforeItsLastPromptIsOver() = test.runTest {
+        val first = open()
+        ask()
+        device.onScreenOpened(first.get(), PIN_SCREEN)
+        first.pause().stop()
+        val second = open()
+        runCurrent()
+        ask().cancel()
+        val next = ask()
+        second.pause().stop()
+        first.start().resume()
+
+        device.onResult(second.get(), TAKEN_AWAY)
+
+        assertEnds(FAILED, next)
+        assertEquals(1, first.get().library.requests.size)
+    }
+
+    /** The question was over just before, and the PIN screen comes all the same. It cannot be taken away. */
+    @Test
+    fun aPinScreenThatOpensAfterItsQuestionIsNotGivenUpEither() = test.runTest {
+        val screen = open().get()
+        ask().cancel()
+        runCurrent()
+        device.onScreenOpened(screen, PIN_SCREEN)
+
+        repeat(2) {
+            val next = ask()
+            advanceTimeBy(MAX_SILENCE)
+            assertEnds(FAILED, next)
+        }
+
+        assertEquals(1, screen.library.requests.size)
     }
 
     /** A question can come between the two, and the PIN screen opens while the app itself is still coming up. */
