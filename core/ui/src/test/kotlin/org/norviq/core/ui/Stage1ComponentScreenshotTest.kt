@@ -72,6 +72,15 @@ class Stage1ComponentScreenshotTest : ComposeTest() {
     @Config(qualifiers = NARROW)
     fun stepScaffoldNarrow() = captureNarrow("step_scaffold", fill = true) { Scaffold() }
 
+    /** The head of the content, which the banner above lies over. */
+    @Test
+    fun stepScaffoldWithoutABanner() = capture("step_scaffold_no_banner", fill = true) { Scaffold(banner = null) }
+
+    @Test
+    @Config(qualifiers = NARROW)
+    fun stepScaffoldWithoutABannerNarrow() =
+        captureNarrow("step_scaffold_no_banner", fill = true) { Scaffold(banner = null) }
+
     @Test
     fun pageHeader() = capture("page_header") { PageHeaders() }
 
@@ -103,7 +112,8 @@ class Stage1ComponentScreenshotTest : ComposeTest() {
     private fun PrimaryButtons() {
         OnboardingPrimaryButton("Get started", onClick = {}, showsArrow = true)
         OnboardingPrimaryButton("Save my starter plan", onClick = {}, enabled = false)
-        OnboardingPrimaryButton("Save my starter plan", onClick = {}, loading = true)
+        // A button that waits has no arrow, also if it has one otherwise.
+        OnboardingPrimaryButton("Save my starter plan", onClick = {}, loading = true, showsArrow = true)
     }
 
     @Composable
@@ -118,7 +128,9 @@ class Stage1ComponentScreenshotTest : ComposeTest() {
     }
 
     @Composable
-    private fun Scaffold() {
+    private fun Scaffold(
+        banner: ToastMessage? = ToastMessage(UiText.Raw("Two holdings imported."), ToastStyle.SUCCESS)
+    ) {
         OnboardingStepScaffold(
             title = "Import Stocks",
             icon = Ds.drawable.ds_ic_info,
@@ -126,7 +138,7 @@ class Stage1ComponentScreenshotTest : ComposeTest() {
             primaryActionTitle = "Continue",
             onPrimaryAction = {},
             showsArrow = true,
-            banner = ToastMessage(UiText.Raw("Two holdings imported."), ToastStyle.SUCCESS)
+            banner = banner
         ) {
             OnboardingQuestionHeader("Wealth · Import", "Add your holdings", subtitle = "Type them or connect.")
             OnboardingStepCard(Modifier.fillMaxWidth()) { Text("VTI") }

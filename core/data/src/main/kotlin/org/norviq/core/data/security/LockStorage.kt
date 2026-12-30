@@ -16,7 +16,8 @@ import org.norviq.core.datastore.TimeOfLeaving
  *
  * Nobody waits for a change. But each has asked for its turn when the call returns, which is why it starts
  * undispatched. So the changes are made in the order of the calls, however slow the storage is, and none of a session
- * comes after those of the next. [askForBootCount] is no change: it takes no turn and starts on a thread of its own.
+ * comes after those of the next. [askForBootCount] is no change: it takes no turn and does not start on the caller's
+ * thread.
  */
 internal class LockStorage(
     private val preferences: AppLockPreferences,

@@ -191,6 +191,22 @@ class Stage1ComponentTest : ComposeTest() {
     }
 
     @Test
+    fun aTextOfAViewModelIsReadOnAScreen() {
+        show { Text(UiText.Res(R.string.arg_s_plan, listOf("Ana")).asString()) }
+
+        compose.onNodeWithText("Ana's plan").assertIsDisplayed()
+    }
+
+    @Test
+    fun nothingCoversAScreenUnlessTheAppSaysSo() {
+        var covered: Boolean? = null
+
+        show { covered = LocalAppCovered.current }
+
+        compose.runOnIdle { assertEquals(false, covered) }
+    }
+
+    @Test
     fun aButtonNamesNoPictureOfItsOwn() {
         show { OnboardingPrimaryButton("Get started", onClick = {}, showsArrow = true) }
 

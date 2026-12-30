@@ -88,7 +88,8 @@ class Stage1ComponentTest : ComposeTest() {
     @Test
     fun aCancelledPressComesBackToo() {
         val source = MutableInteractionSource()
-        show { Box(Modifier.testTag("card").pressable(source).size(100.dp)) }
+        // The clickable makes the bounds those of what is inside the layer. Without it they never change.
+        show { Box(Modifier.testTag("card").pressable(source).clickable {}.size(100.dp)) }
         val press = PressInteraction.Press(Offset.Zero)
         val widthOf = { compose.onNodeWithTag("card").getBoundsInRoot().run { right - left }.value }
 

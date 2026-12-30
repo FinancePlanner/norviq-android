@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The Apple mark, drawn by hand: iOS has it from the system, not as a file. Tinted where it is drawn. -->
+<!-- The Apple mark, its path written from memory of the widely seen shape. iOS has it from the system, not as a file,
+     and this is not the artwork that Apple publishes. Tinted where it is drawn. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
