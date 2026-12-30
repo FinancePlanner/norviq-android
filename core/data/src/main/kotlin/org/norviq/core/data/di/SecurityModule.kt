@@ -1,24 +1,25 @@
 package org.norviq.core.data.di
 
-import android.os.SystemClock
+import android.content.Context
 import android.util.Log
 import dagger.Binds
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
+import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import dagger.multibindings.IntoSet
 import java.security.SecureRandom
 import javax.inject.Singleton
-import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CoroutineScope
-import org.norviq.core.common.NowProvider
 import org.norviq.core.data.auth.SessionLifecycleObserver
 import org.norviq.core.data.security.AppLockManager
 import org.norviq.core.data.security.AppLockManagerImpl
+import org.norviq.core.data.security.BootClock
 import org.norviq.core.data.security.DeviceAuthenticator
 import org.norviq.core.data.security.LockState
 import org.norviq.core.data.security.LockStorage
+import org.norviq.core.data.security.PhoneBootClock
 import org.norviq.core.data.security.SecurityCodeAttemptLimiter
 import org.norviq.core.data.security.SecurityCodeAttemptLimiterImpl
 import org.norviq.core.data.security.SecurityCodeManager
@@ -64,13 +65,16 @@ internal interface SecurityModule {
             SecurityCodeAttemptLimiterImpl(preferences)
 
         @Provides
+        fun bootClock(@ApplicationContext context: Context): BootClock = PhoneBootClock(context.contentResolver)
+
+        @Provides
         @Singleton
         fun lockStorage(
             preferences: AppLockPreferences,
             attempts: SecurityCodeAttemptLimiter,
-            now: NowProvider,
+            clock: BootClock,
             @DataScope scope: CoroutineScope
-        ): LockStorage = LockStorage(preferences, attempts, now, scope) { Log.w("AppLock", it) }
+        ): LockStorage = LockStorage(preferences, attempts, clock, scope) { Log.w("AppLock", it) }
 
         @Provides
         @Singleton
@@ -78,12 +82,12 @@ internal interface SecurityModule {
             storage: LockStorage,
             device: DeviceAuthenticator,
             securityCode: SecurityCodeManager,
+            clock: BootClock,
             @DataScope scope: CoroutineScope
         ): AppLockManagerImpl {
             val log: (String) -> Unit = { Log.w("AppLock", it) }
-            // Not nanoTime, which stands still while the phone sleeps.
-            val state = LockState(storage) { SystemClock.elapsedRealtime().milliseconds }
-            return AppLockManagerImpl(state, storage, UnlockMethods(device, securityCode, log), scope, log)
+            val methods = UnlockMethods(device, securityCode, log)
+            return AppLockManagerImpl(LockState(storage, clock::sinceBoot), storage, methods, scope, log)
         }
     }
 }

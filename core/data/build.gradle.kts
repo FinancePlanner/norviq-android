@@ -23,4 +23,9 @@ dependencies {
     testImplementation(libs.okhttp.mockwebserver)
     // For android.net.Uri.
     testImplementation(libs.robolectric)
+
+    // Only an emulator or a phone counts its starts.
+    androidTestImplementation(libs.androidx.test.monitor)
+    androidTestImplementation(libs.junit4)
+    androidTestRuntimeOnly(libs.androidx.test.runner)
 }

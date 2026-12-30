@@ -1,9 +1,6 @@
 package org.norviq.core.data.security
 
-import java.time.Duration as JavaDuration
 import kotlin.time.Duration
-import kotlin.time.toJavaDuration
-import kotlin.time.toKotlinDuration
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.currentCoroutineContext
@@ -11,8 +8,8 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import org.norviq.core.common.NowProvider
 import org.norviq.core.datastore.AppLockPreferences
+import org.norviq.core.datastore.TimeOfLeaving
 
 /**
  * What the lock leaves for the next process.
@@ -24,7 +21,7 @@ import org.norviq.core.datastore.AppLockPreferences
 internal class LockStorage(
     private val preferences: AppLockPreferences,
     private val attempts: SecurityCodeAttemptLimiter,
-    private val now: NowProvider,
+    private val clock: BootClock,
     /** Has no handler for an exception, so none may get there: it would end the app. */
     private val scope: CoroutineScope,
     /** Told the class of an error, never a time or a count. */
@@ -33,9 +30,17 @@ internal class LockStorage(
     /** Whoever asks first is served first. */
     private val turn = Mutex()
 
-    fun saveTimeOfLeaving(ago: Duration) {
-        val time = now.now() - ago.toJavaDuration()
-        change("Time of leaving not saved") { turn.withLock { preferences.setBackgroundedAt(time) } }
+    /** The app was left [sinceBoot], as [BootClock] has it. */
+    fun saveTimeOfLeaving(sinceBoot: Duration) = change("Time of leaving not saved") {
+        turn.withLock {
+            val bootCount = clock.bootCount()
+            // Not known, a time says nothing, and neither does that of an earlier leaving.
+            if (bootCount == null) {
+                preferences.clear()
+            } else {
+                preferences.setBackgroundedAt(TimeOfLeaving(bootCount, sinceBoot))
+            }
+        }
     }
 
     fun forgetTimeOfLeaving() = change("Time of leaving not forgotten") { turn.withLock { preferences.clear() } }
@@ -43,12 +48,14 @@ internal class LockStorage(
     fun resetAttempts() = change("Wrong codes not reset") { attempts.reset() }
 
     /**
-     * Whether the app was left so short a time ago that its end was not noticed. The clock can have been set back, so a
-     * time that is still to come says nothing.
+     * Whether the app was left so short a time ago that its end was not noticed.
+     *
+     * Only for as long as the phone runs: its time begins anew with every start, so what was saved before the last one
+     * says nothing, and neither does anything if Android does not tell one start from the next.
      */
     suspend fun wasLeftJustNow(): Boolean {
         val left = turn.withLock { preferences.backgroundedAt() } ?: return false
-        return JavaDuration.between(left, now.now()).toKotlinDuration() in Duration.ZERO..GRACE
+        return left.bootCount == clock.bootCount() && clock.sinceBoot() - left.sinceBoot in Duration.ZERO..GRACE
     }
 
     @Suppress("TooGenericExceptionCaught")

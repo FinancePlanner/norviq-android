@@ -1,10 +1,10 @@
 package org.norviq.core.data.security
 
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
-import kotlin.time.toJavaDuration
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
@@ -137,15 +137,23 @@ class AppLockManagerImplTest {
 
     @Test
     fun aStartIsLockedUnlessTheAppWasLeftJustNow() = test {
-        // How long ago, or null if nobody knows. A time to come means that the clock was set back.
-        val absences = mapOf(null to true, 10 to false, 30 to false, 31 to true, 45 to true, -1 to true)
-        absences.forEach { (seconds, isLocked) ->
-            preferences.leftAt = seconds?.let { time - it.seconds.toJavaDuration() }
+        // How long ago, or null if nobody knows. One that is still to come is not of this start of the phone.
+        val absences = mapOf(
+            null to true,
+            Duration.ZERO to false,
+            10.seconds to false,
+            30.seconds to false,
+            30.seconds + 1.milliseconds to true,
+            45.seconds to true,
+            (-1).milliseconds to true
+        )
+        absences.forEach { (ago, isLocked) ->
+            preferences.leftAt = ago?.let(::leftBefore)
             val app = start()
 
             app.lockAtLaunch(hasRestoredSession = true, isEnabled = true)
 
-            assertEquals("Left $seconds s ago", isLocked, app.isLocked.value)
+            assertEquals("Left $ago ago", isLocked, app.isLocked.value)
         }
         assertEquals(emptyList<String>(), device.asked)
     }
@@ -299,19 +307,6 @@ class AppLockManagerImplTest {
 
         app.beAwayFor(45.seconds)
         assertEquals("The next one is", LOCKED, app.comeBack())
-    }
-
-    /** With the clock of the phone alone, half an hour would be ten seconds here. */
-    @Test
-    fun settingTheClockBackDoesNotShortenAnAbsence() = test {
-        val app = startOpen()
-        app.appDidEnterBackground()
-        wait(1.hours)
-        time -= (1.hours - 10.seconds).toJavaDuration()
-
-        app.comeBack()
-
-        assertTrue(app.isLocked.value)
     }
 
     @Test

@@ -94,6 +94,6 @@ internal class Absence(private val storage: LockStorage, private val sinceBoot: 
     fun save() {
         if (!isSaved) return
         val end = locksAfter.takeIf { isAway && !isTrip }
-        if (end == null) storage.forgetTimeOfLeaving() else storage.saveTimeOfLeaving(GRACE - (end - sinceBoot()))
+        if (end == null) storage.forgetTimeOfLeaving() else storage.saveTimeOfLeaving(end - GRACE)
     }
 }

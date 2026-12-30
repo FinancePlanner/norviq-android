@@ -1,9 +1,9 @@
 package org.norviq.core.data.security
 
 import java.io.IOException
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.seconds
-import kotlin.time.toJavaDuration
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -115,7 +115,7 @@ class AppLockDoubtTest {
 
     @Test
     fun aStorageThatFailsOpensNothing() = test {
-        preferences.leftAt = time
+        preferences.leftAt = leftBefore(Duration.ZERO)
         preferences.during = { throw IOException("private") }
         code.during = { throw IllegalStateException("private") }
         listOf(Availability.AVAILABLE, Availability.NO_CREDENTIAL).forEach {
@@ -151,7 +151,7 @@ class AppLockDoubtTest {
 
     @Test
     fun aStartThatIsCalledOffIsLocked() = test {
-        preferences.leftAt = time
+        preferences.leftAt = leftBefore(Duration.ZERO)
         preferences.during = { hang() }
         val app = start()
         val call = test.launch { app.lockAtLaunch(hasRestoredSession = true, isEnabled = true) }
@@ -209,7 +209,7 @@ class AppLockDoubtTest {
     /** Or whoever starts the app and leaves at once would find it open. */
     @Test
     fun leavingDuringTheStartDoesNotReplaceTheTimeOfTheLastProcess() = test {
-        preferences.leftAt = time - 60.seconds.toJavaDuration()
+        preferences.leftAt = leftBefore(60.seconds)
         val app = start()
         app.beAwayFor(1.seconds)
         app.appDidBecomeActive(isAuthenticated = null, isEnabled = true)
@@ -224,7 +224,7 @@ class AppLockDoubtTest {
     /** The saved time can say that this is a return, and then the app was away again for longer. */
     @Test
     fun aLongAbsenceDuringTheStartLocks() = test {
-        preferences.leftAt = time
+        preferences.leftAt = leftBefore(Duration.ZERO)
         val reading = CompletableDeferred<Unit>()
         preferences.during = { if (it == "read") withContext(NonCancellable) { reading.await() } }
         val app = start()
@@ -298,7 +298,7 @@ class AppLockDoubtTest {
     fun onAnyThreadsThereIsOneQuestion() {
         // Virtual time has one thread. This is about the steps of the state, which wait for nothing.
         repeat(50) { _ ->
-            val storage = LockStorage(phone.preferences, phone.limiter(), { phone.time }, TestScope(), phone.log::add)
+            val storage = phone.storage(phone.limiter(), TestScope())
             val state = LockState(storage) { 1.seconds }
             state.beginLaunch()
             state.endLaunch(isOpen = false)
@@ -408,7 +408,7 @@ class AppLockDoubtTest {
         test.runCurrent()
         assertEquals(listOf("forget", "left"), preferences.changes.filter { it == "forget" || it == "left" })
         assertEquals(listOf("reset", "wrong", "wrong"), preferences.changes - listOf("forget", "left"))
-        assertEquals(time, preferences.leftAt)
+        assertEquals(leftBefore(Duration.ZERO), preferences.leftAt)
     }
 
     @Test

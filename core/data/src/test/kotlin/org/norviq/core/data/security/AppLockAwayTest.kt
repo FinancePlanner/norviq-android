@@ -4,7 +4,6 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
-import kotlin.time.toJavaDuration
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
@@ -352,32 +351,74 @@ class AppLockAwayTest {
         assertNull(preferences.leftAt)
     }
 
-    /** With the time still there, the app could be ended, the clock set, and the lock would be gone. */
-    @Test
-    fun aLockedAppCannotBeOpenedWithTheClock() = test {
-        val left = time
-        startLocked()
-        test.runCurrent()
-
-        time = left + 10.seconds.toJavaDuration()
+    /** Starts the app in a new process, and says whether that is locked. */
+    private suspend fun FakePhone.startsLocked(): Boolean {
         val next = start()
         next.lockAtLaunch(hasRestoredSession = true, isEnabled = true)
-        assertTrue(next.isLocked.value)
+        return next.isLocked.value
     }
 
-    /** The start itself can find that out as well. */
+    /**
+     * Whoever has the phone can end the app and start it again, and can start the phone again too. The time since then
+     * comes by the time of leaving once more. No clock that they can set is asked: see `AppLockPreferencesTest`.
+     */
     @Test
-    fun aStartThatLocksForgetsTheTimeToo() = test {
-        val left = time
-        preferences.leftAt = left
-        wait(45.seconds)
-        start().lockAtLaunch(hasRestoredSession = true, isEnabled = true)
+    fun aRestartOfThePhoneLocks() = test {
+        val leaves = listOf<suspend FakePhone.() -> Unit>(
+            { startOpen().appDidEnterBackground() },
+            { startLocked() }
+        )
+        leaves.forEachIndexed { i, leave ->
+            // As long after the start as the app was left after the one before, and some seconds more.
+            listOf(5.seconds, 1.hours, 1.hours + 10.seconds, 1.hours + 55.seconds).forEach {
+                sinceBoot = 1.hours
+                leave()
+                test.runCurrent()
+                restart()
+                wait(it)
+
+                assertTrue("$i, $it after the start", startsLocked())
+            }
+        }
+    }
+
+    @Test
+    fun anAppThatWasLeftOpenCannotBeOpenedLater() = test {
+        startOpen().beAwayFor(45.seconds)
         test.runCurrent()
 
-        time = left + 10.seconds.toJavaDuration()
-        val next = start()
-        next.lockAtLaunch(hasRestoredSession = true, isEnabled = true)
+        assertTrue(startsLocked())
+        test.runCurrent()
+        assertNull("The start itself has found that out", preferences.leftAt)
+    }
 
-        assertTrue(next.isLocked.value)
+    /** One start of the phone cannot be told from another then. */
+    @Test
+    fun withoutABootCountAStartIsLocked() = test {
+        val left = leftBefore(10.seconds)
+        mapOf("then" to (null to left.bootCount), "now" to (left.bootCount to null), "ever" to (null to null)).forEach {
+            preferences.leftAt = left
+            bootCount = it.value.first
+            sinceBoot = left.sinceBoot
+            startOpen().appDidEnterBackground()
+            test.runCurrent()
+            bootCount = it.value.second
+            wait(10.seconds)
+
+            assertTrue("Not known ${it.key}", startsLocked())
+        }
+    }
+
+    /** Nor does a time of an earlier leaving stay, which is not that of this one. */
+    @Test
+    fun withoutABootCountNoTimeIsSaved() = test {
+        val app = startOpen()
+        preferences.leftAt = leftBefore(1.seconds)
+        bootCount = null
+
+        app.appDidEnterBackground()
+        test.runCurrent()
+
+        assertNull(preferences.leftAt)
     }
 }

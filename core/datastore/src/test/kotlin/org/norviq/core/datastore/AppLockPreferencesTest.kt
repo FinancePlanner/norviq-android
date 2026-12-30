@@ -2,9 +2,12 @@ package org.norviq.core.datastore
 
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.edit
 import java.io.IOException
-import java.time.Instant
 import java.util.concurrent.CopyOnWriteArrayList
+import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.nanoseconds
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.Flow
@@ -29,7 +32,7 @@ private const val CODES = 100
 class AppLockPreferencesTest {
     @get:Rule
     internal val fixture = StoreFileFixture("app_lock.preferences_pb")
-    private val left = Instant.ofEpochSecond(1_800_000_000)
+    private val left = TimeOfLeaving(bootCount = 7, sinceBoot = 1.hours)
 
     /** As a new process makes it. */
     private fun start(): AppLockPreferences =
@@ -105,9 +108,36 @@ class AppLockPreferencesTest {
     /** The app was left at that time or later, never earlier. */
     @Test
     fun aTimeIsKeptToTheMillisecond() = start().run {
-        setBackgroundedAt(left.plusNanos(123_999_999))
+        setBackgroundedAt(left.copy(sinceBoot = 1.hours + 123_999_999.nanoseconds))
 
-        assertEquals(left.plusMillis(123), backgroundedAt())
+        assertEquals(left.copy(sinceBoot = 1.hours + 123.milliseconds), backgroundedAt())
+    }
+
+    /** What the clock of the phone showed is not among it, for that can be set. */
+    @Test
+    fun ofTheTimeOfLeavingThereIsTheStartOfThePhoneAndTheTimeSinceThen() {
+        fun inTheFile() = fixture.run { fixture.openPreferences(APP_LOCK).saved().asMap().mapKeys { it.key.name } }
+        start().run { setBackgroundedAt(left) }
+
+        val saved = inTheFile()
+        start().run { clear() }
+
+        assertEquals(
+            mapOf<String, Any>("app_lock_left_boot_count" to 7, "app_lock_left_since_boot_millis" to 3_600_000L),
+            saved
+        )
+        assertEquals("Both are forgotten", emptyMap<String, Any>(), inTheFile())
+    }
+
+    /** One without the other says nothing. */
+    @Test
+    fun halfATimeOfLeavingIsNone() = listOf("app_lock_left_boot_count", "app_lock_left_since_boot_millis").forEach {
+        start().run { setBackgroundedAt(left) }
+        fixture.run {
+            fixture.openPreferences(APP_LOCK).edit { all -> all -= all.asMap().keys.single { key -> key.name == it } }
+        }
+
+        start().run { assertNull("Without $it", backgroundedAt()) }
     }
 
     @Test

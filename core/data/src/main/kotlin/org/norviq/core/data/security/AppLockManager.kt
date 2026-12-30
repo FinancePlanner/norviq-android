@@ -28,7 +28,7 @@ interface AppLockManager {
     /**
      * Decides whether the app starts locked. The first call of a process counts, and later ones only wait until it is
      * decided. A process that starts within 30 seconds after the app was left is no start but a return, and is not
-     * locked.
+     * locked, unless the phone was started in between.
      *
      * No screen of the user may be shown before this has returned: until then [isLocked] is not decided.
      */

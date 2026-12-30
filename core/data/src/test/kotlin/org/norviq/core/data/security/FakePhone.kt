@@ -1,14 +1,13 @@
 package org.norviq.core.data.security
 
-import java.time.Instant
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.seconds
-import kotlin.time.toJavaDuration
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.TestScope
-import org.norviq.core.common.NowProvider
 import org.norviq.core.datastore.AppLockPreferences
+import org.norviq.core.datastore.TimeOfLeaving
 
 /** In memory. */
 internal class FakeAppLockPreferences : AppLockPreferences {
@@ -17,18 +16,18 @@ internal class FakeAppLockPreferences : AppLockPreferences {
 
     /** What was changed, in this order. */
     val changes = mutableListOf<String>()
-    var leftAt: Instant? = null
+    var leftAt: TimeOfLeaving? = null
     var wrongCodes = 0
     override val biometricLockEnabled = MutableStateFlow(true)
 
     override suspend fun setBiometricLockEnabled(enabled: Boolean) = error("Not up to the lock")
 
-    override suspend fun backgroundedAt(): Instant? {
+    override suspend fun backgroundedAt(): TimeOfLeaving? {
         during("read")
         return leftAt
     }
 
-    override suspend fun setBackgroundedAt(time: Instant) = change("left") { leftAt = time }
+    override suspend fun setBackgroundedAt(time: TimeOfLeaving) = change("left") { leftAt = time }
 
     override suspend fun failedCodeAttempts(): Int = wrongCodes
 
@@ -102,23 +101,40 @@ internal class FakePhone {
     val device = FakeDevice()
     val log = mutableListOf<String>()
 
-    /** What the clock of the phone shows. The user can set it. */
-    var time: Instant = Instant.ofEpochSecond(1_800_000_000)
-    private var sinceBoot = 1.hours
+    /** How often it was started. Null if it does not say. */
+    var bootCount: Int? = 7
+    var sinceBoot = 1.hours
+
+    private val clock = object : BootClock {
+        override fun sinceBoot() = this@FakePhone.sinceBoot
+
+        override fun bootCount() = this@FakePhone.bootCount
+    }
 
     fun wait(duration: Duration) {
-        time += duration.toJavaDuration()
         sinceBoot += duration
     }
 
+    /** The phone is off and on again. */
+    fun restart() {
+        bootCount = bootCount?.plus(1)
+        sinceBoot = Duration.ZERO
+    }
+
+    /** What is saved of an app that was left so long [ago]. */
+    fun leftBefore(ago: Duration) = TimeOfLeaving(checkNotNull(bootCount), sinceBoot - ago)
+
     fun limiter(): SecurityCodeAttemptLimiter = SecurityCodeAttemptLimiterImpl(preferences)
+
+    fun storage(attempts: SecurityCodeAttemptLimiter, scope: CoroutineScope) =
+        LockStorage(preferences, attempts, clock, scope, log::add)
 
     /** The app in a new process, which has not decided yet whether it starts locked. */
     fun start(attempts: SecurityCodeAttemptLimiter = limiter()): AppLockManagerImpl {
         val scope = test.backgroundScope
-        val storage = LockStorage(preferences, attempts, NowProvider { time }, scope, log::add)
+        val storage = storage(attempts, scope)
         return AppLockManagerImpl(
-            LockState(storage) { sinceBoot },
+            LockState(storage, clock::sinceBoot),
             storage,
             UnlockMethods(device, code, log::add),
             scope,
