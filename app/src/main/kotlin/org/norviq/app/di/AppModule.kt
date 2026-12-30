@@ -2,12 +2,16 @@ package org.norviq.app.di
 
 import android.app.ActivityManager
 import android.content.Context
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.ProcessLifecycleOwner
+import dagger.Binds
 import dagger.BindsOptionalOf
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
+import dagger.multibindings.IntoSet
 import java.io.File
 import javax.inject.Qualifier
 import javax.inject.Singleton
@@ -15,14 +19,18 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import org.norviq.app.BuildConfig
 import org.norviq.app.start.AppData
+import org.norviq.app.start.AppSignOut
 import org.norviq.app.start.DebugSignIn
 import org.norviq.app.start.IdentityNote
+import org.norviq.app.start.SessionObservers
 import org.norviq.core.analytics.AnalyticsKeys
 import org.norviq.core.common.BuildType
 import org.norviq.core.common.DefaultDispatcherProvider
 import org.norviq.core.common.DispatcherProvider
 import org.norviq.core.common.NowProvider
 import org.norviq.core.common.SystemNowProvider
+import org.norviq.core.data.auth.SessionEndStep
+import org.norviq.core.data.auth.SignOutUseCase
 
 /** The scope of work that goes on whatever screen is open, off the main thread. */
 @Qualifier
@@ -40,6 +48,10 @@ internal object AppModule {
     @AppScope
     fun appScope(dispatchers: DispatcherProvider): CoroutineScope =
         CoroutineScope(SupervisorJob() + dispatchers.default)
+
+    /** The app as a whole: started while any of its screens is, and not stopped by turning the phone. */
+    @Provides
+    fun process(): LifecycleOwner = ProcessLifecycleOwner.get()
 
     @Provides
     fun now(): NowProvider = SystemNowProvider()
@@ -65,6 +77,18 @@ internal object AppModule {
     fun appData(@ApplicationContext context: Context): AppData = AppData {
         checkNotNull(context.getSystemService(ActivityManager::class.java)).clearApplicationUserData()
     }
+}
+
+@Module
+@InstallIn(SingletonComponent::class)
+internal interface SessionModule {
+    @Binds
+    fun signOut(signOut: AppSignOut): SignOutUseCase
+
+    /** The same instance that follows the session: before a sign-out it tells the observers that it is coming. */
+    @Binds
+    @IntoSet
+    fun observersBeforeTheEnd(observers: SessionObservers): SessionEndStep
 }
 
 @Module

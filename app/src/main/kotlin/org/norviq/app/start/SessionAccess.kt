@@ -7,8 +7,6 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -21,10 +19,13 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import org.norviq.app.SessionNotice
 import org.norviq.app.di.AppScope
+import org.norviq.core.data.auth.SignOutUseCase
 import org.norviq.core.datastore.SessionMonitor
 import org.norviq.core.datastore.SessionState
 import org.norviq.core.network.SessionEvents
+import org.norviq.core.network.SessionTokens
 import org.norviq.core.network.TokenStore
 
 /** Nobody waits longer than this for the store. A Keystore that hangs may do so until the phone is restarted. */
@@ -58,6 +59,8 @@ internal class SessionAccess @Inject constructor(
     private val store: TokenStore,
     private val monitor: SessionMonitor,
     events: SessionEvents,
+    private val beforeSignOut: BeforeSignOut,
+    val notices: SessionNotices,
     @param:AppScope private val scope: CoroutineScope
 ) {
     private val progress = MutableStateFlow(Reading(isRunning = false, hasFailed = false))
@@ -133,18 +136,18 @@ internal class SessionAccess @Inject constructor(
     }
 
     /**
-     * Ends the session, and then does what is to [follow] while nobody can sign in. All of it goes on without the
-     * screen that asked for it, and each part has its limit.
+     * Ends the session, and then does what is to [follow] while nobody can sign in. The server and whoever has to know
+     * are told before that. All of it goes on without the screen that asked for it, and each part has its limit.
      *
      * There is one at a time, and [current] shows it from the moment this returns. Whoever asks before that is over
      * gets the same end of the session. If they want the same to [follow], as `==` has it, they get how that went too.
-     * Anything else is not going to happen, and counts as failed.
+     * Anything else is not going to happen, and counts as failed. The [source] is that of the first.
      */
-    fun signOut(follow: (suspend () -> Unit)? = null): Deferred<SignOut> {
+    fun signOut(follow: (suspend () -> Unit)? = null, source: SignOutUseCase.Source? = null): Deferred<SignOut> {
         val mine = Ending(monitor.state.value, follow)
         val other = ending.getAndUpdate { it ?: mine }
         var result = SignOut.FAILED
-        val work = scope.launch { result = if (other == null) endAnd(follow) else other.resultFor(follow) }
+        val work = scope.launch { result = if (other == null) end(source, follow) else other.resultFor(follow) }
         // Not in a finally, which is never reached when the scope is cancelled before the work first runs.
         work.invokeOnCompletion {
             if (other == null) ending.value = null
@@ -162,7 +165,32 @@ internal class SessionAccess @Inject constructor(
         }
     }
 
-    private suspend fun endAnd(follow: (suspend () -> Unit)?): SignOut = when {
+    private suspend fun end(source: SignOutUseCase.Source?, follow: (suspend () -> Unit)?): SignOut {
+        beforeSignOut.track(source)
+        knownTokens()?.let { beforeSignOut.run(it) }
+        val result = clearAnd(follow)
+        if (result != SignOut.FAILED) explain(source)
+        return result
+    }
+
+    /** An older notice goes. The server can have refused the session while the steps ran, which is not why it ended. */
+    private fun explain(source: SignOutUseCase.Source?) = when (source) {
+        SignOutUseCase.Source.TOO_MANY_CODES -> notices.show(SessionNotice.TOO_MANY_CODE_ATTEMPTS)
+        else -> notices.dismiss()
+    }
+
+    /**
+     * Null if nobody is signed in, or if nobody knows. Then the store is not asked: it would go to the Keystore again,
+     * and one that hangs would hold up the end of the session too, which can do without it.
+     */
+    private suspend fun knownTokens(): SessionTokens? {
+        if (monitor.state.value !is SessionState.SignedIn) return null
+        var tokens: SessionTokens? = null
+        isDoneInTime("read before the end") { tokens = store.read() }
+        return tokens
+    }
+
+    private suspend fun clearAnd(follow: (suspend () -> Unit)?): SignOut = when {
         !isDoneInTime("ended") { store.clear() } -> SignOut.FAILED
         follow != null && !isDoneInTime("followed up", follow) -> SignOut.FOLLOW_UP_FAILED
         else -> SignOut.DONE
@@ -177,19 +205,5 @@ internal class SessionAccess @Inject constructor(
             work.cancel()
         }
         return hasWorked == true
-    }
-
-    /**
-     * What fails here is the Keystore or the disk, in any way they like. Only the class goes to the log. A cancellation
-     * is one more way, unless it is this call that is cancelled: a limit inside the store throws one too.
-     */
-    @Suppress("TooGenericExceptionCaught")
-    private suspend fun attempt(what: String, block: suspend () -> Unit): Boolean = try {
-        block()
-        true
-    } catch (e: Exception) {
-        currentCoroutineContext().ensureActive()
-        Log.w("Session", "Not $what: ${e.javaClass.name}")
-        false
     }
 }

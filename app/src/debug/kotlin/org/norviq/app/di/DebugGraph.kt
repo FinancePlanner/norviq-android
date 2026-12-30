@@ -11,7 +11,10 @@ import org.norviq.core.common.NowProvider
 import org.norviq.core.data.auth.AuthRepository
 import org.norviq.core.data.auth.SessionEndStep
 import org.norviq.core.data.auth.SessionLifecycleObserver
+import org.norviq.core.data.auth.SessionStarter
+import org.norviq.core.data.auth.SignOutUseCase
 import org.norviq.core.data.onboarding.OnboardingStateRepository
+import org.norviq.core.data.onboarding.QuestionnaireHandover
 import org.norviq.core.datastore.SessionMonitor
 import org.norviq.core.datastore.SettingsRepository
 import org.norviq.core.network.DerivedCallFactories
@@ -49,7 +52,13 @@ internal interface DebugGraph {
 internal interface DebugDataGraph {
     fun authRepository(): AuthRepository
 
+    fun sessionStarter(): SessionStarter
+
+    fun signOut(): SignOutUseCase
+
     fun onboardingState(): OnboardingStateRepository
+
+    fun questionnaire(): QuestionnaireHandover
 
     fun sessionObservers(): Set<@JvmSuppressWildcards SessionLifecycleObserver>
 

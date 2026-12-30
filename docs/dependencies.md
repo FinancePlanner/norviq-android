@@ -32,7 +32,7 @@ Every library and Gradle plugin declared in `gradle/libs.versions.toml`, plus th
 | `androidx.compose.ui:ui-test-junit4` | 1.13.0 | Apache-2.0 | The Android Open Source Project | Compose UI tests |
 | `androidx.compose.ui:ui-test-manifest` | 1.13.0 | Apache-2.0 | The Android Open Source Project | Test activity for Compose UI tests, debug only |
 | `androidx.datastore:datastore-preferences` | 1.3.0 | Apache-2.0 | The Android Open Source Project | Settings storage |
-| `androidx.lifecycle:lifecycle-process` | 2.11.1 | Apache-2.0 | The Android Open Source Project | The app's lifecycle, in a test of the TelemetryDeck sink. It ships anyway, with that SDK |
+| `androidx.lifecycle:lifecycle-process` | 2.11.1 | Apache-2.0 | The Android Open Source Project | When the app as a whole comes to the front, which observers of the session are told. Also in a test of the TelemetryDeck sink. That SDK brings it anyway |
 | `androidx.lifecycle:lifecycle-runtime-compose` | 2.11.1 | Apache-2.0 | The Android Open Source Project | Lifecycle-aware state collection |
 | `androidx.lifecycle:lifecycle-viewmodel-compose` | 2.11.1 | Apache-2.0 | The Android Open Source Project | View models that live as long as one session |
 | `androidx.lifecycle:lifecycle-viewmodel-navigation3` | 2.11.1 | Apache-2.0 | The Android Open Source Project | View models scoped to a navigation entry |

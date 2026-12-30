@@ -10,6 +10,9 @@ dependencies {
     api(projects.core.model)
     // SessionEndStep exposes SessionTokens.
     api(projects.core.network)
+    // Both are in what Hilt makes for SessionStarter, which the app compiles against.
+    api(projects.core.analytics)
+    api(projects.core.datastore)
 
     testImplementation(testFixtures(projects.core.network))
     testImplementation(libs.kotlinx.coroutines.test)

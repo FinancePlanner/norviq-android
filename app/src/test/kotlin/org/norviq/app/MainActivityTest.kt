@@ -13,6 +13,7 @@ import dagger.hilt.android.EntryPointAccessors
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNotSame
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -21,12 +22,17 @@ import org.norviq.app.ui.SessionScope
 import org.norviq.core.common.Appearance
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
+@Config(application = NorviqApplication::class)
 class MainActivityTest {
     @get:Rule
     val compose = createEmptyComposeRule()
     private val app: Context = RuntimeEnvironment.getApplication()
+
+    @Before
+    fun awaitStart() = awaitStartOf(app)
 
     /** The view models of a session come from Hilt too, although another owner than the activity keeps them. */
     @Test

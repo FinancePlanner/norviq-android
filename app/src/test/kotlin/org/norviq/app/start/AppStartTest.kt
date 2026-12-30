@@ -3,22 +3,29 @@ package org.norviq.app.start
 import dagger.Lazy
 import java.io.File
 import java.io.IOException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.norviq.app.ALICE
 import org.norviq.app.FakeAnalytics
+import org.norviq.app.FakeProcess
 import org.norviq.app.FakeSession
 import org.norviq.app.FakeSettings
 import org.norviq.app.OneDispatcher
+import org.norviq.app.accessTo
 import org.norviq.app.sessionOf
 import org.norviq.core.analytics.CrashReporter
 import org.robolectric.RobolectricTestRunner
@@ -47,6 +54,13 @@ class AppStartTest {
             override fun breadcrumb(message: String) = Unit
         }
 
+    /** Where the lifecycle of the app is followed. */
+    @Before
+    fun replaceMain() = Dispatchers.setMain(StandardTestDispatcher())
+
+    @After
+    fun restoreMain() = Dispatchers.resetMain()
+
     private fun <T> made(name: String, make: () -> T): Lazy<T> {
         val value by lazy {
             steps += name
@@ -60,8 +74,14 @@ class AppStartTest {
         val note = IdentityNote(File(folder.root, "note"))
         return AppStart(
             crashReporter = crashReporter,
-            environment = made("settings") { SessionEnvironment(session, session, FakeSettings()) },
-            session = made("session") { SessionAccess(session, session, session, backgroundScope) },
+            followers = SessionFollowers(
+                environment = made("settings") { SessionEnvironment(session, session, FakeSettings()) },
+                notices = made("notices") { SessionNotices(session, session) },
+                observers = made("observers") {
+                    SessionObservers(emptySet(), session, session, FakeProcess(), backgroundScope)
+                }
+            ),
+            session = made("session") { accessTo(session, backgroundScope) },
             identity = made("identity") { SessionIdentity(analytics, session, session, note, dispatchers) },
             analytics = made("analytics") { analytics },
             scope = backgroundScope
@@ -76,7 +96,7 @@ class AppStartTest {
         assertEquals(listOf("crash reports", "session"), steps)
         assertEquals("Not on the thread that starts the app", 0, session.reads)
         runCurrent()
-        assertEquals(listOf("crash reports", "session", "settings", "identity"), steps)
+        assertEquals(listOf("crash reports", "session", "settings", "notices", "observers", "identity"), steps)
         assertEquals(1, session.reads)
     }
 

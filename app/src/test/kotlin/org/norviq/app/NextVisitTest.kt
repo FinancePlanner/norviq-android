@@ -26,7 +26,6 @@ import org.junit.runner.RunWith
 import org.norviq.app.Phase.SIGNED_IN
 import org.norviq.app.Phase.SIGNED_OUT
 import org.norviq.app.start.AppData
-import org.norviq.app.start.SessionAccess
 import org.norviq.app.start.SplashTime
 import org.norviq.core.datastore.SessionMonitor
 import org.norviq.core.datastore.SessionState
@@ -48,7 +47,7 @@ class NextVisitTest {
     private fun start(session: FakeSession, monitor: SessionMonitor = session) = MainViewModel(
         saved = SavedStateHandle(mapOf(SKIP_SPLASH to true)),
         buildType = "debug",
-        session = SessionAccess(session, monitor, session, scope.backgroundScope).also { it.read() },
+        session = accessTo(session, scope.backgroundScope, monitor).also { it.read() },
         settings = FakeSettings(),
         splash = SplashTime(),
         appData = AppData { false }
@@ -105,7 +104,7 @@ class NextVisitTest {
     fun oneSignInIsShownOnce() = scope.runTest {
         val session = FakeSession()
         val monitor = Monitor(session.state, Late(session.visit))
-        val access = SessionAccess(session, monitor, session, backgroundScope).also { it.read() }
+        val access = accessTo(session, backgroundScope, monitor).also { it.read() }
         advanceTimeBy(10)
 
         access.current.test {

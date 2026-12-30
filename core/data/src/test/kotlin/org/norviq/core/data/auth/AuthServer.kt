@@ -37,12 +37,15 @@ internal class AuthServer : ExternalResource() {
 
     /** What the settings say. */
     @Volatile var environment = STAGING
+    val environments = object : EnvironmentProvider {
+        override fun current(): AppEnvironment = environment
+    }
+
+    /** How many have arrived so far. */
+    val requests: Int get() = server.requestCount
 
     override fun before() {
         server = MockWebServer().apply { start(InetAddress.getByName("127.0.0.1"), 0) }
-        val environments = object : EnvironmentProvider {
-            override fun current(): AppEnvironment = environment
-        }
         // By address: "localhost" is tried over IPv6 first, where another program may have the same port.
         http = HttpStack(SignedInStore, environments) { server.url("/").newBuilder().host("127.0.0.1").build() }
         api = http.retrofit.create()
