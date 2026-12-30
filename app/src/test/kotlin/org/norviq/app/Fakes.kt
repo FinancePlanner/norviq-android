@@ -23,6 +23,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.norviq.app.di.DebugDataGraph
+import org.norviq.app.di.DebugGraph
 import org.norviq.app.start.BeforeSignOut
 import org.norviq.app.start.SessionAccess
 import org.norviq.app.start.SessionNotices
@@ -134,10 +135,14 @@ internal class FakeSession(private var saved: SessionTokens? = null) :
 }
 
 /**
- * Waits until the real [app], which has just started, has made what it follows the session with. It does so in the
- * background, and cannot any more once the test is over and Android is gone.
+ * Waits until the real [app], which has just started, has made what it follows the session with, and the HTTP client
+ * that comes with it. It makes them in the background, and cannot any more once the test is over and Android is gone.
+ *
+ * It does not wait for what the app does with them, such as reading the session or the settings, nor for what is made
+ * only when somebody asks for it.
  */
 internal fun awaitStartOf(app: Context) {
+    EntryPointAccessors.fromApplication<DebugGraph>(app).client()
     EntryPointAccessors.fromApplication<DebugDataGraph>(app).sessionEndSteps()
 }
 
