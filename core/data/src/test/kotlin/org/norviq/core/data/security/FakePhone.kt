@@ -105,10 +105,20 @@ internal class FakePhone {
     var bootCount: Int? = 7
     var sinceBoot = 1.hours
 
+    /** How often it was asked how often it was started. */
+    var bootCountQuestions = 0
+
+    /** Runs before that answer. Can fail. */
+    var beforeBootCount: () -> Unit = {}
+
     private val clock = object : BootClock {
         override fun sinceBoot() = this@FakePhone.sinceBoot
 
-        override fun bootCount() = this@FakePhone.bootCount
+        override fun bootCount(): Int? {
+            bootCountQuestions++
+            beforeBootCount()
+            return this@FakePhone.bootCount
+        }
     }
 
     fun wait(duration: Duration) {

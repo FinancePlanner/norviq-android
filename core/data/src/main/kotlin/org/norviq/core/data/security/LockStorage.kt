@@ -48,6 +48,13 @@ internal class LockStorage(
     fun resetAttempts() = change("Wrong codes not reset") { attempts.reset() }
 
     /**
+     * Asks [clock] how often the phone was started, so that the answer is there when the app is left: that is told on
+     * the main thread, with the monitor of [LockState] held. Not on the thread of the caller, and nobody waits for it.
+     * An app that is left before the answer is there asks again.
+     */
+    fun askForBootCount() = change("Boot count not asked for", CoroutineStart.DEFAULT) { clock.bootCount() }
+
+    /**
      * Whether the app was left so short a time ago that its end was not noticed.
      *
      * Only for as long as the phone runs: its time begins anew with every start, so what was saved before the last one
@@ -59,8 +66,12 @@ internal class LockStorage(
     }
 
     @Suppress("TooGenericExceptionCaught")
-    private fun change(failure: String, block: suspend () -> Unit) {
-        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+    private fun change(
+        failure: String,
+        start: CoroutineStart = CoroutineStart.UNDISPATCHED,
+        block: suspend () -> Unit
+    ) {
+        scope.launch(start = start) {
             try {
                 block()
             } catch (e: Exception) {

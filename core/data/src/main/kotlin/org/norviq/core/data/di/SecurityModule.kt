@@ -64,7 +64,9 @@ internal interface SecurityModule {
         fun attemptLimiter(preferences: AppLockPreferences): SecurityCodeAttemptLimiter =
             SecurityCodeAttemptLimiterImpl(preferences)
 
+        /** One for all: it keeps the count that Android has said. */
         @Provides
+        @Singleton
         fun bootClock(@ApplicationContext context: Context): BootClock = PhoneBootClock(context.contentResolver)
 
         @Provides

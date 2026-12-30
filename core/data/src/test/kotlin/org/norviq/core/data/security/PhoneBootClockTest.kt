@@ -25,8 +25,28 @@ class PhoneBootClockTest {
     fun theCountIsThatOfTheSetting() {
         listOf(1, 12).forEach {
             Settings.Global.putInt(settings, BOOT_COUNT, it)
-            assertEquals(it, clock.bootCount())
+            assertEquals(it, PhoneBootClock(settings).bootCount())
         }
+    }
+
+    /** It cannot change within a process. */
+    @Test
+    fun aKnownCountIsNotAskedForAgain() {
+        Settings.Global.putInt(settings, BOOT_COUNT, 7)
+        assertEquals(7, clock.bootCount())
+
+        Settings.Global.putInt(settings, BOOT_COUNT, 8)
+
+        assertEquals(7, clock.bootCount())
+    }
+
+    @Test
+    fun aCountThatWasNotKnownIsAskedForAgain() {
+        assertNull(clock.bootCount())
+
+        Settings.Global.putInt(settings, BOOT_COUNT, 3)
+
+        assertEquals(3, clock.bootCount())
     }
 
     /** Android counts from 1. */

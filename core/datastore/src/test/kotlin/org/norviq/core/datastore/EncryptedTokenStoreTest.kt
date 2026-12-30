@@ -290,6 +290,43 @@ class EncryptedTokenStoreTest {
         }
     }
 
+    /** `SessionStarter.start` counts on this: nobody is found signed in, whatever is wrong with the storage by then. */
+    @Test
+    fun afterTheEndOfASessionAReadNeedsNeitherTheFileNorTheCipher() {
+        val lose = {
+            fixture.restart()
+            fixture.cipher.onDecrypt = { throw UnreadableValueException() }
+        }
+        val ends =
+            mapOf<String, () -> Unit>(
+                "sign-out" to { fixture.run { store.clear() } },
+                "lost session" to {
+                    lose()
+                    assertNull(read())
+                },
+                "lost session that stays in the file" to {
+                    lose()
+                    fixture.onDisk = { throw IOException("disk full") }
+                    assertNull(read())
+                    assertTrue(fixture.file.length() > 0)
+                }
+            )
+        ends.forEach { (name, end) ->
+            fixture.restart()
+            fixture.run { store.write(alice) }
+            end()
+            fixture.cipher.onDecrypt = ::refuseTheCipher
+            fixture.cipher.onEncrypt = ::refuseTheCipher
+            val block = fixture.blockFile()
+
+            assertNull(name, read())
+
+            block.undo()
+        }
+    }
+
+    private fun refuseTheCipher(): Unit = throw AssertionError("The cipher was asked")
+
     // A change that fails or is cancelled
 
     @Test

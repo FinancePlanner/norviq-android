@@ -20,7 +20,8 @@ internal const val APP_LOCK = "app_lock"
 
 /**
  * When the app was left, as the phone counts it: [sinceBoot] is the time since its start, which goes on while it
- * sleeps, and [bootCount] is how often it had been started by then. Unlike the clock, nobody can set either.
+ * sleeps, and [bootCount] is how often it had been started by then. Unlike the clock, no app and no setting of the
+ * phone can change either.
  */
 data class TimeOfLeaving(val bootCount: Int, val sinceBoot: Duration)
 
