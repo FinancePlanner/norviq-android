@@ -1,6 +1,5 @@
 package org.norviq.core.data.auth.oauth
 
-import java.io.IOException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.NonCancellable
@@ -21,12 +20,17 @@ import org.norviq.core.datastore.PendingOAuthFlowStore
  * is gone, and goes to the first who asks.
  */
 internal class PendingFlows(
-    private val store: PendingOAuthFlowStore,
-    /** For the end of a session. Has no handler for an exception, so none may get there: it would end the app. */
+    store: PendingOAuthFlowStore,
+    /**
+     * For the storage and the end of a session. Has no handler for an exception, so none may get there: it would end
+     * the app.
+     */
     private val scope: CoroutineScope,
     /** Told the class of an error, never anything of a flow. */
-    private val log: (String) -> Unit
+    log: (String) -> Unit
 ) : SessionLifecycleObserver {
+    private val storage = FlowStorage(store, scope, log)
+
     /** A call of this process, from its start until it is over. */
     class Attempt(val purpose: Purpose)
 
@@ -46,12 +50,7 @@ internal class PendingFlows(
     /** Best effort: a flow that could not be saved can only not be finished by another process. */
     suspend fun save(attempt: Attempt, flow: PendingOAuthFlow) = turn.withLock {
         requireCurrent(attempt)
-        try {
-            store.save(flow)
-            isVoid = false
-        } catch (e: IOException) {
-            log("Flow not saved: ${e.javaClass.name}")
-        }
+        if (storage.save(flow)) isVoid = false
     }
 
     /**
@@ -83,6 +82,14 @@ internal class PendingFlows(
     }
 
     /**
+     * For a caller who was cancelled, at whatever point: nobody finishes what an earlier process has left. The flow of
+     * an [Attempt] is not touched.
+     */
+    suspend fun forgetSaved() = withContext(NonCancellable) {
+        turn.withLock { if (current == null) forget() }
+    }
+
+    /**
      * A flow goes with the session it was begun in, and so does one that an earlier process has left.
      *
      * A sign-in under way is not of that session: it begins when nobody is in any more, and the word of the end can
@@ -102,20 +109,15 @@ internal class PendingFlows(
         }
     }
 
-    private suspend fun leftOver(): PendingOAuthFlow? = if (current != null || isVoid) null else store.load()
+    private suspend fun leftOver(): PendingOAuthFlow? = if (current != null || isVoid) null else storage.load()
 
     private fun requireCurrent(attempt: Attempt) {
         if (current !== attempt) throw OAuthException(Kind.CANCELLED)
     }
 
     /** Not to be stopped halfway: the caller can be gone, and the flow would be there for the next user. */
-    @Suppress("TooGenericExceptionCaught")
     private suspend fun forget() = withContext(NonCancellable) {
         isVoid = true
-        try {
-            store.clear()
-        } catch (e: Exception) {
-            log("Flow not forgotten: ${e.javaClass.name}")
-        }
+        storage.clear()
     }
 }

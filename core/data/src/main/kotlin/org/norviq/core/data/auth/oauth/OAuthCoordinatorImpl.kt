@@ -4,6 +4,8 @@ import android.net.Uri
 import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Named
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.isActive
 import org.norviq.core.common.NowProvider
 import org.norviq.core.data.auth.AuthAnswer
 import org.norviq.core.data.auth.SignInOrigin
@@ -61,13 +63,15 @@ internal class OAuthCoordinatorImpl @Inject constructor(
     }
 
     override suspend fun resumePending(callback: Uri): ResumeResult {
-        val flow = flows.saved()
         val result = try {
-            flow?.let { finish(it, callback) }
+            flows.saved()?.let { finish(it, callback) }
         } catch (e: IOException) {
             ResumeResult.Failed(e)
         } catch (e: OAuthException) {
             ResumeResult.Failed(e)
+        } finally {
+            // The address goes with the caller, so nobody could finish the flow any more.
+            if (!currentCoroutineContext().isActive) flows.forgetSaved()
         }
         return result ?: ResumeResult.NoPendingFlow
     }
@@ -77,7 +81,8 @@ internal class OAuthCoordinatorImpl @Inject constructor(
         val grant = try {
             grantFrom(callback, scheme)
         } catch (e: OAuthException) {
-            // The provider's own word. Anything else may be some other app's, and the real address still to come.
+            // Any address may be some other app's, and the real one still to come. One with an error in it is taken for
+            // the provider's all the same: if it was not, the user starts again.
             if (e.kind == Kind.DENIED) flows.takeSaved(flow)
             throw e
         }

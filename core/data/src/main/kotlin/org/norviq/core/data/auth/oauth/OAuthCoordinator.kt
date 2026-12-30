@@ -13,8 +13,8 @@ import org.norviq.core.model.auth.OAuthProvider
  * It gives the answer of the server and starts no session: that is up to the caller, with `SessionStarter`.
  *
  * There is one flow at a time, and it is exchanged once at most. A new one takes the place of the one before, whose
- * caller gets `CANCELLED`. A flow outlives the process, for [resumePending], and nothing else: not its caller, and not
- * the session it began in.
+ * caller gets `CANCELLED`, unless its exchange has begun by then: that caller still gets the answer. A flow outlives
+ * the process, for [resumePending], and nothing else: not its caller, and not the session it began in.
  *
  * [signIn] and [link] throw an [OAuthException], or an [org.norviq.core.model.ApiException] if the server refuses.
  */
@@ -30,6 +30,7 @@ interface OAuthCoordinator {
      * a [link] waits in this process, the flow is theirs and there is none here.
      *
      * An address that is not ours, or has no code or state in it, leaves the flow as it is: the real one may follow.
+     * A caller who is cancelled leaves none.
      */
     suspend fun resumePending(callback: Uri): ResumeResult
 }

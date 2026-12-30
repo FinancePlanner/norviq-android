@@ -4,10 +4,16 @@ import android.net.Uri
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.coroutines.cancellation.CancellationException
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.awaitCancellation
@@ -15,6 +21,10 @@ import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.currentTime
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
@@ -40,6 +50,7 @@ private const val ROUNDS = 25
 private const val MAX_WAIT_MILLIS = 10_000L
 
 /** Who may finish a flow, and when it is forgotten. */
+@OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 class PendingFlowsTest {
     @get:Rule
@@ -270,6 +281,76 @@ class PendingFlowsTest {
         assertEquals(0, server.requests)
     }
 
+    /** Whoever is cancelled before the flow is theirs leaves it to nobody either. */
+    @Test
+    fun aResumeThatIsCancelledWhileItLooksForgetsTheFlow() {
+        app.store.flow = flowOf(Purpose.LOGIN)
+        val isLooking = AtomicBoolean()
+        app.store.during = {
+            if (it == "load") {
+                isLooking.set(true)
+                awaitCancellation()
+            }
+        }
+
+        val thrown = whenCalledOff({ app.coordinator.resumePending(callback) }) { isLooking.get() }
+
+        assertTrue("$thrown", thrown is CancellationException)
+        assertNull(app.store.flow)
+        assertEquals(0, server.requests)
+    }
+
+    @Test
+    fun aResumeThatIsCancelledWhileItWaitsForItsTurnForgetsTheFlow() {
+        app.store.flow = flowOf(Purpose.LOGIN)
+        val isSlow = CompletableDeferred<Unit>()
+        app.store.during = { if (it == "load") isSlow.await() }
+
+        server.run {
+            // Has the turn. The address is of some other app, so this one leaves the flow alone.
+            val first = async(otherThreads, CoroutineStart.UNDISPATCHED) {
+                app.coordinator.resumePending(Uri.parse("$SCHEME://oauth/callback"))
+            }
+            val second = async(otherThreads, CoroutineStart.UNDISPATCHED) { app.coordinator.resumePending(callback) }
+            second.cancel()
+            isSlow.complete(Unit)
+            first.await()
+            second.join()
+        }
+
+        assertNull(app.store.flow)
+        assertEquals(0, server.requests)
+    }
+
+    @Test
+    fun aResumeThatIsCancelledLeavesTheFlowOfALiveCall() {
+        val isSlow = CompletableDeferred<Unit>()
+        val isSaving = CompletableDeferred<Unit>()
+        app.store.during = {
+            if (it == "save") {
+                isSaving.complete(Unit)
+                isSlow.await()
+            }
+        }
+        val comesBack = CompletableDeferred<Uri>()
+        app.browser.user = { comesBack.await() }
+        server.answer(200, STARTED)
+
+        server.run {
+            val signIn = async(otherThreads) { app.coordinator.signIn(APPLE, LOGIN) }
+            isSaving.await()
+            val resume = async(otherThreads, CoroutineStart.UNDISPATCHED) { app.coordinator.resumePending(callback) }
+            resume.cancel()
+            isSlow.complete(Unit)
+            resume.join()
+            assertEquals(APPLE, app.store.flow?.provider)
+
+            server.answer(200, SIGNED_IN)
+            comesBack.complete(callback)
+            assertNotNull(signIn.await().value.auth)
+        }
+    }
+
     /** The case that the review of the store has found. */
     @Test
     fun theLinkOfOneUserIsNotThereForTheNext() {
@@ -449,6 +530,58 @@ class PendingFlowsTest {
         server.run { until { app.log.isNotEmpty() } }
         assertEquals(listOf("Flow not forgotten: java.lang.IllegalStateException"), app.log)
         assertEquals(ResumeResult.NoPendingFlow, server.run { app.coordinator.resumePending(callback) })
+    }
+
+    /** A call to it does not end when it is cancelled, so nobody may wait for that. */
+    @Test
+    fun aStorageThatHangsHoldsNobodyUp() = runTest {
+        val log = mutableListOf<String>()
+        val store = FakeFlowStore()
+        // Not those of the test, which would wait for a call that hangs.
+        val callers = CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler))
+        val flows = PendingFlows(store, callers, log::add)
+
+        suspend fun <T> inTime(call: suspend () -> T): T = withTimeout(6.seconds) { callers.async { call() }.await() }
+
+        store.flow = flowOf(Purpose.LOGIN)
+        store.during = { withContext(NonCancellable) { awaitCancellation() } }
+        assertNull(inTime { flows.saved() })
+        val attempt = inTime { flows.begin(Purpose.LOGIN) }
+        inTime { flows.save(attempt, flowOf(Purpose.LOGIN)) }
+        inTime { flows.end(attempt) }
+        flows.onDidInvalidate()
+        store.during = {}
+
+        assertNull("Nothing of it counts in this process", inTime { flows.saved() })
+        assertEquals(
+            listOf("looked up", "forgotten", "saved", "forgotten", "forgotten").map { "Flow not $it: no answer" },
+            log
+        )
+        assertEquals(25.seconds.inWholeMilliseconds, currentTime)
+    }
+
+    /** Nobody waits for it any more, and nobody would catch it. */
+    @Test
+    fun aStorageThatFailsAfterAllHarmsNobody() = runTest {
+        val uncaught = mutableListOf<Throwable>()
+        val scope = CoroutineScope(
+            SupervisorJob() + StandardTestDispatcher(testScheduler) +
+                CoroutineExceptionHandler { _, e -> uncaught += e }
+        )
+        val store = FakeFlowStore()
+        val log = mutableListOf<String>()
+        val flows = PendingFlows(store, scope, log::add)
+        store.during = {
+            withContext(NonCancellable) { delay(1.minutes) }
+            error("broken $FLOW")
+        }
+
+        flows.begin(Purpose.LINK)
+        flows.onDidInvalidate()
+        advanceTimeBy(5.minutes)
+
+        assertEquals(emptyList<Throwable>(), uncaught)
+        assertEquals("Told once each", List(2) { "Flow not forgotten: no answer" }, log)
     }
 
     private fun assertSaysNoSecret() {

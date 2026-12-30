@@ -432,24 +432,38 @@ class OAuthCoordinatorImplTest {
         assertNull(app.store.flow)
     }
 
+    /** The code and the state are those that are really sent, and the storage fails with the ID in its message. */
     @Test
     fun nothingOfAFlowIsPrinted() {
+        val secret = "$SCHEME://oauth/callback?code=code-123&state=state-123"
+        app.browser.user = { Uri.parse(secret) }
+        app.store.failOn("clear")
         server.answer(200, STARTED)
         server.answer(401, """{"error":true,"reason":"OAuth state mismatch"}""")
         val refused = assertThrows(ApiException::class.java) { signIn() }
-        app.store.flow = flowOf(Purpose.LOGIN)
+        val next = nextProcess(flowOf(Purpose.LOGIN)).apply { store.failOn("clear") }
+        server.disconnect()
+        val failed = resume(secret, next) as ResumeResult.Failed
         val id = UUID.fromString(FLOW)
 
+        server.request()
+        repeat(2) {
+            val sent = server.request().body?.utf8().orEmpty()
+            assertTrue("The secrets are in use", listOf(FLOW, "code-123", "state-123").all(sent::contains))
+        }
+        listOf(app, next).forEach { assertFalse("Something was logged", it.log.isEmpty()) }
         val texts = listOf(
             flowOf(Purpose.LOGIN),
             OAuthStartResponse(id, AUTHORIZE, 600),
             OAuthExchangeRequest(id, "code-123", "state-123", callbackOf(X)),
             OAuthGrant("code-123", "state-123"),
             OAuthServer.Start(id, AUTHORIZE, callbackOf(X)),
-            resume("$SCHEME://oauth/callback?code=code-123"),
+            failed,
+            failed.error.stackTraceToString(),
             refused.stackTraceToString(),
             OAuthException(Kind.DENIED).stackTraceToString(),
-            app.log
+            app.log,
+            next.log
         ).map { it.toString() }
 
         texts.forEach { text -> SECRETS.forEach { assertFalse("\"$it\" is in $text", it in text) } }
