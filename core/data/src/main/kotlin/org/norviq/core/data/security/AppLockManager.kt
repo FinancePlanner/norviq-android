@@ -44,6 +44,10 @@ interface AppLockManager {
      * The app is back, and is locked if it was away too long. If so, [isLocked] is true before this first suspends, so
      * whoever calls it undispatched before anything is drawn covers the app in time. Asks nobody.
      *
+     * Has to be called at once on every return, whether or not somebody is signed in. Until then the app counts as
+     * away: it is not covered, and the time goes on. If the user is let in before that, an absence begins while they
+     * use the app, and a call that comes too late locks it in front of them.
+     *
      * [isAuthenticated] is null as long as nobody knows, which decides nothing.
      */
     suspend fun appDidBecomeActive(isAuthenticated: Boolean?, isEnabled: Boolean)
@@ -54,7 +58,12 @@ interface AppLockManager {
      */
     suspend fun enforceIfNeeded(isAuthenticated: Boolean?, isEnabled: Boolean): AppLockResult
 
-    /** Asks for the phone's own unlock for something else than the lock, which stays as it is. */
+    /**
+     * Asks for the phone's own unlock for something else than the lock, which stays as it is. If the app is open and
+     * away when the user has proved who they are, the absence begins anew: the phone's screen for its PIN can cover the
+     * app for longer than 30 seconds. An answer that comes only after the return is too late for that: the return has
+     * locked the app already. The PIN screen of Android 10 and older answers that late.
+     */
     suspend fun authenticateDevice(title: String): DeviceAuthResult
 
     /** Asks for the phone's own unlock, however often. True if this call has opened the app. */

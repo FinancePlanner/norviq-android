@@ -20,6 +20,7 @@ import org.norviq.core.data.security.AppLockResult.LOCKED
 import org.norviq.core.data.security.AppLockResult.NOT_REQUIRED
 import org.norviq.core.data.security.DeviceAuthResult.AUTHENTICATED
 import org.norviq.core.data.security.DeviceAuthResult.FAILED
+import org.norviq.core.data.security.DeviceAuthResult.UNAVAILABLE
 
 /** What happens to the lock while nobody looks at the app. */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -75,6 +76,50 @@ class AppLockAwayTest {
             openWhileAway(app, after = 45.seconds) { answer.complete(AUTHENTICATED) }
             app
         }
+    }
+
+    /** Of an app that is open: the settings ask as well, and the PIN takes as long there. */
+    @Test
+    fun aProofForSomethingElseThatComesWhileTheAppIsAwayBeginsTheAbsenceAnew() = test {
+        assertAbsenceBegins {
+            val app = startOpen()
+            val answer = CompletableDeferred<DeviceAuthResult>()
+            device.answer = answer::await
+            test.launch { app.authenticateDevice("title") }
+            test.runCurrent()
+            openWhileAway(app, after = 45.seconds) { answer.complete(AUTHENTICATED) }
+            app
+        }
+    }
+
+    @Test
+    fun noProofBeginsNoAbsenceAnew() = test {
+        listOf(FAILED, UNAVAILABLE).forEach { result ->
+            val app = startOpen()
+            val answer = CompletableDeferred<DeviceAuthResult>()
+            device.answer = answer::await
+            test.launch { app.authenticateDevice("title") }
+            test.runCurrent()
+            openWhileAway(app, after = 20.seconds) { answer.complete(result) }
+            device.answer = { FAILED }
+            wait(11.seconds)
+
+            assertEquals("$result", LOCKED, app.comeBack())
+        }
+    }
+
+    /** It is for something else than the lock. So a new process must not find a time and take the app for open. */
+    @Test
+    fun aProofForSomethingElseBeginsNoAbsenceBehindTheLock() = test {
+        val app = startLocked()
+        app.beAwayFor(5.seconds)
+        device.answer = { AUTHENTICATED }
+
+        assertEquals(AUTHENTICATED, app.authenticateDevice("title"))
+        test.runCurrent()
+
+        assertTrue(app.isLocked.value)
+        assertNull(preferences.leftAt)
     }
 
     @Test

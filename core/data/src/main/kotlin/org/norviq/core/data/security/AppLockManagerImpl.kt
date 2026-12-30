@@ -88,7 +88,9 @@ internal class AppLockManagerImpl(
     }
 
     override suspend fun authenticateDevice(title: String): DeviceAuthResult = if (methods.canAsk()) {
-        state.whileAsking(ifBusy = DeviceAuthResult.FAILED) { methods.ask(title) }
+        state.whileAsking(ifBusy = DeviceAuthResult.FAILED, isProof = { it == DeviceAuthResult.AUTHENTICATED }) {
+            methods.ask(title)
+        }
     } else {
         DeviceAuthResult.UNAVAILABLE
     }

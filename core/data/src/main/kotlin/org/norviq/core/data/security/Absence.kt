@@ -66,6 +66,13 @@ internal class Absence(private val storage: LockStorage, private val sinceBoot: 
         save()
     }
 
+    /** Whoever has the phone has proved who they are, for something else than the lock. In sight, nothing changes. */
+    fun beginAnew() {
+        if (!isAway) return
+        begin()
+        save()
+    }
+
     fun beginTrip() {
         trips++
     }

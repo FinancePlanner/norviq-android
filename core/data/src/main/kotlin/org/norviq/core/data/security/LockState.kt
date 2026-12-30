@@ -84,13 +84,22 @@ internal class LockState(private val storage: LockStorage, sinceBoot: () -> Dura
         lock?.takeIf { question == null && !(isAutomatic && it.hasAsked) }?.also { it.hasAsked = true }
     }
 
-    /** What [ask] gives, which asks the user. If there is a question already, [ask] is left out for [ifBusy]. */
-    suspend fun <T> whileAsking(ifBusy: T, ask: suspend () -> T): T {
+    /**
+     * What [ask] gives, which asks the user. If there is a question already, [ask] is left out for [ifBusy].
+     *
+     * If the answer [isProof] of who the user is, and does not open the lock itself, the time that it took is no
+     * absence of an open app: the phone can have a screen of its own for the PIN.
+     */
+    suspend fun <T> whileAsking(ifBusy: T, isProof: (T) -> Boolean = { false }, ask: suspend () -> T): T {
         val mine = Any()
         val isFirst = synchronized(monitor) { (question == null).also { if (it) question = mine } }
         if (!isFirst) return ifBusy
         try {
-            return ask()
+            val answer = ask()
+            synchronized(monitor) {
+                if (question === mine && lock == null && isProof(answer)) absence.beginAnew()
+            }
+            return answer
         } finally {
             synchronized(monitor) { if (question === mine) question = null }
         }
