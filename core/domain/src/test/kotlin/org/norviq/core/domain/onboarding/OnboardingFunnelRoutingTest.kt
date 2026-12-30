@@ -9,13 +9,16 @@ private val FINISHED = Instant.ofEpochSecond(1_800_000_000)
 
 private val HOME = FunnelRoute(requiresQuestionnaire = false, requiresImport = false, repairCompletion = false)
 private val PAYWALL = FunnelRoute(requiresQuestionnaire = true, requiresImport = true, repairCompletion = false)
+private val PAYWALL_ALONE =
+    FunnelRoute(requiresQuestionnaire = true, requiresImport = false, repairCompletion = false)
 private val IMPORT = FunnelRoute(requiresQuestionnaire = false, requiresImport = true, repairCompletion = false)
 private val HOME_AND_REPAIR =
     FunnelRoute(requiresQuestionnaire = false, requiresImport = false, repairCompletion = true)
 
 /**
  * The cases of `OnboardingFunnelRoutingTests.swift`, except the one of `FunnelResumedOnce`, which is in `core/data`,
- * and one of a step that this build does not know.
+ * and some that iOS has no test of: a step that this build does not know, one that is done though the funnel is not,
+ * and two more of the flags of the device.
  */
 class OnboardingFunnelRoutingTest {
     private fun route(
@@ -43,7 +46,7 @@ class OnboardingFunnelRoutingTest {
 
     @Test
     fun aFunnelLeftAfterThePaywallResumesInTheImport() {
-        listOf("welcome", "import", "budget").forEach {
+        listOf("welcome", "import", "budget", "done").forEach {
             assertEquals(it, IMPORT, route(at(it), questionnaire = false, imported = true))
         }
     }
@@ -62,6 +65,8 @@ class OnboardingFunnelRoutingTest {
     fun withoutTheServerTheDeviceFlagsDecide() {
         assertEquals(HOME, route(null, questionnaire = false, imported = true))
         assertEquals(IMPORT, route(null, questionnaire = false, imported = true, hasUserId = false))
+        assertEquals(IMPORT, route(null, questionnaire = false, imported = false))
+        assertEquals(PAYWALL_ALONE, route(null, questionnaire = true, imported = true))
     }
 
     @Test

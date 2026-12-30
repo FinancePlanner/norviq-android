@@ -19,7 +19,7 @@ enum class OnboardingFunnelStep(val wire: String) {
     }
 }
 
-/** How far a user is with onboarding, as the server keeps it. */
+/** How far a user is with onboarding, as the server keeps it. Printed without what gives an answer of theirs away. */
 @Serializable
 data class OnboardingStateDto(
     /** A string, so that a step that a newer client wrote does not fail the decode. */
@@ -42,7 +42,13 @@ data class OnboardingStateDto(
      * Null from an older server. Strings, so that an id that is not known does not fail the decode.
      */
     val guidedStartOrder: List<String>? = null
-)
+) {
+    override fun toString(): String = "OnboardingStateDto(funnelStep=$funnelStep, " +
+        "funnelCompletedAt=$funnelCompletedAt, addHoldingCompleted=$addHoldingCompleted, " +
+        "firstHoldingAt=$firstHoldingAt, setBudgetCompleted=$setBudgetCompleted, firstBudgetAt=$firstBudgetAt, " +
+        "setGoalCompleted=$setGoalCompleted, firstGoalAt=$firstGoalAt, " +
+        "guidedStartDismissedAt=$guidedStartDismissedAt, guidedStartOrder=***)"
+}
 
 /**
  * What a client may write of the state. What is null is not sent: the server refuses a field that it sets itself,

@@ -20,7 +20,10 @@ interface OnboardingStateRepository {
     /** The state as it is now, or null if it could not be read. What was known before is then kept. */
     suspend fun refresh(): OnboardingStateDto?
 
-    /** Writes what [request] sets. Throws an [org.norviq.core.model.ApiException] if that failed. */
+    /**
+     * Writes what [request] sets. Throws an [java.io.IOException] if that failed, nearly always an
+     * [org.norviq.core.model.ApiException].
+     */
     suspend fun patch(request: OnboardingPatchRequest)
 
     /** Best effort, as on the web: a write that failed costs a resume, not the flow. */
@@ -31,7 +34,8 @@ interface OnboardingStateRepository {
 
     /**
      * Sends the answers of the questionnaire, and gives those that the account has stored, which may be earlier ones.
-     * Leaves [state] as it is. Throws an [org.norviq.core.model.ApiException] if that failed.
+     * Leaves [state] as it is. Throws an [java.io.IOException] if that failed, nearly always an
+     * [org.norviq.core.model.ApiException].
      */
     suspend fun saveAnswers(request: OnboardingAnswersRequest): OnboardingAnswersDto
 

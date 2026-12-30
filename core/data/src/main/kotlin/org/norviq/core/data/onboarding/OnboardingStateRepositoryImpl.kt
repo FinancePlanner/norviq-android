@@ -57,7 +57,7 @@ internal class OnboardingStateRepositoryImpl @Inject constructor(private val api
         try {
             patch(request)
         } catch (_: IOException) {
-            // The server keeps the earlier step, and the funnel resumes there.
+            // The server may keep the earlier step, and the funnel then resumes there.
         }
     }
 

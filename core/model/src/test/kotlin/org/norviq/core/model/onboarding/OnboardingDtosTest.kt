@@ -67,6 +67,15 @@ class OnboardingDtosTest {
         assertEquals(order, state(body).guidedStartOrder)
     }
 
+    /** It says what the goal is, which is an answer of the user. */
+    @Test
+    fun theOrderOfTheGuidedStartIsNotPrinted() {
+        val printed = OnboardingStateDto(funnelStep = "budget", guidedStartOrder = listOf("set_budget")).toString()
+
+        assertFalse(printed, "set_budget" in printed)
+        assertTrue(printed, "funnelStep=budget" in printed)
+    }
+
     @Test
     fun aStateWithoutItsOptionalKeysHasTheDefaults() {
         assertEquals(OnboardingStateDto(), state("{}"))
