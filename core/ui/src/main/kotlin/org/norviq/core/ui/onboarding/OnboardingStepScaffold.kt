@@ -32,8 +32,11 @@ private const val DISABLED_ALPHA = 0.5f
 
 /**
  * A step of setting up: the bar with back and title, [topAccessory] and [content] that scroll, and a foot. The foot is
- * a button at the right if there is a [primaryActionTitle] with an [onPrimaryAction], and else [footer]. A [banner]
- * lies over the top of the content.
+ * a button at the right if there is a [primaryActionTitle] with an [onPrimaryAction], and else [footer]. A [footer]
+ * keeps itself clear of the navigation bar of the phone and of the keyboard; the scaffold does that for its button
+ * only.
+ *
+ * A [banner] lies over the top of the content and covers its head, so the caller takes it away again.
  */
 @Composable
 fun OnboardingStepScaffold(

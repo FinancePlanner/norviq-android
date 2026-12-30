@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.Text
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
@@ -15,6 +16,7 @@ import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -22,6 +24,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -118,6 +121,29 @@ class Stage1ComponentTest : ComposeTest() {
         compose.onNodeWithText("What brings you to Norviq?").assert(isHeading())
         compose.onNodeWithText("Back").assert(isButton).assertCanBeTapped().performClick()
         assertEquals(1, backs)
+    }
+
+    /** 20 above the text and 12 below it, as on iOS. The room of the touch target comes out of those. */
+    @Test
+    fun theBarHasTheMeasuresOfIos() = barHasTheMeasuresOfIos(fontScale = 1f)
+
+    @Test
+    fun theBarHasTheMeasuresOfIosWithLargeText() = barHasTheMeasuresOfIos(fontScale = 2f)
+
+    private fun barHasTheMeasuresOfIos(fontScale: Float) {
+        show(fontScale = fontScale) {
+            OnboardingNavBar("Go", Ds.drawable.ds_ic_info, onBack = {}, Modifier.testTag("bar"))
+        }
+
+        val title = compose.onNodeWithText("Go").getBoundsInRoot()
+        val back = compose.onNodeWithText("Back").getBoundsInRoot()
+        val bar = compose.onNodeWithTag("bar").getBoundsInRoot()
+
+        assertEquals(20f, (title.top - bar.top).value, 1f)
+        assertEquals(((title.top + title.bottom) / 2).value, ((back.top + back.bottom) / 2).value, 1f)
+        assertTrue("$back", (back.bottom - back.top).value >= 48f)
+        // The bar ends 12 below the text, or with the touch target if that reaches further.
+        assertEquals(maxOf((title.bottom + 12.dp).value, back.bottom.value), bar.bottom.value, 2f)
     }
 
     @Test

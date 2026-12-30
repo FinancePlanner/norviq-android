@@ -7,6 +7,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Text
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.testTag
@@ -19,6 +22,7 @@ import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -98,4 +102,53 @@ class Stage1ComponentTest : ComposeTest() {
 
         assertEquals(100f, widthOf(), 0.5f)
     }
+
+    @Test
+    fun aPressIsForgottenWithTheSourceThatToldOfIt() {
+        val first = MutableInteractionSource()
+        var source by mutableStateOf(first)
+        show { Box(Modifier.testTag("card").pressable(source).clickable {}.size(100.dp)) }
+
+        compose.runOnIdle { runBlocking { first.emit(PressInteraction.Press(Offset.Zero)) } }
+        compose.runOnIdle { source = MutableInteractionSource() }
+
+        assertEquals(100f, cardWidth(), 0.5f)
+    }
+
+    @Test
+    fun aReleaseWithoutItsPressDoesNotSwallowTheNextOne() {
+        val source = MutableInteractionSource()
+        show { Box(Modifier.testTag("card").pressable(source).clickable {}.size(100.dp)) }
+
+        compose.runOnIdle {
+            runBlocking { source.emit(PressInteraction.Release(PressInteraction.Press(Offset.Zero))) }
+        }
+        compose.runOnIdle { runBlocking { source.emit(PressInteraction.Press(Offset.Zero)) } }
+
+        assertTrue("${cardWidth()}", cardWidth() < 99f)
+    }
+
+    @Test
+    fun whatIsSwitchedOffUnderAFingerComesBack() {
+        val source = MutableInteractionSource()
+        var enabled by mutableStateOf(true)
+        show {
+            Box(
+                Modifier
+                    .testTag("card")
+                    .pressable(source)
+                    .clickable(source, indication = null, enabled = enabled) {}
+                    .size(100.dp)
+            )
+        }
+
+        compose.onNodeWithTag("card").performTouchInput { down(center) }
+        compose.mainClock.advanceTimeBy(500)
+        assertTrue("${cardWidth()}", cardWidth() < 99f)
+        compose.runOnIdle { enabled = false }
+
+        assertEquals(100f, cardWidth(), 0.5f)
+    }
+
+    private fun cardWidth() = compose.onNodeWithTag("card").getBoundsInRoot().run { right - left }.value
 }

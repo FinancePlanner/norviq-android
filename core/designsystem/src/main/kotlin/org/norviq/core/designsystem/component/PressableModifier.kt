@@ -15,10 +15,10 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.util.lerp
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import org.norviq.core.designsystem.theme.MotionTokens
 
 private const val PRESSED_SCALE = 0.97f
 private const val PRESSED_ALPHA = 0.9f
-private const val PRESS_MILLIS = 100
 
 /**
  * What is pressed gets a little smaller and fainter, as on iOS. Where animations are switched off on the phone, it only
@@ -50,14 +50,22 @@ private class PressableNode(private var source: InteractionSource) :
 
     private fun watch() {
         watching = coroutineScope.launch {
-            var down = 0
+            // Those of the source that is watched now. Also after the node was taken off and used again.
+            val down = mutableSetOf<PressInteraction.Press>()
+            pressed.snapTo(0f)
             source.interactions.collect {
                 when (it) {
-                    is PressInteraction.Press -> down++
-                    is PressInteraction.Release, is PressInteraction.Cancel -> down--
+                    is PressInteraction.Press -> down.add(it)
+                    is PressInteraction.Release -> down.remove(it.press)
+                    is PressInteraction.Cancel -> down.remove(it.press)
                     else -> return@collect
                 }
-                launch { pressed.animateTo(if (down > 0) 1f else 0f, tween(PRESS_MILLIS)) }
+                launch {
+                    pressed.animateTo(
+                        if (down.isEmpty()) 0f else 1f,
+                        tween(MotionTokens.FAST_MILLIS, easing = MotionTokens.decelerate)
+                    )
+                }
             }
         }
     }

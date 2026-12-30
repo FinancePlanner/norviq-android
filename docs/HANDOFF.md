@@ -66,6 +66,8 @@ planning; markets, crypto and news; community; bank and broker connections; laun
 
 - Signing in with Google needs a setting in the Google console.
 - Stage 2 needs accounts for push and for purchases, and the backend part of push for Android.
+- No public release before the Apple logo (`core/designsystem/src/main/res/drawable/ds_ic_apple_logo.xml`) is
+  replaced by Apple's own artwork. For that the owner has to accept Apple's licence.
 
 ## Traps
 
