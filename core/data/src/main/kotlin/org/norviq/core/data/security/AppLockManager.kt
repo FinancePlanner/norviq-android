@@ -26,14 +26,18 @@ interface AppLockManager {
     val isLocked: StateFlow<Boolean>
 
     /**
-     * Decides whether the app starts locked. The first call of a process counts, and later ones do nothing. A process
-     * that starts within 30 seconds after the app was left is no start but a return, and is not locked.
+     * Decides whether the app starts locked. The first call of a process counts, and later ones only wait until it is
+     * decided. A process that starts within 30 seconds after the app was left is no start but a return, and is not
+     * locked.
      *
      * No screen of the user may be shown before this has returned: until then [isLocked] is not decided.
      */
     suspend fun lockAtLaunch(hasRestoredSession: Boolean, isEnabled: Boolean)
 
-    /** The app was left. While it is locked, that does not begin a new absence. */
+    /**
+     * The app was left. While it is locked, that is no absence. If it is opened before it is back, the absence begins
+     * then.
+     */
     suspend fun appDidEnterBackground()
 
     /**
@@ -62,6 +66,9 @@ interface AppLockManager {
      */
     suspend fun clear()
 
-    /** Leaving the app while [block] runs is not an absence. For a browser or a camera that the app itself opens. */
+    /**
+     * For a browser or a camera that the app itself opens. If the app is left while [block] runs, a return locks it
+     * only after more than 10 minutes. If it is still away when [block] ends, an absence of 30 seconds begins then.
+     */
     suspend fun <T> suppressingBackgroundLock(block: suspend () -> T): T
 }

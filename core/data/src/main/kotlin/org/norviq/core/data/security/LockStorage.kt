@@ -1,7 +1,9 @@
 package org.norviq.core.data.security
 
-import java.time.Duration
+import java.time.Duration as JavaDuration
+import kotlin.time.Duration
 import kotlin.time.toJavaDuration
+import kotlin.time.toKotlinDuration
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.currentCoroutineContext
@@ -31,8 +33,8 @@ internal class LockStorage(
     /** Whoever asks first is served first. */
     private val turn = Mutex()
 
-    fun saveTimeOfLeaving() {
-        val time = now.now()
+    fun saveTimeOfLeaving(ago: Duration) {
+        val time = now.now() - ago.toJavaDuration()
         change("Time of leaving not saved") { turn.withLock { preferences.setBackgroundedAt(time) } }
     }
 
@@ -46,7 +48,7 @@ internal class LockStorage(
      */
     suspend fun wasLeftJustNow(): Boolean {
         val left = turn.withLock { preferences.backgroundedAt() } ?: return false
-        return Duration.between(left, now.now()) in Duration.ZERO..GRACE.toJavaDuration()
+        return JavaDuration.between(left, now.now()).toKotlinDuration() in Duration.ZERO..GRACE
     }
 
     @Suppress("TooGenericExceptionCaught")

@@ -1,21 +1,21 @@
 package org.norviq.core.data.security
 
 import kotlin.time.Duration
-import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-
-/** An absence of exactly this long does not lock the app yet. */
-internal val GRACE = 30.seconds
 
 /**
  * What is decided about the lock, each thing in one step. No step waits for the storage or for the user, so it can be
  * made from anywhere, the main thread and the end of a session included.
  *
- * An absence is measured with [sinceBoot]: nobody can set that clock back, and it goes on while the phone sleeps.
+ * Two things about its monitor. Whoever collects [isLocked] on `Main.immediate`, or undispatched, can run inside it, so
+ * a collector must not block. And the end of a session comes with the lock of `DataObservers` held: that one is taken
+ * first and this one second, so nothing in here may call back to `DataObservers`.
  */
-internal class LockState(private val storage: LockStorage, private val sinceBoot: () -> Duration) {
+internal class LockState(private val storage: LockStorage, sinceBoot: () -> Duration) {
     /**
      * The lock, from going up to being opened. The next time it is another one. So whoever has waited for something
      * opens the lock that was up when they asked, and never that of a later session.
@@ -25,60 +25,52 @@ internal class LockState(private val storage: LockStorage, private val sinceBoot
         var hasAsked = false
     }
 
-    private enum class Launch { AHEAD, UNDER_WAY, OVER }
-
     private val monitor = Any()
-    private var launch = Launch.AHEAD
+    private var hasLaunched = false
+    private val launch = CompletableDeferred<Unit>()
+
+    /** Completes when it is decided how the app starts. */
+    val launchDecided: Job get() = launch
     private var lock: Lock? = null
-    private var leftAt: Duration? = null
+    private val absence = Absence(storage, sinceBoot)
 
     /** The question that the user is asked at the moment. */
     private var question: Any? = null
 
-    /** How many calls of [withoutAbsence] are running. */
-    private var excuses = 0
-
     private val isUp = MutableStateFlow(false)
     val isLocked: StateFlow<Boolean> = isUp.asStateFlow()
 
-    /** True for the first call. Until [endLaunch] the saved time of leaving stays: it is that of the last process. */
-    fun beginLaunch(): Boolean = synchronized(monitor) {
-        (launch == Launch.AHEAD).also { if (it) launch = Launch.UNDER_WAY }
-    }
+    /** True for the first call. */
+    fun beginLaunch(): Boolean = synchronized(monitor) { !hasLaunched.also { hasLaunched = true } }
 
-    /** If the session has ended in the meantime, this comes too late. A lock that is up by now stays. */
+    /** Only the first one counts, also if that is the end of the session. A lock that is up by now stays. */
     fun endLaunch(isOpen: Boolean) = synchronized(monitor) {
-        if (launch != Launch.UNDER_WAY) return@synchronized
-        launch = Launch.OVER
-        when {
-            isOpen -> storage.forgetTimeOfLeaving()
-            lock == null -> lockUp()
-        }
+        if (launch.isCompleted) return@synchronized
+        absence.isSaved = true
+        if (isOpen || lock != null) absence.save() else lockUp()
+        // Last: whoever waits for it looks at the lock next.
+        launch.complete(Unit)
     }
 
     fun leave() = synchronized(monitor) {
-        if (excuses > 0) return@synchronized
-        val up = lock
-        if (up == null) {
-            leftAt = sinceBoot()
-            if (launch == Launch.OVER) storage.saveTimeOfLeaving()
-        } else if (question == null) {
-            // The question itself can send the app to the background, and must not earn another one.
-            up.hasAsked = false
-        }
+        // The question itself can send the app to the background, and must not earn another one. Nor does a trip.
+        if (question == null && !absence.isTrip) lock?.hasAsked = false
+        absence.leave(isLocked = lock != null)
     }
 
-    /** The lock, if it goes up now. */
-    fun comeBack(): Lock? = synchronized(monitor) {
-        val left = leftAt
+    /**
+     * The app is in sight again. Returns the lock, if it goes up now. If the return [isDecided] by nobody yet, an
+     * absence is kept for later.
+     */
+    fun comeBack(isDecided: Boolean): Lock? = synchronized(monitor) {
+        absence.comeBack()
         when {
-            lock != null -> null
+            !isDecided || lock != null -> null
 
-            left != null && sinceBoot() - left > GRACE -> lockUp()
+            absence.isTooLong -> lockUp()
 
             else -> {
-                leftAt = null
-                if (launch == Launch.OVER) storage.forgetTimeOfLeaving()
+                absence.forget()
                 null
             }
         }
@@ -104,13 +96,13 @@ internal class LockState(private val storage: LockStorage, private val sinceBoot
         }
     }
 
-    /** While [block] runs, leaving the app is no absence. */
-    suspend fun <T> withoutAbsence(block: suspend () -> T): T {
-        synchronized(monitor) { excuses++ }
+    /** While [block] runs, leaving the app is a trip, which has a longer limit. */
+    suspend fun <T> onTrip(block: suspend () -> T): T {
+        synchronized(monitor) { absence.beginTrip() }
         try {
             return block()
         } finally {
-            synchronized(monitor) { excuses-- }
+            synchronized(monitor) { absence.endTrip(isLocked = lock != null) }
         }
     }
 
@@ -124,21 +116,22 @@ internal class LockState(private val storage: LockStorage, private val sinceBoot
      * must not stand in its way.
      */
     fun clear() = synchronized(monitor) {
-        if (launch == Launch.UNDER_WAY) launch = Launch.OVER
+        absence.isSaved = true
         question = null
         open()
+        if (hasLaunched) launch.complete(Unit)
     }
 
     private fun lockUp(): Lock = Lock().also {
         lock = it
+        absence.forget()
         isUp.value = true
     }
 
     /** The storage is told in here too. So its changes are in the order of these steps, whoever makes them. */
     private fun open() {
+        absence.open(wasLocked = lock != null)
         lock = null
-        leftAt = null
-        storage.forgetTimeOfLeaving()
         storage.resetAttempts()
         isUp.value = false
     }

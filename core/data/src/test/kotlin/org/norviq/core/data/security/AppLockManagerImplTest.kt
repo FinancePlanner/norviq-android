@@ -83,7 +83,6 @@ class AppLockManagerImplTest {
     @Test
     fun aLockedAppStaysLockedHoweverShortTheNextAbsenceIs() = test {
         val app = startOpen()
-        val left = time
         app.beAwayFor(45.seconds)
         assertEquals(LOCKED, app.comeBack())
 
@@ -93,7 +92,7 @@ class AppLockManagerImplTest {
         assertTrue(app.isLocked.value)
         assertEquals("One question for each return", 2, device.asked.size)
         test.runCurrent()
-        assertEquals("The first time it was left", left, preferences.leftAt)
+        assertNull("Nobody knows when, and that locks", preferences.leftAt)
 
         val next = start()
         next.lockAtLaunch(hasRestoredSession = true, isEnabled = true)
@@ -255,8 +254,6 @@ class AppLockManagerImplTest {
     fun withoutASessionOrTheSettingTheAppIsOpen() = test {
         listOf(false to true, true to false).forEach { (isAuthenticated, isEnabled) ->
             val app = startLocked()
-            test.runCurrent()
-            assertTrue(preferences.leftAt != null)
 
             app.appDidBecomeActive(isAuthenticated, isEnabled)
 

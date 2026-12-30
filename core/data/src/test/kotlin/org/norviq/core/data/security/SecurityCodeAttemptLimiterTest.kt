@@ -27,8 +27,25 @@ class SecurityCodeAttemptLimiterTest {
         assertEquals(10, MAX_ATTEMPTS)
 
         assertEquals((MAX_ATTEMPTS - 1 downTo 0).toList(), List(MAX_ATTEMPTS) { limiter.recordFailure() })
+    }
 
-        assertEquals("And there are never fewer than none", 0, limiter.recordFailure())
+    /** Somebody has ended the app before it could sign the user out. Each new process would give one more guess. */
+    @Test
+    fun afterTheTenthEveryAttemptIsOneTooMany() = runTest {
+        repeat(MAX_ATTEMPTS) { limiter.recordFailure() }
+
+        repeat(3) {
+            val left = SecurityCodeAttemptLimiterImpl(preferences).recordFailure()
+            assertTrue("$left", left < 0)
+        }
+        // More than anybody types, and still no new guesses.
+        preferences.wrongCodes = Int.MAX_VALUE - 1
+        repeat(3) { assertTrue("${preferences.wrongCodes}", limiter.recordFailure() < 0) }
+        preferences.wrongCodes = -100
+        assertTrue("Far beyond that", limiter.recordFailure() < 0)
+
+        limiter.reset()
+        assertEquals(MAX_ATTEMPTS - 1, limiter.recordFailure())
     }
 
     @Test

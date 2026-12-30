@@ -4,14 +4,20 @@ package org.norviq.core.data.security
  * Counts the wrong security codes on the lock screen, also over the end of the process. iOS has no such limit yet.
  *
  * To be used in this order: ask whether a code is right, call [recordFailure] whatever the answer is, and only then act
- * on it. `AppLockManager.clear()`, which opens the app for a right code, takes the count back. If the count is saved
- * only after a wrong code, a storage that cannot be written gives endless guesses: a wrong code ends in an error, and
- * the right one still opens the app.
+ * on both:
+ *
+ * 1. Fewer than 0 left: sign the user out, even if the code was right. The attempts were used up before this one, and
+ *    somebody has ended the app before that could sign the user out.
+ * 2. The code was right: `AppLockManager.clear()`, which opens the app and takes the count back.
+ * 3. 0 left: sign the user out.
+ * 4. Otherwise the code was wrong, and there are more attempts.
+ *
+ * If only wrong codes were counted, a storage that cannot be written would give endless guesses: a wrong code would end
+ * in an error, and the right one still open the app.
  */
 interface SecurityCodeAttemptLimiter {
     /**
-     * Counts one more, and returns how many are left once that is saved. A wrong code after which 0 are left has to
-     * sign the user out.
+     * Counts one more, and returns how many are left once that is saved. Negative if there were none left for this one.
      *
      * @throws java.io.IOException if the count cannot be read or saved this time. It is not known then, and what the
      * code was must not be told or used.

@@ -34,7 +34,11 @@ internal class AppLockManagerImpl(
     override val isLocked: StateFlow<Boolean> = state.isLocked
 
     override suspend fun lockAtLaunch(hasRestoredSession: Boolean, isEnabled: Boolean) {
-        if (!state.beginLaunch()) return
+        if (!state.beginLaunch()) {
+            // The first one has the same limit, but its thread can be busy. Then nobody knows, and that locks.
+            withTimeoutOrNull(MAX_WAIT) { state.launchDecided.join() } ?: state.endLaunch(isOpen = false)
+            return
+        }
         var isOpen = false
         try {
             isOpen = !hasRestoredSession ||
@@ -50,9 +54,13 @@ internal class AppLockManagerImpl(
 
     override suspend fun appDidBecomeActive(isAuthenticated: Boolean?, isEnabled: Boolean) {
         when {
-            isAuthenticated == null -> Unit
-            !isAuthenticated || !isEnabled -> state.clear()
-            else -> state.comeBack()?.let { openIfNothingCould(it) }
+            isAuthenticated == true && isEnabled ->
+                state.comeBack(isDecided = true)?.let { openIfNothingCould(it) }
+
+            else -> {
+                state.comeBack(isDecided = false)
+                if (isAuthenticated != null) state.clear()
+            }
         }
     }
 
@@ -94,7 +102,7 @@ internal class AppLockManagerImpl(
 
     override fun onDidInvalidate() = state.clear()
 
-    override suspend fun <T> suppressingBackgroundLock(block: suspend () -> T): T = state.withoutAbsence(block)
+    override suspend fun <T> suppressingBackgroundLock(block: suspend () -> T): T = state.onTrip(block)
 
     private suspend fun openWithDevice(lock: LockState.Lock): Boolean = state.whileAsking(ifBusy = false) {
         methods.ask(TITLE) == DeviceAuthResult.AUTHENTICATED && state.open(lock)

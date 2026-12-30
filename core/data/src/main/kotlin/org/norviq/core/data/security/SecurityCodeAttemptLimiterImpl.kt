@@ -5,6 +5,9 @@ import kotlinx.coroutines.sync.withLock
 import org.norviq.core.data.security.SecurityCodeAttemptLimiter.Companion.MAX_ATTEMPTS
 import org.norviq.core.datastore.AppLockPreferences
 
+/** The attempts were used up before this one. */
+private const val NONE_BEFORE = -1
+
 internal class SecurityCodeAttemptLimiterImpl(private val preferences: AppLockPreferences) :
     SecurityCodeAttemptLimiter {
     /**
@@ -18,7 +21,9 @@ internal class SecurityCodeAttemptLimiterImpl(private val preferences: AppLockPr
 
     override suspend fun recordFailure(): Int = turn.withLock {
         if (owesReset) resetNow()
-        (MAX_ATTEMPTS - preferences.addFailedCodeAttempt()).coerceAtLeast(0)
+        val count = preferences.addFailedCodeAttempt()
+        // Whoever goes on long enough gets a count below 0, for it is an Int. That is no new guess either.
+        if (count in 1..MAX_ATTEMPTS) MAX_ATTEMPTS - count else NONE_BEFORE
     }
 
     override suspend fun reset() = turn.withLock { resetNow() }

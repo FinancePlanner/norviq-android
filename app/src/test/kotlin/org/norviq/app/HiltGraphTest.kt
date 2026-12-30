@@ -88,7 +88,10 @@ class HiltGraphTest {
         }
     }
 
-    /** The code that may be there, as above, is enough to lock the app, whatever the phone can ask for. */
+    /**
+     * It locks without a code, for `PromptToCome` says that the phone can be asked. The code that may be there, as
+     * above, is for the real one, which will say that it cannot: then the code alone has to do it.
+     */
     @Test
     fun theEndOfASessionOpensTheLock() = runBlocking {
         val sealed = List(64) { 0 }

@@ -6,13 +6,17 @@ import kotlin.time.Duration.Companion.seconds
 import kotlin.time.toJavaDuration
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestCoroutineScheduler
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runCurrent
@@ -93,6 +97,8 @@ class AppLockDoubtTest {
             { assertTrue(unlock()) },
             { assertEquals(NOT_REQUIRED, comeBack()) }
         ).forEach { tryAgain ->
+            // Or the one before, which is opened while it is away, was left just now.
+            preferences.leftAt = null
             code.during = { hang() }
             val app = start()
             app.lockAtLaunch(hasRestoredSession = true, isEnabled = true)
@@ -155,6 +161,49 @@ class AppLockDoubtTest {
         call.join()
 
         assertTrue(app.isLocked.value)
+    }
+
+    /** Two screens can start at once, and neither may show anything before it is decided. */
+    @Test
+    fun whoeverStartsSecondWaitsForTheFirst() = test {
+        val ends = listOf<FakePhone.(AppLockManagerImpl, Job) -> Unit>(
+            { _, _ -> },
+            { _, first -> first.cancel() },
+            { app, _ -> app.onDidInvalidate() }
+        )
+        ends.forEachIndexed { i, end ->
+            preferences.during = { hang() }
+            val before = test.currentTime
+            val app = start()
+            val first = test.launch { app.lockAtLaunch(hasRestoredSession = true, isEnabled = true) }
+            test.runCurrent()
+            val second = test.launch { app.lockAtLaunch(hasRestoredSession = true, isEnabled = true) }
+            test.runCurrent()
+            assertFalse("$i: not decided", second.isCompleted)
+
+            end(app, first)
+            second.join()
+
+            assertEquals("$i: only the end of the session leaves it open", i != 2, app.isLocked.value)
+            assertEquals("$i", if (i == 0) LIMIT_MILLIS else 0L, test.currentTime - before)
+            first.join()
+            preferences.during = {}
+        }
+    }
+
+    /** The thread of the first one is busy for good. */
+    @Test
+    fun whoeverStartsSecondDoesNotWaitForEver() = test {
+        val stuck = StandardTestDispatcher(TestCoroutineScheduler())
+        preferences.during = { hang() }
+        val app = start()
+        val first = CoroutineScope(stuck).launch(start = CoroutineStart.UNDISPATCHED) { app.lockAtLaunch(true, true) }
+
+        app.lockAtLaunch(hasRestoredSession = true, isEnabled = true)
+
+        assertFalse(first.isCompleted)
+        assertTrue(app.isLocked.value)
+        assertEquals(LIMIT_MILLIS, test.currentTime)
     }
 
     /** Or whoever starts the app and leaves at once would find it open. */
