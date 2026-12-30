@@ -12,7 +12,7 @@ import kotlinx.coroutines.withContext
 import org.norviq.core.analytics.Analytics
 import org.norviq.core.common.AppEnvironment
 import org.norviq.core.common.NowProvider
-import org.norviq.core.data.onboarding.OnboardingAnswersUploader
+import org.norviq.core.data.security.SecurityCodeManager
 import org.norviq.core.model.auth.AuthResponse
 import org.norviq.core.model.onboarding.OnboardingAnswersRequest
 import org.norviq.core.network.SessionTokens
@@ -23,8 +23,8 @@ import org.norviq.core.network.TokenStore
 internal class SessionStarterImpl @Inject constructor(
     private val store: TokenStore,
     private val questionnaire: SignInQuestionnaire,
-    private val uploader: OnboardingAnswersUploader,
     private val observers: DataObservers,
+    private val securityCode: SecurityCodeManager,
     private val analytics: Analytics,
     private val now: NowProvider
 ) : SessionStarter {
@@ -52,6 +52,9 @@ internal class SessionStarterImpl @Inject constructor(
         var isSaved = false
         try {
             observers.beforeStart()
+            // The observers were only told, which does not wait for the store. The code of whoever was in before has to
+            // be gone before anybody else is in, also if the process ended before it was removed.
+            securityCode.forget()
             answers = questionnaire.bind(userId, origin)
             store.write(tokens)
             isSaved = true
@@ -65,6 +68,6 @@ internal class SessionStarterImpl @Inject constructor(
             }
         }
         analytics.track("user_logged_in")
-        if (answers != null) uploader.submit(answers, userId)
+        if (answers != null) questionnaire.send(answers, userId)
     }
 }

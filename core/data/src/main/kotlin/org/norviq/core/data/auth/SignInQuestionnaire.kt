@@ -3,14 +3,16 @@ package org.norviq.core.data.auth
 import java.io.IOException
 import org.norviq.core.data.auth.SignInOrigin.LOGIN
 import org.norviq.core.data.auth.SignInOrigin.QUESTIONNAIRE
+import org.norviq.core.data.onboarding.OnboardingAnswersUploader
 import org.norviq.core.data.onboarding.QuestionnaireHandover
 import org.norviq.core.datastore.OnboardingFlagsStore
 import org.norviq.core.model.onboarding.OnboardingAnswersRequest
 
-/** What a sign-in has to do with the questionnaire: whether it is still owed, and whose the answers are. */
+/** What a sign-in does about the questionnaire: whether it is still owed, whose the answers are, and their upload. */
 internal class SignInQuestionnaire(
     private val flags: OnboardingFlagsStore,
     private val handover: QuestionnaireHandover,
+    private val uploader: OnboardingAnswersUploader,
     /** Told the class of an error, never whose sign-in it was. */
     private val log: (String) -> Unit
 ) {
@@ -46,6 +48,9 @@ internal class SignInQuestionnaire(
     fun takeBack(answers: OnboardingAnswersRequest, userId: String) {
         handover.take(userId)?.let { handover.offer(answers, it) }
     }
+
+    /** Sends the [answers] of [userId], who is signed in by now. It does not wait for the server. */
+    fun send(answers: OnboardingAnswersRequest, userId: String) = uploader.submit(answers, userId)
 
     private suspend fun attempt(block: suspend () -> Unit) {
         try {

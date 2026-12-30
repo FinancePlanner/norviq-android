@@ -1,6 +1,7 @@
 package org.norviq.core.data.auth
 
 import java.io.IOException
+import java.security.SecureRandom
 import java.time.Instant
 import java.util.UUID
 import kotlinx.coroutines.CompletableDeferred
@@ -30,6 +31,8 @@ import org.norviq.core.data.onboarding.OnboardingStateRepositoryImpl
 import org.norviq.core.data.onboarding.QuestionnaireHandover
 import org.norviq.core.data.onboarding.QuestionnaireHandoverImpl
 import org.norviq.core.data.onboarding.QuestionnaireSummary
+import org.norviq.core.data.security.FakeValueStore
+import org.norviq.core.data.security.SecurityCodeManagerImpl
 import org.norviq.core.datastore.OnboardingFlagsStore
 import org.norviq.core.datastore.SessionMonitor
 import org.norviq.core.datastore.SessionState
@@ -45,6 +48,8 @@ private const val ALICE = "0F8FAD5B-D9CB-469F-A165-70867728950E"
 private const val BOB = "7C9E6679-7425-40DE-944B-E07FC1F90AE7"
 private const val EMAIL = "user@example.com"
 private const val NOW = 1_800_000_000L
+private const val CODE = "123456"
+private const val CODE_OF_BOB = "654321"
 
 private val ANSWERS = OnboardingAnswersRequest(goal = "planLongTerm")
 private val SUMMARY = QuestionnaireSummary("planLongTerm", 1, 2, 3, listOf("VTI"))
@@ -193,12 +198,17 @@ class SessionStarterImplTest {
     private val handover = RecordedHandover(realHandover, steps)
     private val uploader = FakeUploader(steps)
     private val onboarding = OnboardingStateRepositoryImpl(Server)
-    private val observers = DataObservers(store, setOf(onboarding, realHandover, uploader), log::add)
+    private val values = FakeValueStore()
+
+    /** Its work goes on only when the test says so, however late that is. */
+    private val background = TestScope()
+    private val securityCode = SecurityCodeManagerImpl(values, SecureRandom(), background, log::add)
+    private val observers = DataObservers(store, setOf(onboarding, realHandover, uploader, securityCode), log::add)
     private val starter = SessionStarterImpl(
         store,
-        SignInQuestionnaire(flags, handover, log::add),
-        uploader,
+        SignInQuestionnaire(flags, handover, uploader, log::add),
         observers,
+        securityCode,
         FakeAnalytics(steps)
     ) { Instant.ofEpochSecond(NOW) }
 
@@ -443,5 +453,51 @@ class SessionStarterImplTest {
         assertNull(uploader.running)
         assertNull(onboarding.state.value)
         assertFalse(handover.isFor(BOB))
+    }
+
+    /** The process has ended before the code was removed, or the phone takes its time for that. */
+    @Test
+    fun theSessionIsSavedOnlyWhenTheCodeOfTheOneBeforeIsGone() = runTest {
+        securityCode.setCode(CODE)
+        val removing = CompletableDeferred<Unit>()
+        values.during = { if (it == "remove") removing.await() }
+        launch { signIn() }
+        runCurrent()
+        assertEquals("Not yet", emptyList<String>(), steps)
+
+        removing.complete(Unit)
+        background.runCurrent()
+        runCurrent()
+
+        assertEquals(1, store.written.size)
+        assertEquals(emptyMap<String, String>(), values.saved)
+    }
+
+    /** Once by the observers, and once by the sign-in itself. */
+    @Test
+    fun aCodeThatCannotBeRemovedDoesNotStopASignIn() = runTest {
+        securityCode.setCode(CODE)
+        values.during = { throw IOException("disk full") }
+
+        signIn()
+
+        assertEquals(1, store.written.size)
+        assertEquals(List(2) { "Security code not removed: java.io.IOException" }, log)
+    }
+
+    @Test
+    fun theEndOfAliceTakesNoCodeOfBob() = runTest {
+        signIn(ALICE)
+        securityCode.setCode(CODE)
+        store.state.value = SessionState.SignedOut
+        observers.onDidInvalidate()
+
+        signIn(BOB)
+        securityCode.setCode(CODE_OF_BOB)
+        observers.onDidInvalidate()
+        background.runCurrent()
+
+        assertTrue("There is one", securityCode.isEnabled())
+        assertTrue(securityCode.verify(CODE_OF_BOB))
     }
 }

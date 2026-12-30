@@ -1,6 +1,7 @@
 plugins {
     alias(libs.plugins.norviq.android.library)
     alias(libs.plugins.norviq.hilt)
+    alias(libs.plugins.kotlin.serialization)
 }
 
 dependencies {
@@ -13,6 +14,8 @@ dependencies {
     // Both are in what Hilt makes for SessionStarter, which the app compiles against.
     api(projects.core.analytics)
     api(projects.core.datastore)
+
+    implementation(libs.kotlinx.serialization.json)
 
     testImplementation(testFixtures(projects.core.network))
     testImplementation(libs.kotlinx.coroutines.test)

@@ -2,6 +2,7 @@ package org.norviq.app
 
 import android.content.Context
 import dagger.hilt.android.EntryPointAccessors
+import java.io.File
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -71,6 +72,20 @@ class HiltGraphTest {
         data.sessionObservers().single().onDidInvalidate()
 
         assertFalse(questionnaire.isFor(ALICE))
+    }
+
+    /** The JVM has no Keystore to open the saved one with. So there may be a code, until it is removed unopened. */
+    @Test
+    fun theEndOfASessionRemovesTheSecurityCode() = runBlocking {
+        val sealed = List(64) { 0 }
+        File(app.filesDir, "security_code.bin").writeText("""{"app_security_code_hash":$sealed}""")
+        withTimeout(TimeUnit.SECONDS.toMillis(10)) {
+            assertTrue("There may be one", data.securityCode().isEnabled())
+
+            data.sessionObservers().single().onDidInvalidate()
+
+            assertFalse(data.securityCode().isEnabled())
+        }
     }
 
     @Test

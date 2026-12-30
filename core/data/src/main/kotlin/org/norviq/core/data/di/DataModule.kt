@@ -47,7 +47,10 @@ internal interface DataModule {
     @IntoSet
     fun revokeSignIn(step: RevokeSignIn): SessionEndStep
 
-    /** All that is bound below as [DataObserver]. An observer of this module is never bound for the app by itself. */
+    /**
+     * All that is bound as [DataObserver], here and in [SecurityModule]. An observer of this module is never bound for
+     * the app by itself.
+     */
     @Binds
     @IntoSet
     fun dataObservers(observers: DataObservers): SessionLifecycleObserver
@@ -103,8 +106,11 @@ internal interface DataModule {
         ): DataObservers = DataObservers(monitor, observers) { Log.w("Session", it) }
 
         @Provides
-        fun signInQuestionnaire(flags: OnboardingFlagsStore, handover: QuestionnaireHandover): SignInQuestionnaire =
-            SignInQuestionnaire(flags, handover) { Log.w("Session", it) }
+        fun signInQuestionnaire(
+            flags: OnboardingFlagsStore,
+            handover: QuestionnaireHandover,
+            uploader: OnboardingAnswersUploader
+        ): SignInQuestionnaire = SignInQuestionnaire(flags, handover, uploader) { Log.w("Session", it) }
 
         @Provides
         fun authApi(retrofit: Retrofit): AuthApi = retrofit.create()
