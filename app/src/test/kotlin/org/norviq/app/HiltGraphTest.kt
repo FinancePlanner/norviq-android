@@ -10,6 +10,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.norviq.app.di.DebugDataGraph
@@ -46,10 +47,15 @@ class HiltGraphTest {
         assertSame(graph.dispatchers(), graph.dispatchers())
     }
 
-    /** Told is the very one that the app reads, or the state of a session would outlive it. No step is bound yet. */
+    /**
+     * One of those told is the very one that the app reads, or the state of a session would outlive it. The other two
+     * keep the answers of the questionnaire, and send them. No step is bound yet.
+     */
     @Test
     fun theEndOfASessionIsToldToTheStateOfOnboarding() {
-        assertSame(data.onboardingState(), data.sessionObservers().single())
+        val observers = data.sessionObservers()
+        assertEquals(3, observers.size)
+        assertTrue(observers.any { it === data.onboardingState() })
         assertEquals(emptySet<Any>(), data.sessionEndSteps())
     }
 

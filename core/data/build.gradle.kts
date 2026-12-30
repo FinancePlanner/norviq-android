@@ -12,5 +12,6 @@ dependencies {
     api(projects.core.network)
 
     testImplementation(testFixtures(projects.core.network))
+    testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.okhttp.mockwebserver)
 }
