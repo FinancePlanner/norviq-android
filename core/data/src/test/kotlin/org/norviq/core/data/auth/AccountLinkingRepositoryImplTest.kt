@@ -31,6 +31,7 @@ import org.norviq.core.datastore.ValueCipher
 import org.norviq.core.model.ApiException
 import org.norviq.core.model.auth.OAuthLinkResponse
 import org.norviq.core.model.auth.OAuthLinkedAccount
+import org.norviq.core.model.auth.OAuthProvider
 import org.norviq.core.model.auth.OAuthProvider.APPLE
 import org.norviq.core.model.auth.OAuthProvider.GOOGLE
 import org.norviq.core.model.auth.OAuthProvider.X
@@ -105,18 +106,19 @@ class AccountLinkingRepositoryImplTest {
 
     @Test
     fun aProviderIsConnectedThroughTheBrowser() {
-        server.answer(200, STARTED)
-        server.answer(200, LINKED)
+        OAuthProvider.entries.forEach { provider ->
+            server.answer(200, STARTED)
+            server.answer(200, LINKED)
 
-        val linked = connect()
+            val linked = server.run { repository.connect(provider) }
 
-        assertEquals(
-            OAuthLinkResponse(GOOGLE, connected = true, message = "Connected account linked."),
-            linked
-        )
-        assertEquals(listOf(AUTHORIZE), app.browser.opened)
-        server.request().assertIs("POST", "/v1/auth/oauth/google/link/start", "A1")
-        server.request().assertIs("POST", "/v1/auth/oauth/google/link/exchange", "A1")
+            // The answer is what the server says, whoever was asked.
+            assertEquals(OAuthLinkResponse(GOOGLE, connected = true, message = "Connected account linked."), linked)
+            val link = "/v1/auth/oauth/${provider.wire}/link"
+            server.request().assertIs("POST", "$link/start", "A1")
+            server.request().assertIs("POST", "$link/exchange", "A1")
+        }
+        assertEquals(List(OAuthProvider.entries.size) { AUTHORIZE }, app.browser.opened)
     }
 
     /** A wrong state is a 401, which says nothing about the session once a new token has got the same answer. */
