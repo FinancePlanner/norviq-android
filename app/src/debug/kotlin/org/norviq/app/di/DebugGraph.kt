@@ -18,6 +18,7 @@ import org.norviq.core.data.onboarding.QuestionnaireHandover
 import org.norviq.core.data.security.AppLockManager
 import org.norviq.core.data.security.DeviceAuthenticator
 import org.norviq.core.data.security.SecurityCodeManager
+import org.norviq.core.datastore.PendingOAuthFlowStore
 import org.norviq.core.datastore.SessionMonitor
 import org.norviq.core.datastore.SettingsRepository
 import org.norviq.core.network.DerivedCallFactories
@@ -68,6 +69,8 @@ internal interface DebugDataGraph {
     fun appLock(): AppLockManager
 
     fun deviceAuthenticator(): DeviceAuthenticator
+
+    fun pendingOAuthFlow(): PendingOAuthFlowStore
 
     fun sessionObservers(): Set<@JvmSuppressWildcards SessionLifecycleObserver>
 

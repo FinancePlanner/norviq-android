@@ -4,6 +4,7 @@ import android.content.Context
 import dagger.hilt.android.EntryPointAccessors
 import java.io.File
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -20,7 +21,9 @@ import org.norviq.app.di.DebugDataGraph
 import org.norviq.app.di.DebugGraph
 import org.norviq.core.common.AppEnvironment
 import org.norviq.core.data.onboarding.QuestionnaireSummary
+import org.norviq.core.datastore.PendingOAuthFlow
 import org.norviq.core.datastore.SessionState
+import org.norviq.core.model.auth.OAuthProvider
 import org.norviq.core.model.onboarding.OnboardingAnswersRequest
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
@@ -101,6 +104,26 @@ class HiltGraphTest {
         data.sessionObservers().single().onDidInvalidate()
 
         assertFalse(data.appLock().isLocked.value)
+    }
+
+    /** Of a process that is gone. Whoever comes next must not finish it. */
+    @Test
+    fun theEndOfASessionForgetsTheFlowWithAProvider() = runBlocking {
+        val flow = PendingOAuthFlow(
+            flowId = "flow-1",
+            provider = OAuthProvider.GOOGLE,
+            redirectUri = "https://x/cb",
+            purpose = PendingOAuthFlow.Purpose.LINK,
+            startedAtEpochSec = graph.now().now().epochSecond
+        )
+        withTimeout(TimeUnit.SECONDS.toMillis(10)) {
+            data.pendingOAuthFlow().save(flow)
+            assertEquals(flow, data.pendingOAuthFlow().load())
+
+            data.sessionObservers().single().onDidInvalidate()
+
+            while (data.pendingOAuthFlow().load() != null) delay(1)
+        }
     }
 
     @Test

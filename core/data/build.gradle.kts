@@ -21,4 +21,6 @@ dependencies {
     testImplementation(testFixtures(projects.core.network))
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.okhttp.mockwebserver)
+    // For android.net.Uri.
+    testImplementation(libs.robolectric)
 }

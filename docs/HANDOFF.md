@@ -49,7 +49,8 @@ Stage 1, sign-in and onboarding:
 - [x] App lock: the security code
 - [x] App lock: when the app locks and what opens it. No screen shows it yet
 - [x] App lock: the phone's own prompt for the finger, the face or the PIN
-- [ ] Signing in with a provider in a Custom Tab
+- [x] Signing in with a provider: the flow, and finishing it in another process. Nothing calls it yet
+- [ ] Signing in with a provider: the browser, a Custom Tab, and the way back into the app
 - [ ] Linked accounts
 - [ ] Shared components for these screens
 - [ ] Screens: sign-in, sign-up, password reset, code by app or e-mail, app lock

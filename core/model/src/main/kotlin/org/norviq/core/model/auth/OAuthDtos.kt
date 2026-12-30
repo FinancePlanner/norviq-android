@@ -41,7 +41,7 @@ data class OAuthStartResponse(
     val expiresIn: Int
 ) {
     // The query of the address has the state in it.
-    override fun toString(): String = "OAuthStartResponse(flowId=$flowId, authorizationURL=***, expiresIn=$expiresIn)"
+    override fun toString(): String = "OAuthStartResponse(flowId=***, authorizationURL=***, expiresIn=$expiresIn)"
 }
 
 @Serializable
@@ -52,8 +52,7 @@ data class OAuthExchangeRequest(
     val state: String,
     val redirectURI: String
 ) {
-    override fun toString(): String =
-        "OAuthExchangeRequest(flowId=$flowId, code=***, state=***, redirectURI=$redirectURI)"
+    override fun toString(): String = "OAuthExchangeRequest(flowId=***, code=***, state=***, redirectURI=$redirectURI)"
 }
 
 @Serializable

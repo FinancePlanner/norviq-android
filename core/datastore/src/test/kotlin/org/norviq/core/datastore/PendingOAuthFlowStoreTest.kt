@@ -56,6 +56,15 @@ class PendingOAuthFlowStoreTest {
     }
 
     @Test
+    fun theIdOfAFlowIsNotPrinted() {
+        assertEquals(
+            "PendingOAuthFlow(flowId=***, provider=X, redirectUri=https://x/cb, purpose=LINK, " +
+                "startedAtEpochSec=$STARTED, fromQuestionnaire=false)",
+            link.toString()
+        )
+    }
+
+    @Test
     fun aFlowIsForgotten() {
         save(login)
         val store = start()

@@ -34,6 +34,7 @@ internal class AuthServer : ExternalResource() {
     private lateinit var http: HttpStack
     lateinit var api: AuthApi
     lateinit var repository: AuthRepository
+    lateinit var linking: AccountLinkingApi
 
     /** What the settings say. */
     @Volatile var environment = STAGING
@@ -50,6 +51,7 @@ internal class AuthServer : ExternalResource() {
         http = HttpStack(SignedInStore, environments) { server.url("/").newBuilder().host("127.0.0.1").build() }
         api = http.retrofit.create()
         repository = AuthRepositoryImpl(api)
+        linking = http.retrofit.create()
     }
 
     override fun after() {
@@ -93,7 +95,7 @@ internal class AuthServer : ExternalResource() {
     }
 }
 
-/** Signed in, and stays so: no call of [AuthApi] has anything to do with the session. */
+/** Signed in, and stays so: no call in these tests changes the session. */
 private object SignedInStore : TokenStore {
     override val generation: Long get() = 0
 
