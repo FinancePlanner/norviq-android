@@ -79,17 +79,23 @@ internal interface SecurityModule {
         ): LockStorage = LockStorage(preferences, attempts, clock, scope) { Log.w("AppLock", it) }
 
         @Provides
+        fun unlockMethods(device: DeviceAuthenticator, securityCode: SecurityCodeManager): UnlockMethods =
+            UnlockMethods(device, securityCode) { Log.w("AppLock", it) }
+
+        @Provides
         @Singleton
         fun appLockManagerImpl(
             storage: LockStorage,
-            device: DeviceAuthenticator,
-            securityCode: SecurityCodeManager,
+            methods: UnlockMethods,
             clock: BootClock,
-            @DataScope scope: CoroutineScope
-        ): AppLockManagerImpl {
-            val log: (String) -> Unit = { Log.w("AppLock", it) }
-            val methods = UnlockMethods(device, securityCode, log)
-            return AppLockManagerImpl(LockState(storage, clock::sinceBoot), storage, methods, scope, log)
-        }
+            @DataScope scope: CoroutineScope,
+            @UnlockPromptTitle promptTitle: @JvmSuppressWildcards () -> String
+        ): AppLockManagerImpl = AppLockManagerImpl(
+            LockState(storage, clock::sinceBoot),
+            storage,
+            methods,
+            scope,
+            promptTitle
+        ) { Log.w("AppLock", it) }
     }
 }

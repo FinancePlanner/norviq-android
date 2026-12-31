@@ -15,9 +15,6 @@ import org.norviq.core.data.security.AppLockResult.UNLOCKED
 /** Nobody waits longer than this to learn that the app may be open. A Keystore can hang until the next restart. */
 internal val MAX_WAIT = 5.seconds
 
-/** The words of iOS, which has them in English only. */
-private const val TITLE = "Unlock Norviq"
-
 /**
  * [LockState] decides, and this asks what has to be waited for: the user, and the storage. Only [LockState.open],
  * [LockState.clear] and a proof given to [LockState.whileAsking] open the app.
@@ -27,6 +24,8 @@ internal class AppLockManagerImpl(
     private val storage: LockStorage,
     private val methods: UnlockMethods,
     private val scope: CoroutineScope,
+    /** In the language of the app, which can change: asked each time. */
+    private val promptTitle: () -> String,
     /** Told the class of an error, never its message. */
     private val log: (String) -> Unit
 ) : AppLockManager,
@@ -109,7 +108,7 @@ internal class AppLockManagerImpl(
     override suspend fun <T> suppressingBackgroundLock(block: suspend () -> T): T = state.onTrip(block)
 
     private suspend fun openWithDevice(lock: LockState.Lock): Boolean = state.whileAsking(ifBusy = false) {
-        methods.ask(TITLE) == DeviceAuthResult.AUTHENTICATED && state.open(lock)
+        methods.ask(promptTitle()) == DeviceAuthResult.AUTHENTICATED && state.open(lock)
     }
 
     /**

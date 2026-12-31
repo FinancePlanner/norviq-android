@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Written by hand: the Portuguese of texts of values/strings_stage1.xml. The others are shown in English. -->
+<resources>
+    <string name="lock_unlock_norviq">Desbloquear o Norviq</string>
+    <string name="onboarding_terms">Termos</string>
+    <string name="onboarding_log_in">Entrar</string>
+</resources>
