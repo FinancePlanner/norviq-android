@@ -134,6 +134,9 @@ internal class FakePhone {
     /** What is saved of an app that was left so long [ago]. */
     fun leftBefore(ago: Duration) = TimeOfLeaving(checkNotNull(bootCount), sinceBoot - ago)
 
+    /** What the app gives as the title of the question that opens the lock. */
+    var promptTitle = "Unlock Norviq"
+
     fun limiter(): SecurityCodeAttemptLimiter = SecurityCodeAttemptLimiterImpl(preferences)
 
     fun storage(attempts: SecurityCodeAttemptLimiter, scope: CoroutineScope) =
@@ -148,6 +151,7 @@ internal class FakePhone {
             storage,
             UnlockMethods(device, code, log::add),
             scope,
+            { promptTitle },
             log::add
         )
     }

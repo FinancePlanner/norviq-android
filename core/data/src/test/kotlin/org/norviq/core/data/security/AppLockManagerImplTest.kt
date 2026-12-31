@@ -67,6 +67,18 @@ class AppLockManagerImplTest {
         assertEquals(1, device.asked.size)
     }
 
+    /** The language can change while the app runs. */
+    @Test
+    fun theTitleOfTheQuestionIsAskedForEachTime() = test {
+        promptTitle = "Unlock, the first time"
+        val app = startLocked()
+
+        promptTitle = "Unlock, the second time"
+        app.unlock()
+
+        assertEquals(listOf("Unlock, the first time", "Unlock, the second time"), device.asked)
+    }
+
     /** Or 30 seconds could be collected in pieces. */
     @Test
     fun aShortAbsenceDoesNotCountLater() = test {

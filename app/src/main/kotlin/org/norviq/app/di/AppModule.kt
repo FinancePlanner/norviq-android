@@ -2,6 +2,7 @@ package org.norviq.app.di
 
 import android.app.ActivityManager
 import android.content.Context
+import android.content.res.Configuration
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
 import dagger.Binds
@@ -13,6 +14,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import dagger.multibindings.IntoSet
 import java.io.File
+import java.util.Locale
 import javax.inject.Named
 import javax.inject.Qualifier
 import javax.inject.Singleton
@@ -35,7 +37,10 @@ import org.norviq.core.common.SystemNowProvider
 import org.norviq.core.data.auth.SessionEndStep
 import org.norviq.core.data.auth.SignOutUseCase
 import org.norviq.core.data.auth.oauth.OAuthBrowser
+import org.norviq.core.data.di.UnlockPromptTitle
 import org.norviq.core.data.security.DeviceAuthenticator
+import org.norviq.core.datastore.SettingsRepository
+import org.norviq.core.ui.R
 
 /** The scope of work that goes on whatever screen is open, off the main thread. */
 @Qualifier
@@ -117,6 +122,18 @@ internal interface SecurityModule {
     /** The same instance that `MainActivity` gives its screen to. */
     @Binds
     fun deviceAuthenticator(authenticator: BiometricDeviceAuthenticator): DeviceAuthenticator
+
+    companion object {
+        /** In the language of the app. Before Android 13 the application's own context speaks the phone's. */
+        @Provides
+        @UnlockPromptTitle
+        fun unlockPromptTitle(@ApplicationContext context: Context, settings: SettingsRepository): () -> String = {
+            val language = Configuration().apply {
+                setLocale(Locale.forLanguageTag(settings.settings.value.language.tag))
+            }
+            context.createConfigurationContext(language).getString(R.string.lock_unlock_norviq)
+        }
+    }
 }
 
 @Module
