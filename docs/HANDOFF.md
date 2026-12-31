@@ -54,6 +54,8 @@ Stage 1, sign-in and onboarding:
   it has not run with a real account
 - [x] Linked accounts: the list, and connecting one. No screen uses it yet
 - [x] Shared components for these screens. No screen uses them yet
+- [x] The texts of these screens that the iOS catalog does not have (`strings_stage1.xml`), in English; in Portuguese
+  only the title of the device prompt and the two link words. No screen shows them yet
 - [ ] Screens: sign-in, sign-up, password reset, code by app or e-mail, app lock
 - [ ] Screens: questionnaire and what follows the first sign-in
 - [ ] The start of the app decides between them
