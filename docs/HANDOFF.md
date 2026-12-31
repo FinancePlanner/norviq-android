@@ -56,6 +56,9 @@ Stage 1, sign-in and onboarding:
 - [x] Shared components for these screens. No screen uses them yet
 - [x] The texts of these screens that the iOS catalog does not have (`strings_stage1.xml`), in English; in Portuguese
   only the title of the device prompt and the two link words. No screen shows them yet
+- [ ] The title of the phone's unlock prompt comes from the texts, in the app's language. Committed as `wip`
+  (31 December): `UnlockPromptTitleTest`, `AppLockManagerImplTest`, the Hilt graph, lint and `scripts/ci.sh`
+  have not run on it. `Stage1StringsTest` has not run since its last small change either
 - [ ] Screens: sign-in, sign-up, password reset, code by app or e-mail, app lock
 - [ ] Screens: questionnaire and what follows the first sign-in
 - [ ] The start of the app decides between them
